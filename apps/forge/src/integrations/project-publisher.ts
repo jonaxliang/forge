@@ -9,6 +9,7 @@ export function createProjectPublisher(
 ) {
   return async function dispatchProjectPublishers(input: {
     branchSlug?: string;
+    delivery?: { tree: string; base: string; root: string };
     details?: string;
     event: PublisherEvent;
     projectId: string | null;
@@ -23,7 +24,7 @@ export function createProjectPublisher(
       (candidate) => candidate.id === input.projectId
     );
     const matchedPublishers = (await publishers.listPublishers(input.projectId)).filter(
-      publisher => input.event !== "automation.notification" || publisher.kind !== "github-pr"
+      publisher => publisher.kind !== "github-pr" || input.event === "task.accepted"
     ).filter(
       (publisher) => publisher.enabled && publisher.events.includes(input.event)
     );
@@ -34,6 +35,7 @@ export function createProjectPublisher(
           publisher,
           {
             branchSlug: input.branchSlug,
+            delivery: input.delivery,
             details: input.details,
             event: input.event,
             projectId: input.projectId,

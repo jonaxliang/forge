@@ -230,14 +230,14 @@ export function useWorkbenchSync(
     };
   }, []);
 
-  function handleNavigatePage(page: ActivePage) {
+  function handleNavigatePage(page: ActivePage, thread?: { project: string; task: string }) {
     setActivePage(page);
     setActiveWorkbenchAction(null);
     setActiveWorkflowTemplateDialog(null);
     saveStoredPreferredMode(getBrowserStorage(), page);
 
     if (typeof window !== "undefined") {
-      const nextPath = getPathForPage(page);
+      const nextPath = getPathForPage(page) + (thread ? "?" + new URLSearchParams(thread) : "");
 
       if (window.location.pathname !== nextPath) {
         window.history.pushState(null, "", nextPath);

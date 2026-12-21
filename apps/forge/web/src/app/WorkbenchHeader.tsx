@@ -11,8 +11,8 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
       setActiveWorkbenchAction, locale, t, hasProjects, workbenchTitle,
       workbenchBody
     },
-    projects: { projectStatus },
-    board: { attentionInboxItems },
+    projects: { projectStatus, selectedProjectId },
+    board: { attentionInboxItems, directAttention },
     sync: { refreshAttentionInbox, handleNavigatePage },
     workflowActions: { handleReviewWorkflowNodeRun, handleInboxAcceptTask, handleRetryTaskWorkflowNodeRun }
   } = workbench;
@@ -22,9 +22,14 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
     <>
       {hasProjects ? (
         <AttentionInboxPanel
+          directTasks={directAttention}
+          onOpenDirectTask={task => handleNavigatePage("tasks", { project: selectedProjectId, task: task.id })}
           items={attentionInboxItems}
           locale={locale}
-          onAcceptTask={handleInboxAcceptTask}
+          onAcceptTask={async item => {
+            if (item.taskId) await handleInboxAcceptTask(item);
+            else workbench.planning.setRequirementAcceptanceDialogRequirementId(item.requirementId);
+          }}
           onApproveNode={async (item) => {
             if (item.taskId && item.workflowRunId && item.nodeRunId) {
               await handleReviewWorkflowNodeRun(

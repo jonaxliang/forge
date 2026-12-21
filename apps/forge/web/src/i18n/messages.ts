@@ -378,6 +378,10 @@ export type Messages = {
     projectArtifactRequirementLabel: string;
     projectArtifactTaskLabel: string;
     viewNodeArtifacts: string;
+    deliveryEvidence: string;
+    verificationRecords: string;
+    incompleteDelivery: string;
+    attention: string;
     acceptRequirement: string;
     acceptRequirementOutput: string;
     rejectAndRerun: string;

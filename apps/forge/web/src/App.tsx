@@ -99,6 +99,7 @@ export function App(props: AppProps = {}) {
         ) : null}
       </AnimatePresence>
       <AppNavigation
+        attentionCount={workbench.board.attentionInboxItems.length + workbench.board.directAttention.length}
         t={t}
         projects={projects}
         selectedProjectId={selectedProjectId}

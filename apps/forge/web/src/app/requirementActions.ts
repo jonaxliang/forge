@@ -545,11 +545,11 @@ export function requirementActions(
     }
   }
 
-  async function handleAcceptRequirement(requirementId: string) {
+  async function handleAcceptRequirement(requirementId: string, versions: Array<{ taskId: string; updatedAt: string; runId: string }>) {
     setTaskBoardStatus({ kind: "status", key: "acceptingRequirement" });
 
     try {
-      const result = await acceptRequirement(requirementId);
+      const result = await acceptRequirement(requirementId, "", versions);
       dispatchTasks({ type: "merge", tasks: result.tasks });
       setRequirements((currentRequirements) =>
         currentRequirements.map((requirement) =>

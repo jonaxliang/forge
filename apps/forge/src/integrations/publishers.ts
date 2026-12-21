@@ -1,6 +1,7 @@
 import type { ProjectPublisher, PublisherEvent } from "@forge/db";
 import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { realpath } from "node:fs/promises";
 
 export type PublishEventPayload = {
   event: PublisherEvent;
@@ -12,6 +13,7 @@ export type PublishEventPayload = {
   linkUrl?: string;
   workspacePath?: string | null;
   branchSlug?: string;
+  delivery?: { tree: string; base: string; root: string };
 };
 
 export type PublishFetcher = typeof fetch;
@@ -71,7 +73,7 @@ export async function dispatchPublisher(
     }
 
     const templateColor =
-      payload.event === "task.completed" || payload.event === "requirement.completed"
+      payload.event === "task.completed" || payload.event === "task.accepted" || payload.event === "requirement.completed"
         ? "green"
         : payload.event === "node.reviewing"
           ? "orange"
@@ -131,27 +133,22 @@ async function publishGitHubPullRequest(
     throw new Error("GitHub PR publisher requires project workspacePath to be configured");
   }
 
-  const slug = (payload.branchSlug || payload.title)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40) || `loop-${Date.now()}`;
-  const branchName = `forge/${slug}-${Date.now().toString(36).slice(-4)}`;
-  const baseBranch = publisher.config.baseBranch?.trim() || "main";
-
-  await runSimpleCommand("git", ["checkout", "-b", branchName], cwd);
-  const statusOut = await runSimpleCommand("git", ["status", "--porcelain"], cwd);
-
-  if (statusOut.trim()) {
-    await runSimpleCommand("git", ["add", "-A"], cwd);
-    await runSimpleCommand(
-      "git",
-      ["commit", "-m", `forge: ${payload.title.slice(0, 72)}`],
-      cwd
-    );
+  const delivery = payload.delivery;
+  if (payload.event !== "task.accepted" || !delivery || await realpath(cwd) !== delivery.root) {
+    throw new Error("An accepted isolated Task without a workspace snapshot is required.");
   }
-
-  await runSimpleCommand("git", ["push", "-u", "origin", branchName], cwd);
+  const { base, tree } = delivery;
+  const branchName = `forge/${payload.branchSlug}-${tree.slice(0, 12)}`;
+  const baseBranch = publisher.config.baseBranch?.trim() || "main";
+  const upstream = await runSimpleCommand("git", ["rev-parse", "--verify", `refs/remotes/origin/${baseBranch}`], cwd);
+  if (upstream.trim() !== base) throw new Error("Task base differs from the target branch. Rebase and verify again.");
+  if ((await runSimpleCommand("git", ["rev-parse", `${base}^{tree}`], cwd)).trim() === tree) {
+    throw new Error("No accepted changes to publish.");
+  }
+  const commit = await runSimpleCommand("git", [
+    "commit-tree", tree, "-p", base, "-m", `forge: ${payload.title.slice(0, 72)}`
+  ], cwd);
+  await runSimpleCommand("git", ["push", "origin", `${commit.trim()}:refs/heads/${branchName}`], cwd);
 
   const prArgs = [
     "pr",

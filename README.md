@@ -73,6 +73,20 @@ The current release supports:
 The Workflow engine is DAG-based and uses node-local retries. Arbitrary loops,
 `goto`, and runtime node generation are outside the current model.
 
+## Reviewing deliveries
+
+Open **Needs attention** to review direct Tasks and workflow decisions. When
+all linked Tasks finish, review the Requirement together with the latest run
+and verification records for each Task. Acceptance saves the reviewed run and
+node revisions. Stopping Auto-Loop leaves in-flight results for manual review.
+Independent Model API Tasks can run in pairs without command or human gates.
+In the Task composer, **Auto by goal** previews the strategy before submission.
+
+GitHub PR rules require the **Direct Task accepted** event. Recreate older
+rules to opt in. Use an isolated worktree without a local snapshot, based on
+the target branch tracked under origin. Forge publishes the verified tree only,
+without switching the project branch or staging local edits.
+
 ## Automations
 
 Open Automations in the Task Mode sidebar to schedule a project goal. Set the

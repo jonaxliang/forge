@@ -56,6 +56,7 @@ export function ProjectIntegrationsPanel({
     "automation.notification": isZh ? "自动化任务提醒" : "Automation notification",
     "requirement.completed": isZh ? "自动执行的需求完成" : "Automated Requirement completed",
     "task.completed": isZh ? "任务工作流运行成功" : "Task workflow succeeded",
+    "task.accepted": isZh ? "直接任务验收通过" : "Direct Task accepted",
     "node.reviewing": isZh ? "节点待评审" : "Node awaiting review",
     "node.blocked": isZh ? "节点受阻" : "Node blocked",
     "run.failed": isZh ? "工作流运行失败" : "Workflow Run failed"
@@ -344,8 +345,8 @@ export function ProjectIntegrationsPanel({
 
 
   const prWarning = isZh
-    ? "每次匹配都会在项目目录新建并切换分支，提交全部未提交的改动，推送到 origin，再用 gh 创建 PR。请使用独立仓库并先登录 gh。"
-    : "Each match creates and checks out a branch, commits all pending changes, pushes to origin and runs gh to open a PR. Use a dedicated checkout and sign in to gh.";
+    ? "直接任务验收后，仅推送隔离工作树中已验证的版本并创建 PR。请从 origin 目标分支开始，不要包含本地快照，并先登录 gh。"
+    : "After acceptance, publish only the verified isolated Task tree. Start from the origin target branch without a local snapshot and sign in to gh.";
   const cancel = isZh ? "取消" : "Cancel";
   const remove = isZh ? "删除" : "Delete";
   const run = isZh ? "手动触发" : "Run now";
@@ -596,7 +597,7 @@ export function ProjectIntegrationsPanel({
                   onChange={event => {
                     const kind = event.target.value as PublisherKind;
                     setPublisherKind(kind);
-                    if (kind === "github-pr") setPublisherEvents(["requirement.completed"]);
+                    if (kind === "github-pr") setPublisherEvents(["task.accepted"]);
                   }}
                   value={publisherKind}
                 >
@@ -655,7 +656,7 @@ export function ProjectIntegrationsPanel({
                 {isZh ? "发生以下任一事件时" : "When any of these events occur"}
               </span>
               <div className="publisher-events-grid">
-                {(Object.keys(eventNames) as PublisherEvent[]).map((ev) => (
+                {(Object.keys(eventNames) as PublisherEvent[]).filter(ev => publisherKind !== "github-pr" || ev === "task.accepted").map((ev) => (
                   <label className="loop-checkbox-row" key={ev}>
                     <ForgeCheckbox
                       checked={publisherEvents.includes(ev)}
@@ -671,7 +672,7 @@ export function ProjectIntegrationsPanel({
         </>)}
         {publishers.map(publisher => {
           const pr = publisher.kind === "github-pr";
-          const label = pr ? (isZh ? "立即创建 PR" : "Open PR now") : (isZh ? "发送测试通知" : "Send test");
+          const label = isZh ? "发送测试通知" : "Send test";
           return (
             <article className="integration-card" key={publisher.id}>
               <div className="integration-card-main">
@@ -681,16 +682,19 @@ export function ProjectIntegrationsPanel({
                   {publisher.events.map(event => eventNames[event]).join(isZh ? "、" : ", ")} → {destinations[publisher.kind]}
                   {pr && ` · ${publisher.config.githubRepo ?? "origin"} / ${publisher.config.baseBranch || "main"}`}
                 </p>
+                {pr && !publisher.events.includes("task.accepted") && <ForgeAlert tone="warning">
+                  {isZh ? "旧规则已暂停。请按直接任务验收事件重新创建。" : "Legacy rule paused. Recreate it for Direct Task acceptance."}
+                </ForgeAlert>}
                 {publisher.lastResult && <small>{isZh ? "上次成功 " : "Last success "}{publisher.lastResult}</small>}
                 {publisher.lastError && <ForgeAlert tone="danger">{publisher.lastError}</ForgeAlert>}
               </div>
               <div className="integration-card-actions">
-                <ForgeButton size="sm" disabled={busy || !publisher.enabled || (pr && !project.workspacePath)}
+                {!pr && <ForgeButton size="sm" disabled={busy || !publisher.enabled}
                   onClick={() => setConfirmation({
-                    title: publisher.name, label, danger: pr,
-                    message: pr ? prWarning : (isZh ? "将向此规则的接收方发送一条真实测试通知。" : "This sends a real test message to this destination."),
+                    title: publisher.name, label, danger: false,
+                    message: isZh ? "将向此规则的接收方发送一条真实测试通知。" : "This sends a real test message to this destination.",
                     run: () => handleTestPublisher(publisher)
-                  })}>{label}</ForgeButton>
+                  })}>{label}</ForgeButton>}
                 <ForgeButton size="sm" variant="ghost" disabled={busy}
                   onClick={() => confirmDelete(publisher.name, () => handleDeletePublisher(publisher.id))}>{remove}</ForgeButton>
               </div>

@@ -6,7 +6,7 @@ import { createDirectTaskSchema, updateDirectTaskSchema } from "./task-inputs.js
 import { type ExecutorResolver } from "../orchestration/executors.js";
 import { type Services } from "../server/services.js";
 
-export function registerTaskRoutes(api: Hono, { executionSettings, tasks, resolveTaskCollaborators, getProjectDefaults }: Services & ExecutorResolver) {
+export function registerTaskRoutes(api: Hono, { executionSettings, tasks, dispatchProjectPublishers, resolveTaskCollaborators, getProjectDefaults }: Services & ExecutorResolver) {
   api.post("/tasks", async (c) => {
     const payload = createDirectTaskSchema.safeParse(
       await c.req.json().catch(() => null)
@@ -198,10 +198,22 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, resolv
       }
 
       const acceptedTask = await tasks.updateTaskStatus({
+        expectedUpdatedAt: task.updatedAt,
         id: task.id,
         status: "completed"
       });
 
+      if (acceptedTask.mode === "direct") {
+        const execution = task.execution;
+        const ws = execution?.workspace;
+        const verified = execution?.verifiedTree;
+        await dispatchProjectPublishers({
+          event: "task.accepted", title: task.title, projectId: task.projectId,
+          summary: "Direct Task accepted.", branchSlug: task.id,
+          delivery: ws && verified && !execution?.snapshot
+            ? { tree: verified, base: ws.base, root: ws.root } : undefined
+        });
+      }
       return c.json({ task: acceptedTask });
     } catch (error) {
       return c.json({ error: getErrorMessage(error) }, 400);

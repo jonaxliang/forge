@@ -33,6 +33,7 @@ export const publisherKinds = ["webhook", "feishu-webhook", "github-pr"] as cons
 export const publisherEvents = [
   "automation.notification",
   "task.completed",
+  "task.accepted",
   "requirement.completed",
   "node.reviewing",
   "node.blocked",

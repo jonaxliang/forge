@@ -269,6 +269,19 @@ export function useWorkbenchState({
     (task) => canStartTaskWorkflow(task)
   );
   const projectTaskIds = new Set(projectTasks.map((task) => task.id));
+  const readyDeliveries = new Set(projectTasks.filter(task => task.status === "pending_acceptance")
+    .map(task => task.requirementId));
+  for (const task of projectTasks) {
+    if (task.status !== "completed" && task.status !== "pending_acceptance") readyDeliveries.delete(task.requirementId);
+  }
+  const seenDeliveries = new Set<string>();
+  const inbox = attentionInboxItems.flatMap(item => {
+    if (item.taskId && !projectTaskIds.has(item.taskId)) return [];
+    if (item.kind !== "task_acceptance" || !readyDeliveries.has(item.requirementId)) return [item];
+    if (seenDeliveries.has(item.requirementId)) return [];
+    seenDeliveries.add(item.requirementId);
+    return [{ ...item, taskId: undefined, taskTitle: undefined, summary: item.requirementTitle, detail: "" }];
+  });
   const workflowRunCount = Object.entries(workflowRunsByTaskId).reduce(
     (count, [taskId, runs]) =>
       projectTaskIds.has(taskId) ? count + runs.length : count,
@@ -369,15 +382,15 @@ export function useWorkbenchState({
       setSelectedDecompositionExecutorValue
     },
     board: {
+      directAttention: directTasks.filter(task => task.status === "failed" || task.status === "pending_acceptance")
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
       focusedRequirementId, setFocusedRequirementId, workflowView, setWorkflowView,
       ...taskWorkspace, setSelectedTaskBoardRequirementId, selectedTaskWorkflowIds,
       setSelectedTaskWorkflowIds, taskBoardStatus, setTaskBoardStatus, workflowRunExecutorDialog,
       setWorkflowRunExecutorDialog, workflowRunDetailDialog, setWorkflowRunDetailDialog,
       retryingNodeRunIds, setRetryingNodeRunIds, isRunningAllTaskWorkflows,
       setIsRunningAllTaskWorkflows, workflowRunExecutorError, setWorkflowRunExecutorError,
-      attentionInboxItems: attentionInboxItems.filter(
-        (item) => !item.taskId || projectTaskIds.has(item.taskId)
-      ),
+      attentionInboxItems: inbox,
       setAttentionInboxItems, detailReviewFeedbackByNodeId, directTasks,
       setDetailReviewFeedbackByNodeId, visibleTaskBoardTasks, projectTasks,
       activeTaskBoardRequirementId, runAllTaskCandidates

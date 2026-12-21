@@ -233,6 +233,10 @@ export function registerIntegrationRoutes(api: Hono, { projects, triggers, publi
       return c.json({ error: "Invalid publisher payload" }, 400);
     }
 
+    if (payload.data.kind === "github-pr" &&
+        (payload.data.events.length !== 1 || payload.data.events[0] !== "task.accepted")) {
+      return c.json({ error: "PR publishing requires direct Task acceptance." }, 400);
+    }
     const publisher = await publishers.createPublisher({
       ...payload.data,
       projectId: c.req.param("projectId")
@@ -251,6 +255,10 @@ export function registerIntegrationRoutes(api: Hono, { projects, triggers, publi
     }
 
     try {
+      if (payload.data.events && (await publishers.getPublisher(c.req.param("id")))?.kind === "github-pr" &&
+          (payload.data.events.length !== 1 || payload.data.events[0] !== "task.accepted")) {
+        return c.json({ error: "PR publishing requires direct Task acceptance." }, 400);
+      }
       const publisher = await publishers.updatePublisher({
         ...payload.data,
         id: c.req.param("id")
@@ -277,6 +285,9 @@ export function registerIntegrationRoutes(api: Hono, { projects, triggers, publi
       return c.json({ error: "Publisher not found", ok: false }, 404);
     }
 
+    if (publisher.kind === "github-pr") {
+      return c.json({ error: "PR publishing requires an accepted isolated Task.", ok: false }, 409);
+    }
     const project = (await projects.listProjects()).find(
       (candidate) => candidate.id === publisher.projectId
     );

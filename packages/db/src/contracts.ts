@@ -501,6 +501,11 @@ export type UpdateTaskInput = {
 };
 
 export type TaskRepository = {
+  acceptDelivery(input: {
+    requirementId: string;
+    automatic: boolean;
+    versions?: Array<{ taskId: string; updatedAt: string; runId: string }>;
+  }): Promise<{ requirement: Requirement; tasks: Task[]; closed: boolean } | null>;
   generateTasks(input: CreateTasksFromDecompositionResultInput): Promise<{
     tasks: Task[];
     requirement: Requirement | null;
@@ -517,7 +522,7 @@ export type TaskRepository = {
   listTaskIds(projectId?: string): Promise<string[]>;
   listTasks(projectId?: string): Promise<Task[]>;
   updateTask(input: UpdateTaskInput): Promise<Task>;
-  updateTaskStatus(input: { id: string; status: TaskStatus }): Promise<Task>;
+  updateTaskStatus(input: { id: string; status: TaskStatus; expectedUpdatedAt?: string }): Promise<Task>;
 };
 
 export type WorkflowRun = {

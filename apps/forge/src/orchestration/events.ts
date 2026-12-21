@@ -5,7 +5,6 @@ import type { RequirementLoop } from "./requirements.js";
 export function createWorkflowEvents({
     requirements,
     realtimeEvents,
-    tasks,
     workflowRuns,
     dispatchProjectPublishers,
     driveRequirementAutoLoop
@@ -97,10 +96,6 @@ export function createWorkflowEvents({
 
       if (requirement?.autoLoop &&
           (requirement.loopStatus === "running" || requirement.loopStatus === "waiting_human")) {
-        await tasks.updateTaskStatus({
-          id: event.task.id,
-          status: "completed"
-        });
         await driveRequirementAutoLoop(requirement.id);
       }
     }

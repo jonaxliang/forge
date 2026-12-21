@@ -131,16 +131,23 @@ export function createNodeExecution({
         const verifiedTree = ws ? await workspaceTree(ws.path)
           : checkedPath ? await gitTreeIfAvailable(checkedPath) : undefined;
         // Step 1: Deterministic verification commands
-        const verifyCommands = input.node.exit.verifyCommands ?? [];
-        const verifyResults =
-          verifyCommands.length > 0
-            ? await verifyCommandRunner({
-                commands: verifyCommands,
-                cwd: workspacePath ?? undefined,
-                signal: controller.signal,
-                timeoutMs
-              })
-            : [];
+        const verifyCommands = (input.node.exit.verifyCommands ?? []).map(command => command.trim()).filter(Boolean);
+        const reported = verifyCommands.length ? await verifyCommandRunner({
+          commands: verifyCommands,
+          cwd: workspacePath ?? undefined,
+          signal: controller.signal,
+          timeoutMs
+        }).catch(error => verifyCommands.map(command => ({
+          command, durationMs: 0, exitCode: -1, passed: false, stdout: "",
+          stderr: getErrorMessage(error)
+        }))) : [];
+        if (controller.signal.aborted) return;
+        const verifyResults = verifyCommands.map((command, index) =>
+          reported[index]?.command === command ? reported[index] : {
+            command, durationMs: 0, exitCode: -1, passed: false, stdout: "",
+            stderr: "Missing or mismatched verification result"
+          }
+        );
         const verifyPassed = verifyResults.every((result) => result.passed);
 
         // Step 2: Independent model Evaluator (only when deterministic checks pass)

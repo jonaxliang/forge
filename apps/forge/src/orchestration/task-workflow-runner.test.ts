@@ -207,7 +207,7 @@ nodes:
       .toMatchObject({ workflowRun: { id: current.id, status: "cancelled" } });
   });
 
-  it("auto-retries with verify failure context and succeeds on attempt 2", async () => {
+  it.each([false, true])("repairs and rechecks verification failures (runner rejected: %s)", async rejected => {
     const fixture = await setupSingleNodeFixture(`
 name: "Verify Loop"
 version: "1.1"
@@ -231,16 +231,17 @@ nodes:
         return `patch-attempt-${execCount}`;
       },
       tasks: fixture.tasks,
-      verifyCommandRunner: async () => [
-        {
+      verifyCommandRunner: async () => {
+        if (rejected && execCount === 1) throw new Error("AssertionError: expected 4 to be 5");
+        return [{
           command: "pnpm test",
           durationMs: 10,
           exitCode: execCount === 1 ? 1 : 0,
           passed: execCount > 1,
           stderr: execCount === 1 ? "AssertionError: expected 4 to be 5" : "",
           stdout: execCount === 1 ? "" : "1 passed"
-        }
-      ],
+        }];
+      },
       workflowRuns: fixture.workflowRuns
     });
 

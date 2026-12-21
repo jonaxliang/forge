@@ -141,6 +141,16 @@ export const tasks = sqliteTable("tasks", {
 
 export type TaskRow = typeof tasks.$inferSelect;
 
+export const deliveryDecisions = sqliteTable("delivery_decisions", {
+  id: text("id").primaryKey(),
+  requirementId: text("requirement_id").notNull(),
+  acceptedAt: text("accepted_at").notNull(),
+  automatic: integer("automatic", { mode: "boolean" }).notNull(),
+  versions: text("versions", { mode: "json" }).$type<Array<{
+    taskId: string; runId: string; updatedAt: string; nodes: Array<{ id: string; updatedAt: string }>;
+  }>>().notNull()
+});
+
 export const workflowRuns = sqliteTable("workflow_runs", {
   id: text("id").primaryKey(),
   taskId: text("task_id").notNull(),

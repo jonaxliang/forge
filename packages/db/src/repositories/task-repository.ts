@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { taskNumberAllocator } from "../short-ids.js";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { initializeSqliteSchema } from "../migrations/sqlite.js";
 import { nextTimestamp } from "../timestamp.js";
@@ -12,7 +12,7 @@ import {
   resolveCollaborationMode,
   toTask
 } from "../mappers/task-record.js";
-import { requirements, tasks } from "../schema/index.js";
+import { deliveryDecisions, nodeRuns, requirements, tasks, workflowRuns } from "../schema/index.js";
 import type { TaskCollaborationMode } from "../domain.js";
 import type {
   CreateTasksFromDecompositionResultInput,
@@ -83,6 +83,52 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
     and(isNull(tasks.deletedAt), projectId === undefined ? undefined : eq(tasks.projectId, projectId));
 
   return {
+    async acceptDelivery({ requirementId, automatic, versions }) {
+      return sqlite.transaction(() => {
+        const row = db.select().from(requirements).where(eq(requirements.id, requirementId)).get();
+        if (!row || row.deletedAt || row.status === "completed") return null;
+        if (automatic && (!row.autoLoop || !["running", "waiting_human"].includes(row.loopStatus))) return null;
+        const linked = db.select().from(tasks)
+          .where(and(eq(tasks.requirementId, requirementId), isNull(tasks.deletedAt)))
+          .orderBy(asc(tasks.createdAt)).all().map(toTask);
+        if (!linked.length || (versions && versions.length !== linked.length)) return null;
+        const ready = linked.filter(task => ["completed", "pending_acceptance"].includes(task.status));
+        const closed = ready.length === linked.length;
+        if (!automatic && !closed) return null;
+        const evidence: typeof deliveryDecisions.$inferInsert.versions = [];
+        for (const task of ready) {
+          const run = db.select().from(workflowRuns).where(eq(workflowRuns.taskId, task.id))
+            .orderBy(desc(workflowRuns.createdAt), sql`rowid DESC`).get();
+          if (!run || run.status !== "succeeded" || task.execution?.pending.length) return null;
+          if (versions && !versions.some(version => version.taskId === task.id &&
+            version.updatedAt === task.updatedAt && version.runId === run.id)) return null;
+          const nodes = db.select({ id: nodeRuns.id, updatedAt: nodeRuns.updatedAt, status: nodeRuns.status }).from(nodeRuns)
+            .where(eq(nodeRuns.workflowRunId, run.id)).all();
+          if (!nodes.length || nodes.some(node => node.status !== "succeeded")) return null;
+          if (closed || task.status === "pending_acceptance") {
+            evidence.push({ taskId: task.id, runId: run.id, updatedAt: task.updatedAt,
+              nodes: nodes.map(({ id, updatedAt }) => ({ id, updatedAt })) });
+          }
+        }
+        if (evidence.length) {
+          db.insert(deliveryDecisions).values({
+            id: randomUUID(), requirementId, automatic, acceptedAt: new Date().toISOString(), versions: evidence
+          }).run();
+        }
+        for (const task of ready) {
+          if (task.status === "completed") continue;
+          task.status = "completed";
+          task.updatedAt = nextTimestamp(task.updatedAt);
+          db.update(tasks).set({ status: task.status, updatedAt: task.updatedAt })
+            .where(eq(tasks.id, task.id)).run();
+        }
+        const updated = closed ? db.update(requirements).set({
+          status: "completed", errorMessage: null, updatedAt: nextTimestamp(row.updatedAt),
+          loopStatus: row.autoLoop ? "completed" : row.loopStatus
+        }).where(eq(requirements.id, requirementId)).returning().get() : row;
+        return { requirement: toRequirement(updated), tasks: linked, closed };
+      }).immediate();
+    },
     async createDirectTask(input) {
       const now = new Date().toISOString();
       const title = input.title.trim();
@@ -338,10 +384,12 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
           status: input.status,
           updatedAt
         })
-        .where(and(eq(tasks.id, input.id), isNull(tasks.deletedAt)))
+        .where(and(eq(tasks.id, input.id), isNull(tasks.deletedAt),
+          input.expectedUpdatedAt ? eq(tasks.updatedAt, input.expectedUpdatedAt) : undefined))
         .returning()
         .get();
 
+      if (!updated) throw new Error("Task changed. Refresh before acceptance.");
       return toTask(updated);
     }
   };

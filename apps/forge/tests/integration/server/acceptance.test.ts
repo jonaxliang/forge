@@ -236,6 +236,15 @@ nodes:
       (run) => run.workflowRun.status === "succeeded"
     );
 
+    const stale = await app.request(`/api/requirements/${requirementBody.requirement.id}/acceptance`, {
+      method: "POST",
+      body: JSON.stringify({ versions: generatedBody.tasks.map(task => ({
+        taskId: task.id, updatedAt: "stale", runId: "old"
+      })) })
+    });
+    expect(stale.status).toBe(409);
+    const pending = await (await app.request("/api/tasks")).json() as { tasks: { status: string }[] };
+    expect(pending.tasks.map(task => task.status)).toEqual(["pending_acceptance", "pending_acceptance"]);
     const response = await app.request(
       `/api/requirements/${requirementBody.requirement.id}/acceptance`,
       {

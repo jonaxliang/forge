@@ -3,6 +3,7 @@ export type PublisherKind = "webhook" | "feishu-webhook" | "github-pr";
 export type PublisherEvent =
   | "automation.notification"
   | "task.completed"
+  | "task.accepted"
   | "requirement.completed"
   | "node.reviewing"
   | "node.blocked"

@@ -3,6 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { dispatchPublisher } from "./publishers.js";
 
 describe("Publishers", () => {
+  it("refuses PRs from completion notifications and unverified acceptances", async () => {
+    for (const event of ["task.completed", "requirement.completed", "task.accepted"] as const) {
+      await expect(dispatchPublisher({ kind: "github-pr", config: {} } as ProjectPublisher, {
+        event, projectId: "p", title: "Test", summary: "", workspacePath: "/does-not-exist"
+      })).rejects.toThrow("accepted isolated Task");
+    }
+  });
+
   it("dispatches Feishu webhook interactive card", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
     const publisher: ProjectPublisher = {

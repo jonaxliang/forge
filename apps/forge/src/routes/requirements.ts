@@ -173,28 +173,18 @@ export function registerRequirementRoutes(api: Hono, {
         return c.json({ error: "Final Task not found" }, 409);
       }
 
-      const acceptedTasks = await Promise.all(
-        linkedTasks.map((task) =>
-          task.status === "completed"
-            ? task
-            : tasks.updateTaskStatus({
-                id: task.id,
-                status: "completed"
-              })
-        )
-      );
-      const acceptedTask =
-        acceptedTasks.find((task) => task.id === finalTask.id) ?? finalTask;
-      const acceptedRequirement = await requirements.updateRequirementStatus({
-        errorMessage: null,
-        id: requirement.id,
-        status: "completed"
-      });
-
+      const input = z.object({
+        versions: z.array(z.object({
+          taskId: z.string().min(1), updatedAt: z.string().min(1), runId: z.string().min(1)
+        })).min(1).optional()
+      }).strict().safeParse(c.req.raw.body ? await c.req.json().catch(() => null) : {});
+      if (!input.success) return c.json({ error: "Invalid acceptance request" }, 400);
+      const result = await tasks.acceptDelivery({ requirementId, automatic: false, versions: input.data.versions });
+      if (!result) return c.json({ error: "Delivery changed or incomplete. Refresh before acceptance." }, 409);
       return c.json({
-        requirement: acceptedRequirement,
-        task: acceptedTask,
-        tasks: acceptedTasks
+        requirement: result.requirement,
+        task: result.tasks.find(task => task.id === finalTask.id),
+        tasks: result.tasks
       });
     } catch (error) {
       return c.json({ error: getErrorMessage(error) }, 400);
@@ -221,6 +211,7 @@ export function registerRequirementRoutes(api: Hono, {
       return c.json({ error: "Requirement not found" }, 404);
     }
 
+    if (requirement.status === "completed") return c.json({ requirement });
     try {
       await requirements.updateRequirementLoop({
         autoLoop: true,

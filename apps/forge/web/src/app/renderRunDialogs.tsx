@@ -162,6 +162,12 @@ export function renderRunDialogs(
       return null;
     }
 
+    const deliveries = activeRequirementAcceptanceTasks.map(task => {
+      const run = getOrderedWorkflowRuns(workflowRunsByTaskId[task.id] ?? [])[0];
+      const ready = run?.workflowRun.status === "succeeded" && run.nodeRuns.length > 0 &&
+        run.nodeRuns.every(node => node.status === "succeeded");
+      return { task, run, ready };
+    });
     return (
       <MotionModalBackdrop>
         <MotionModalPanel
@@ -188,6 +194,20 @@ export function renderRunDialogs(
           </div>
 
           <div className="task-acceptance-panel requirement-acceptance-panel">
+            <strong>{t.workspace.deliveryEvidence}</strong>
+            {deliveries.map(({ task, run, ready }) => (
+              <div className="delivery-evidence" key={task.id}>
+                <div>
+                  <strong>{task.title}</strong>
+                  <small>{ready
+                    ? `${t.workspace.verificationRecords} ${run.nodeRuns.filter(node => node.verificationOutput).length}/${run.nodeRuns.length} · ${run.workflowRun.id}`
+                    : t.workspace.incompleteDelivery}</small>
+                </div>
+                {run && <ForgeButton size="sm" onClick={() => setWorkflowRunDetailDialog({
+                  taskId: task.id, workflowRunId: run.workflowRun.id
+                })}>{t.workspace.viewNodeArtifacts}</ForgeButton>}
+              </div>
+            ))}
             <div className="task-acceptance-heading">
               <span>{activeRequirementAcceptanceFinalTask.title}</span>
               {activeRequirementAcceptanceArtifact?.output ? (
@@ -238,21 +258,6 @@ export function renderRunDialogs(
                 <ForgeButton
                   variant="secondary"
                   onClick={() =>
-                    setWorkflowRunDetailDialog({
-                      taskId: activeRequirementAcceptanceFinalTask.id,
-                      workflowRunId:
-                        activeRequirementAcceptanceRun.workflowRun.id
-                    })
-                  }
-                  type="button"
-                >
-                  {t.workspace.viewNodeArtifacts}
-                </ForgeButton>
-              ) : null}
-              {activeRequirementAcceptanceRun ? (
-                <ForgeButton
-                  variant="secondary"
-                  onClick={() =>
                     handleRejectRequirementAcceptance(
                       activeRequirementAcceptanceFinalTask,
                       activeRequirementAcceptanceRun
@@ -264,9 +269,13 @@ export function renderRunDialogs(
                 </ForgeButton>
               ) : null}
               <ForgeButton variant="ember"
+                disabled={deliveries.some(entry => !entry.ready)}
                 onClick={() => {
                   void handleAcceptRequirement(
-                    activeRequirementAcceptanceRequirement.id
+                    activeRequirementAcceptanceRequirement.id,
+                    deliveries.map(({ task, run }) => ({
+                      taskId: task.id, updatedAt: task.updatedAt, runId: run!.workflowRun.id
+                    }))
                   );
                 }}
                 type="button"

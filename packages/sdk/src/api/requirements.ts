@@ -116,9 +116,11 @@ export async function resetRequirement(
 
 export async function acceptRequirement(
   id: string,
-  baseUrl = ""
+  baseUrl = "",
+  versions?: Array<{ taskId: string; updatedAt: string; runId: string }>
 ): Promise<AcceptRequirementResponse> {
   const response = await fetch(apiUrl(baseUrl, `/requirements/${id}/acceptance`), {
+    ...(versions ? { body: JSON.stringify({ versions }), headers: { "content-type": "application/json" } } : {}),
     method: "POST"
   });
 

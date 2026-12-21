@@ -17,7 +17,11 @@ async function waitFor<T>(
 }
 
 describe("P0 & P2 end-to-end API flows", () => {
-  it("runs full Requirement Auto-Loop using Local CLI without any API key and fires Publishers", async () => {
+  it.each([false, true])("guards Auto-Loop publication and acceptance (stop during notification: %s)", async (stop) => {
+    const stopLoop = (): Promise<Response> => Promise.resolve(
+      app.request(`/api/requirements/${requirement.id}/auto-loop/stop`, { method: "POST" })
+    );
+    let stopped: number | undefined;
     const publishCalls: Array<{ url: string; body: string }> = [];
     const app = createApp({
       localCliDetector: async () => [
@@ -91,6 +95,7 @@ describe("P0 & P2 end-to-end API flows", () => {
           body: String(init?.body ?? ""),
           url: String(url)
         });
+        if (stop) stopped = (await stopLoop()).status;
         return new Response("ok", { status: 200 });
       }) as typeof fetch
     });
@@ -138,7 +143,7 @@ describe("P0 & P2 end-to-end API flows", () => {
     const pubRes = await app.request(`/api/projects/${project.id}/publishers`, {
       body: JSON.stringify({
         config: { webhookUrl: "https://open.feishu.cn/hook/demo" },
-        events: ["requirement.completed"],
+        events: [stop ? "task.completed" : "requirement.completed"],
         kind: "feishu-webhook",
         name: "Feishu Bot"
       }),
@@ -191,7 +196,13 @@ nodes:
     );
     expect(startRes.status).toBe(200);
 
-    // 7. Wait until Requirement is automatically completed!
+    if (stop) {
+      await waitFor(async () => stopped);
+      expect(stopped).toBe(200);
+      const body = await (await app.request("/api/tasks")).json() as { tasks: { status: string }[] };
+      expect(body.tasks.map(task => task.status)).toEqual(["pending_acceptance", "init"]);
+      return;
+    }
     const completedReq = await waitFor(async () => {
       const listRes = await app.request("/api/requirements");
       const body = (await listRes.json()) as {
@@ -202,6 +213,8 @@ nodes:
     });
 
     expect(completedReq.loopStatus).toBe("completed");
+    const replay = await app.request(`/api/requirements/${requirement.id}/auto-loop/start`, { method: "POST" });
+    expect(replay.status).toBe(200);
     expect(publishCalls).toHaveLength(1);
     expect(publishCalls[0].url).toBe("https://open.feishu.cn/hook/demo");
     expect(publishCalls[0].body).toContain("End-to-End Loop Feature");

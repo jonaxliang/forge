@@ -3,6 +3,10 @@ import { nextProjectShortId, taskNumberAllocator } from "../short-ids.js";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 
 export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Database.Database) {
+  db.run(`CREATE TABLE IF NOT EXISTS delivery_decisions (
+    id TEXT PRIMARY KEY NOT NULL, requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+    accepted_at TEXT NOT NULL, automatic INTEGER NOT NULL, versions TEXT NOT NULL
+  )`);
   db.run(`CREATE TABLE IF NOT EXISTS automations (
     id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL, config TEXT NOT NULL,
     enabled INTEGER NOT NULL, next_at TEXT NOT NULL

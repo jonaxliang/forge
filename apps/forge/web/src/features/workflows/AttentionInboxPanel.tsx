@@ -1,8 +1,11 @@
 import { ForgeButton, ForgeInput } from "@forge/ui";
 import { useState } from "react";
-import type { AttentionInboxItem } from "@forge/sdk";
+import type { AttentionInboxItem, Task } from "@forge/sdk";
+import { getMessages } from "../../i18n";
 
 type AttentionInboxPanelProps = {
+  directTasks?: Task[];
+  onOpenDirectTask?: (task: Task) => void;
   locale: "zh" | "en";
   items: AttentionInboxItem[];
   onApproveNode: (item: AttentionInboxItem) => Promise<void>;
@@ -13,6 +16,8 @@ type AttentionInboxPanelProps = {
 };
 
 export function AttentionInboxPanel({
+  directTasks = [],
+  onOpenDirectTask,
   locale,
   items,
   onApproveNode,
@@ -26,7 +31,9 @@ export function AttentionInboxPanel({
   const [expanded, setExpanded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  if (items.length === 0) {
+  const count = items.length + directTasks.length;
+  const copy = getMessages(locale);
+  if (count === 0) {
     return null;
   }
 
@@ -48,20 +55,35 @@ export function AttentionInboxPanel({
       <div className="attention-inbox-header">
         <div>
           <p className="studio-label">
-            {isZh ? "待处理" : "ATTENTION INBOX"}
+            {copy.workspace.attention}
           </p>
           <h3>
             {isZh
-              ? `当前有 ${items.length} 项需要你处理`
-              : `${items.length} item${items.length > 1 ? "s" : ""} need your attention`}
+              ? `当前有 ${count} 项需要你处理`
+              : `${count} item${count > 1 ? "s need" : " needs"} your attention`}
           </h3>
         </div>
-        {items.length > 1 && <ForgeButton type="button" aria-expanded={expanded} variant="secondary" onClick={() => setExpanded(!expanded)}>
+        {count > 1 && <ForgeButton type="button" aria-expanded={expanded} variant="secondary" onClick={() => setExpanded(!expanded)}>
           {expanded ? (isZh ? "收起" : "Collapse") : (isZh ? "查看全部" : "Show all")}
         </ForgeButton>}
       </div>
 
       <div className="attention-inbox-list">
+        {directTasks.map((task, index) => (
+          <article hidden={!expanded && items.length + index > 0} className="attention-inbox-item" key={task.id}>
+            <div className="attention-inbox-copy">
+              <div className="integration-card-title">
+                <span className={`loop-pill ${task.status === "failed" ? "tone-danger" : "tone-info"}`}>
+                  {copy.taskStatus[task.status]}
+                </span>
+                <strong>{task.title}</strong>
+              </div>
+            </div>
+            <div className="attention-inbox-actions">
+              <ForgeButton onClick={() => onOpenDirectTask?.(task)}>{isZh ? "查看任务" : "Open Task"}</ForgeButton>
+            </div>
+          </article>
+        ))}
         {items.map((item,index) => {
           const isBusy = busyId === item.id;
           const badge =
@@ -146,7 +168,7 @@ export function AttentionInboxPanel({
                     onClick={() => void runAction(item.id, () => onAcceptTask(item))}
                     type="button"
                   >
-                    {isZh ? "验收通过" : "Accept Task"}
+                    {item.taskId ? (isZh ? "验收通过" : "Accept Task") : copy.workspace.acceptRequirement}
                   </ForgeButton>
                 ) : (
                   <ForgeButton

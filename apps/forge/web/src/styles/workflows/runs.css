@@ -97,6 +97,22 @@
   background: rgba(48, 209, 88, 0.08);
 }
 
+.delivery-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 8px;
+  border-top: 1px solid var(--forge-border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.delivery-evidence small {
+  display: block;
+  color: var(--forge-ink-secondary);
+}
+
 .task-acceptance-heading span {
   color: var(--forge-success-fg);
 }

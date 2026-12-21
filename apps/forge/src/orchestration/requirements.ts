@@ -4,6 +4,7 @@ import {
   type DecompositionResult,
   type WorkflowFileMetadata
 } from "@forge/db";
+import { parseRunnableWorkflowDefinition } from "./workflow-definition.js";
 import { getErrorMessage } from "../shared/errors.js";
 import { type ExecutorAssignment } from "./task-workflow-runner.js";
 import { isModelConfigured } from "../execution/providers.js";
@@ -196,21 +197,35 @@ export function createRequirementLoop({
     })();
   }
 
+  const advancing = new Set<string>();
+  const requested = new Set<string>();
   async function driveRequirementAutoLoop(requirementId: string) {
-    const requirement = await requirements.getRequirement(requirementId);
-
-    if (!requirement || !requirement.autoLoop) {
-      return requirement ?? null;
+    const key = "loop:" + requirementId;
+    if (advancing.has(key)) {
+      requested.add(key);
+      return requirements.getRequirement(requirementId);
     }
+    advancing.add(key);
+    try {
+      let result;
+      do {
+        requested.delete(key);
+        result = await advanceRequirement(requirementId);
+      } while (requested.has(key));
+      return result;
+    } finally {
+      advancing.delete(key);
+      requested.delete(key);
+    }
+  }
 
-    const activeRequirement =
-      requirement.loopStatus === "running"
-        ? requirement
-        : await requirements.updateRequirementLoop({
-            autoLoop: true,
-            id: requirement.id,
-            loopStatus: "running"
-          });
+  async function advanceRequirement(requirementId: string) {
+    const requirement = await requirements.getRequirement(requirementId);
+    if (!requirement?.autoLoop || requirement.status === "completed" ||
+        !["idle", "running", "waiting_human"].includes(requirement.loopStatus)) return requirement;
+    const activeRequirement = requirement.loopStatus === "idle"
+      ? await requirements.updateRequirementLoop({ id: requirementId, loopStatus: "running" })
+      : requirement;
 
     // Stage 1: Decompose if needed
     if (
@@ -274,31 +289,17 @@ export function createRequirementLoop({
       return activeRequirement;
     }
 
-    // Auto-accept any pending_acceptance task in auto-loop mode
-    for (const pendingTask of reqTasks) {
-      if (pendingTask.status === "pending_acceptance") {
-        await tasks.updateTaskStatus({
-          id: pendingTask.id,
-          status: "completed"
-        });
-      }
+    const accepted = await tasks.acceptDelivery({ requirementId, automatic: true });
+    if (!accepted) {
+      const current = await requirements.getRequirement(requirementId);
+      if (!current?.autoLoop || current.loopStatus !== "running") return current;
+      const waiting = await requirements.updateRequirementLoop({ id: requirementId, loopStatus: "waiting_human" });
+      realtimeEvents.publish({ type: "requirement.updated", requirement: waiting });
+      return waiting;
     }
-
-    const refreshedTasks = await tasks.listTasksForRequirement(activeRequirement.id);
-
-    if (refreshedTasks.every((task) => task.status === "completed")) {
-      const completedReq = await requirements.updateRequirementStatus({
-        id: activeRequirement.id,
-        status: "completed"
-      });
-      const finishedLoop = await requirements.updateRequirementLoop({
-        id: completedReq.id,
-        loopStatus: "completed"
-      });
-      realtimeEvents.publish({
-        requirement: finishedLoop,
-        type: "requirement.updated"
-      });
+    const refreshedTasks = accepted.tasks;
+    if (accepted.closed) {
+      const finishedLoop = accepted.requirement;
       await dispatchProjectPublishers({
         branchSlug: finishedLoop.title,
         details: refreshedTasks.map((t) => `- ${t.title}`).join("\n"),
@@ -310,28 +311,31 @@ export function createRequirementLoop({
       return finishedLoop;
     }
 
-    if (refreshedTasks.some((task) => task.status === "running")) {
-      return activeRequirement;
+    const running = refreshedTasks.filter(task => task.status === "running");
+    if (accepted.requirement.loopStatus === "waiting_human") {
+      if (running.length || refreshedTasks.some(task => task.status === "failed")) return accepted.requirement;
+      await requirements.updateRequirementLoop({ id: requirementId, loopStatus: "running" });
     }
-
-    const taskStatusById = new Map(
-      refreshedTasks.map((task) => [task.id, task.status])
-    );
-    const readyTask = refreshedTasks.find(
-      (task) =>
-        task.status === "init" &&
-        task.dependsOn.every((depId) => taskStatusById.get(depId) === "completed")
-    );
-
-    if (readyTask) {
+    const done = new Set(refreshedTasks.filter(task => task.status === "completed").map(task => task.id));
+    const ready = refreshedTasks.filter(task => task.status === "init" && task.dependsOn.every(id => done.has(id)));
+    if (!ready.length || running.length) return accepted.requirement;
+    const template = await getRequirementWorkflowFile(activeRequirement);
+    const workflow = parseRunnableWorkflowDefinition(template.definition);
+    const parallel = ready.length > 1 && ready.every(task => task.executorType === "model-api") &&
+      workflow.nodes.every(node => !node.exit.verifyCommands?.length && node.exit.review !== "human");
+    for (const task of ready.slice(0, parallel ? 2 : 1)) {
+      const current = await requirements.getRequirement(requirementId);
+      if (!current?.autoLoop || current.loopStatus !== "running") return current;
       await startTaskWorkflowExecution({
         deferModelExecution: true,
-        task: readyTask,
+        nodeExecutorAssignments: parallel
+          ? workflow.nodes.map(node => ({ nodeId: node.id, executorType: "model-api" as const }))
+          : undefined,
+        task,
         workflowFileId: activeRequirement.workflowFileId
       });
     }
-
-    return activeRequirement;
+    return accepted.requirement;
   }
 
   return { generateTasks, driveRequirementAutoLoop, getRequirementWorkflowFile, startModelDecompositionRun };

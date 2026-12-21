@@ -59,9 +59,11 @@ function SettingsGearIcon() {
 }
 
 export function AppNavigation({
+  attentionCount = 0,
   t, projects, selectedProjectId, activePage, executor,
   onNavigate, onProjectAction, onSelectProject, onModelSettings
 }: {
+  attentionCount?: number;
   t: ReturnType<typeof getMessages>;
   projects: Project[];
   selectedProjectId: string;
@@ -210,6 +212,11 @@ export function AppNavigation({
           tone="ember"
           value={mode === "workflow" ? "control-room" : mode}
         />
+        {attentionCount > 0 && activePage !== "control-room" && (
+          <ForgeButton size="sm" onClick={() => onNavigate("control-room")}>
+            {t.workspace.attention} · {attentionCount}
+          </ForgeButton>
+        )}
         <ExecutorBadge
           className="executor-status-chip"
           aria-label={activeExecutorChipLabel}

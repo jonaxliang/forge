@@ -62,6 +62,25 @@ async function assertStableHover(target) {
   assert.deepEqual(await target.boundingBox(), before, target.toString());
 }
 
+test("shared attention opens the matching direct Task at both widths", async t => {
+  const { context, project, open, errors } = await setupWorkspace(t);
+  const response = await context.request.post("/api/tasks", {
+    data: { projectId: project.id, title: "Review report", body: "Review", executorType: "model-api" }
+  });
+  const { task } = await response.json();
+  task.status = "pending_acceptance";
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks: [task] } }));
+  for (const width of [1400, 320]) {
+    const page = await open("/tasks", width);
+    await page.getByRole("button", { name: "Needs attention · 1" }).click();
+    await page.getByRole("button", { name: "Open Task", exact: true }).click();
+    await page.getByRole("heading", { name: task.title, exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("project automation separates scheduled intake from outbound actions", async t => {
   const { context, open, project, errors } = await setupWorkspace(t);
   const imported = await context.request.post("/api/workflow-files/import", {

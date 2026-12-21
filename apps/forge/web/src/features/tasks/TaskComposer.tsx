@@ -1,3 +1,4 @@
+import { goalStrategy } from "./goal-strategy";
 import {
   createDirectTask, runDirectTask, updateProject,
   type TaskStrategy, type TaskCollaborationMode, type Project, type ProjectGitStatus,
@@ -175,13 +176,15 @@ export function TaskComposer({
   const { modelChoices, buildCollaboratorsPayload } = models;
   const { roles, setRoles } = draft;
   const views = getMessages(locale).taskViews;
+  const [automatic, setAutomatic] = useState(false);
   const {
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
-    strategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
+    strategy: selectedStrategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
     setupCommand, setSetupCommand, previewUrl, setPreviewUrl, previewSelector, setPreviewSelector,
     prompt, setPrompt, customTitle, setCustomTitle, verifyCommandInput, setVerifyCommandInput,
     collaborationMode, setCollaborationMode, selectedModelIds, setSelectedModelIds
   } = draft;
+  const strategy = automatic ? goalStrategy(prompt || customTitle, verifyCommandInput) : selectedStrategy;
   const [isPromptFocused, setIsPromptFocused] = useState(false);
   const [panel, setPanel] = useState<"strategy" | "models" | "pair" | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -256,6 +259,7 @@ export function TaskComposer({
       setRoles({});
       setCustomTitle("");
       setVerifyCommandInput(defaults.commands);
+      setAutomatic(false);
       setStrategy(defaults.strategy);
       setIsolated(defaults.isolated);
       setSnapshot(project.taskDefaults?.snapshot ?? true);
@@ -371,7 +375,7 @@ export function TaskComposer({
                 aria-label={isZh ? `执行策略，${activeStrategy[1]}` : `Strategy, ${activeStrategy[2]}`}
                 onClick={() => setPanel(panel === "strategy" ? null : "strategy")}>
                 <WorkspaceIcon name={strategy} />
-                {activeStrategy[isZh ? 1 : 2]}
+                {automatic && (isZh ? "自动 · " : "Auto · ")}{activeStrategy[isZh ? 1 : 2]}
                 <WorkspaceIcon name="arrow" />
               </ForgeButton>
               <ForgeButton variant="custom" type="button" aria-haspopup="dialog" disabled={isSubmitting}
@@ -431,6 +435,7 @@ export function TaskComposer({
             onApply={next => {
               setRoles(next.roles);
               setSelectedModelIds(next.selectedModelIds);
+              setAutomatic(false);
               setStrategy(next.strategy);
               setCollaborationMode(next.collaborationMode);
               setPanel(null);
@@ -439,10 +444,20 @@ export function TaskComposer({
         {panel === "strategy" && (
           <AnchoredPanel anchor={strategyRef} label={isZh ? "执行策略" : "Strategy"} onClose={() => setPanel(null)}>
             <div className="task-strategy-menu">
+              <ForgeButton variant={automatic ? "secondary" : "ghost"} active={automatic}
+                disabled={selectedStrategy === "pair"}
+                aria-pressed={automatic} onClick={() => {
+                  setAutomatic(true);
+                  setPanel(null);
+                  strategyRef.current?.focus();
+                }}>
+                {isZh ? "按目标自动选择" : "Auto by goal"}
+              </ForgeButton>
               {strategies.map(([value, cn, en]) => (
-                <ForgeButton key={value} variant={strategy === value ? "secondary" : "ghost"}
-                  active={strategy === value} aria-pressed={strategy === value}
+                <ForgeButton key={value} variant={!automatic && strategy === value ? "secondary" : "ghost"}
+                  active={!automatic && strategy === value} aria-pressed={!automatic && strategy === value}
                   onClick={() => {
+                    setAutomatic(false);
                     strategyRef.current?.focus();
                     if (value === "pair") {
                       setPanel("pair");

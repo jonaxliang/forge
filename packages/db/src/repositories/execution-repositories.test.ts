@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createInMemoryExecutionRepositories, TaskGenerationConflictError } from "../index.js";
 import { createRequirementRepository } from "./requirement-repository.js";
 import { createTaskRepository } from "./task-repository.js";
+import { createWorkflowRunRepository } from "./workflow-run-repository.js";
 
 const input = { title: "Test", body: "Test", projectId: "p", workflowFileId: "wf" };
 const items = [{
@@ -11,6 +12,32 @@ const items = [{
 }];
 
 describe("Execution repositories", () => {
+  it("upgrades existing data and commits one decision for the exact successful run", async () => {
+    const sqlite = new Database(":memory:");
+    const requirements = createRequirementRepository(sqlite);
+    const { id } = await requirements.createRequirement(input);
+    sqlite.exec("DROP TABLE delivery_decisions");
+    const tasks = createTaskRepository(sqlite);
+    const runs = createWorkflowRunRepository(sqlite);
+    const batch = await tasks.generateTasks({ requirementId: id, projectId: "p", items });
+    const taskId = batch.tasks[0]!.id;
+    const run = await runs.createWorkflowRun({ taskId, workflowFileId: "wf" });
+    const node = await runs.createNodeRun({
+      workflowRunId: run.id, nodeId: "write", dependsOn: [], sortOrder: 0, status: "succeeded"
+    });
+    await runs.updateWorkflowRunStatus({ id: run.id, status: "succeeded" });
+    const task = await tasks.updateTaskStatus({ id: taskId, status: "pending_acceptance" });
+    const versions = [{ taskId, runId: run.id, updatedAt: task.updatedAt }];
+    const accept = () => tasks.acceptDelivery({ requirementId: id, automatic: false, versions });
+    expect((await accept())?.closed).toBe(true);
+    expect(await accept()).toBeNull();
+    createTaskRepository(sqlite);
+    const rows = sqlite.prepare("SELECT versions FROM delivery_decisions").pluck().all() as string[];
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!)).toEqual([{ ...versions[0], nodes: [{ id: node.id, updatedAt: node.updatedAt }] }]);
+    sqlite.close();
+  });
+
   it("generates one active batch and permits generation after soft deletion", async () => {
     const { tasks, requirements } = createInMemoryExecutionRepositories();
     const requirement = await requirements.createRequirement(input);

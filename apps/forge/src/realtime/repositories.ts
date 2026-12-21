@@ -6,6 +6,16 @@ export function createRealtimeTaskRepository(
   publish: (event: RealtimeEvent) => void
 ): TaskRepository {
   return {
+    async acceptDelivery(input) {
+      const result = await repository.acceptDelivery(input);
+      if (result) {
+        for (const task of result.tasks) {
+          if (task.status === "completed") publish({ task, type: "task.updated" });
+        }
+        if (result.closed) publish({ requirement: result.requirement, type: "requirement.updated" });
+      }
+      return result;
+    },
     async generateTasks(input) {
       const result = await repository.generateTasks(input);
       for (const task of result.tasks) publish({ task, type: "task.created" });
