@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { userError } from "./user-error";
+
+describe("userError", () => {
+  it.each([
+    ["Failed to fetch", "确认操作结果", "confirm the result"],
+    ["Project already exists: TEST-测试项目", "换一个名称", "different Project name"],
+    ["Task not found", "刷新任务列表", "Refresh the Task list"],
+    ["Code changed since verification. Run again before acceptance.", "重新验证", "Run verification"],
+    ["Project workspace directory is not a Git repository", "仓库根目录", "root of a Git repository"]
+  ])("gives localized next steps for %s", (message, zh, en) => {
+    expect(userError(new Error(message), "zh")).toContain(zh);
+    expect(userError(message, "en")).toContain(en);
+  });
+
+  it("keeps specific diagnostics and uses the action fallback for empty or generic errors", () => {
+    const fallback = "创建任务失败";
+    const detail = "git: path not found: src/main.ts";
+    expect(userError(new Error(detail), "zh", fallback)).toBe(detail);
+    expect(userError({}, "zh", fallback)).toBe(fallback);
+    expect(userError(new Error("Direct task creation failed"), "zh", fallback)).toBe(fallback);
+  });
+});

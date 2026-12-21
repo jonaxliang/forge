@@ -1,0 +1,245 @@
+import {
+  getLocalCliPreset,
+  isLocalCliPresetId,
+  planWorkflowDag,
+  type LocalCliPresetId,
+  type WorkflowFile
+} from "@forge/core";
+import { type ExecutionSettings, type Task, type TaskCollaborator, type WorkflowRun } from "@forge/db";
+import { readExecutorAssignments, type ExecutorAssignment } from "./task-workflow-runner.js";
+import { type Services } from "../server/services.js";
+
+export type ExecutorSelection = {
+  executorType?: "model-api" | "local-cli";
+  localCliPreset?: string | null;
+  modelConfigId?: string | null;
+};
+
+function shortExecutorLabel(executor: ExecutorAssignment) {
+  if (executor.executorType === "local-cli") {
+    const preset = getLocalCliPreset(executor.localCliPreset);
+    return preset?.name ?? executor.localCliPreset ?? "Local CLI";
+  }
+  return executor.executorLabel.replace(/^Model API\s*·\s*/, "") || "Model API";
+}
+
+export function createExecutorResolver({ projects, detectLocalClis }: Services) {
+  async function getExecutorAssignment(
+    settings: ExecutionSettings,
+    requested?: ExecutorSelection,
+    projectDefaults?: {
+      defaultExecutorType: "model-api" | "local-cli";
+      defaultLocalCliPreset?: string | null;
+    } | null
+  ): Promise<ExecutorAssignment> {
+    if (requested?.modelConfigId) {
+      const matchedConfig = settings.modelConfigs.find(
+        (item) => item.id === requested.modelConfigId
+      );
+      if (matchedConfig) {
+        if (matchedConfig.kind === "local-cli") {
+          const presetId = matchedConfig.localCliPreset?.trim() || "custom";
+          return {
+            executorLabel: `Local CLI · ${matchedConfig.name}`,
+            executorType: "local-cli" as const,
+            localCliPreset: presetId,
+            modelConfigId: matchedConfig.id
+          };
+        }
+        return {
+          executorLabel: `Model API · ${matchedConfig.name}`,
+          executorType: "model-api" as const,
+          modelConfigId: matchedConfig.id
+        };
+      }
+    }
+
+    const executorType =
+      requested?.executorType ??
+      projectDefaults?.defaultExecutorType ??
+      settings.defaultExecutorType;
+
+    if (executorType === "local-cli") {
+      const requestedPreset =
+        requested?.localCliPreset?.trim() ||
+        projectDefaults?.defaultLocalCliPreset?.trim() ||
+        settings.defaultLocalCliPreset?.trim() ||
+        "";
+      let resolvedPresetId: LocalCliPresetId | null = isLocalCliPresetId(requestedPreset)
+        ? requestedPreset
+        : null;
+
+      if (!resolvedPresetId) {
+        const installed = (await detectLocalClis()).find(
+          (cli) => cli.id !== "custom" && cli.installed
+        );
+        resolvedPresetId = installed?.id ?? (settings.localCliCommandOverride ? "custom" : null);
+      }
+
+      if (!resolvedPresetId) {
+        throw new Error(
+          "No Local CLI preset is configured or detected. Choose a Local CLI in Settings or switch to Model API."
+        );
+      }
+
+      const preset = getLocalCliPreset(resolvedPresetId);
+
+      return {
+        executorLabel: `Local CLI · ${preset?.name ?? resolvedPresetId}`,
+        executorType: "local-cli" as const,
+        localCliPreset: resolvedPresetId
+      };
+    }
+
+    return {
+      executorLabel: `Model API · ${settings.modelName}`,
+      executorType: "model-api" as const
+    };
+  }
+
+  async function resolveTaskCollaborators(
+    settings: ExecutionSettings,
+    requestedCollaborators:
+      | Array<{
+          id?: string;
+          executorType: "model-api" | "local-cli";
+          localCliPreset?: string | null;
+          modelConfigId?: string | null;
+          label?: string;
+          role?: string | null;
+        }>
+      | undefined,
+    fallbackSelection: ExecutorSelection,
+    projectDefaults: {
+      defaultExecutorType: "model-api" | "local-cli";
+      defaultLocalCliPreset?: string | null;
+    } | null
+  ): Promise<
+    Array<{
+      collaborator: TaskCollaborator;
+      executor: ExecutorAssignment;
+    }>
+  > {
+    if (!requestedCollaborators || requestedCollaborators.length === 0) {
+      const primary = await getExecutorAssignment(
+        settings,
+        fallbackSelection,
+        projectDefaults
+      );
+      const id = primary.modelConfigId
+        ? `model-config:${primary.modelConfigId}`
+        : primary.executorType === "local-cli"
+          ? `local-cli:${primary.localCliPreset || "custom"}`
+          : "model-api";
+      return [
+        {
+          collaborator: {
+            executorType: primary.executorType,
+            id,
+            label: shortExecutorLabel(primary),
+            localCliPreset: primary.localCliPreset ?? null,
+            ...(primary.modelConfigId ? { modelConfigId: primary.modelConfigId } : {}),
+            role: null
+          },
+          executor: primary
+        }
+      ];
+    }
+
+    const seen = new Set<string>();
+    const resolved: Array<{
+      collaborator: TaskCollaborator;
+      executor: ExecutorAssignment;
+    }> = [];
+
+    for (const item of requestedCollaborators) {
+      const executor = await getExecutorAssignment(
+        settings,
+        {
+          executorType: item.executorType,
+          localCliPreset: item.localCliPreset,
+          modelConfigId: item.modelConfigId
+        },
+        projectDefaults
+      );
+      const id =
+        item.id?.trim() ||
+        (executor.modelConfigId
+          ? `model-config:${executor.modelConfigId}`
+          : executor.executorType === "local-cli"
+            ? `local-cli:${executor.localCliPreset || "custom"}`
+            : "model-api");
+      if (seen.has(id)) {
+        continue;
+      }
+      seen.add(id);
+      resolved.push({
+        collaborator: {
+          executorType: executor.executorType,
+          id,
+          label: item.label?.trim() || shortExecutorLabel(executor),
+          localCliPreset: executor.localCliPreset ?? null,
+          ...(executor.modelConfigId ? { modelConfigId: executor.modelConfigId } : {}),
+          role: item.role?.trim() || null
+        },
+        executor
+      });
+    }
+
+    return resolved;
+  }
+
+  async function getProjectDefaults(record: {
+    projectId: string | null;
+  }) {
+    if (!record.projectId) {
+      return null;
+    }
+
+    const project = (await projects.listProjects()).find(
+      (currentProject) => currentProject.id === record.projectId
+    );
+
+    if (!project) {
+      throw new Error("Selected Project was not found");
+    }
+
+    return {
+      autonomyMode: project.autonomyMode,
+      defaultExecutorType: project.defaultExecutorType,
+      defaultLocalCliPreset: project.defaultLocalCliPreset,
+      workspacePath: project.workspacePath
+    };
+  }
+
+  async function resolveWorkflowRunExecutorAssignments(input: {
+    settings: ExecutionSettings;
+    task: Task;
+    workflow: WorkflowFile;
+    workflowRun: WorkflowRun;
+  }) {
+    const plannedNodes = planWorkflowDag(input.workflow);
+    const storedAssignments = readExecutorAssignments({
+      executorAssignments: input.workflowRun.executorAssignments
+    });
+    const projectDefaults = await getProjectDefaults(input.task);
+    const executorAssignments: Record<string, ExecutorAssignment> = {};
+
+    for (const node of plannedNodes) {
+      executorAssignments[node.id] =
+        storedAssignments[node.id] ??
+        (await getExecutorAssignment(input.settings, undefined, projectDefaults));
+    }
+
+    return executorAssignments;
+  }
+
+  return {
+    getExecutorAssignment,
+    resolveTaskCollaborators,
+    getProjectDefaults,
+    resolveWorkflowRunExecutorAssignments
+  };
+}
+
+export type ExecutorResolver = ReturnType<typeof createExecutorResolver>;

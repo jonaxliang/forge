@@ -2,16 +2,9 @@
 
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import {
-  readBridgeStatus,
-  runBridgeDaemon,
-  startBridgeDaemon,
-  stopBridgeDaemon
-} from "./bridge-daemon.js";
+import { cliPresetSpecs, discoverLocalCliPresets } from "./connectors.js";
 import {
   loadForgeCliState,
-  normalizeServerUrl,
-  readLocalForgeAuthToken,
   saveForgeCliState,
   type ForgeCliAgent,
   type ForgeCliEnvironment
@@ -41,104 +34,33 @@ export async function runForgeCli(
       return 0;
     }
 
-    if (group === "bridge") {
-      return runBridgeCommand(command, argv.slice(2), io);
-    }
-
     if (group === "agent") {
-      return runAgentCommand(command, argv.slice(2), io);
+      return await runAgentCommand(command, argv.slice(2), io);
     }
 
+    const help = group === "help" || group === "--help" || group === "-h";
+    if (!help) io.stderr(`Unknown command "${group}". Run forgecli --help for available commands.`);
     printUsage(io);
-    return group === "help" || group === "--help" || group === "-h" ? 0 : 1;
+    return help ? 0 : 1;
   } catch (error) {
     io.stderr(error instanceof Error ? error.message : String(error));
     return 1;
   }
 }
 
-async function runBridgeCommand(command: string, args: string[], io: ForgeCliIo) {
-  if (command === "bind") {
-    const parsed = parseArgs({
-      args,
-      options: {
-        server: {
-          type: "string"
-        },
-        token: {
-          type: "string"
-        }
-      },
-      strict: true
-    });
-    const serverUrl = normalizeServerUrl(parsed.values.server ?? "");
+async function runAgentCommand(command: string, args: string[], io: ForgeCliIo) {
+  if (command === "discover") {
+    const discovered = discoverLocalCliPresets(io.env as NodeJS.ProcessEnv);
 
-    if (!serverUrl) {
-      throw new Error("Missing required option: --server <url>");
-    }
-
-    const state = await loadForgeCliState({ env: io.env });
-    const authToken =
-      parsed.values.token?.trim() ||
-      (await readLocalForgeAuthToken({ env: io.env })) ||
-      state.config.authToken;
-
-    if (!authToken) {
-      throw new Error(
-        "Missing Forge API token. Pass --token <token> or set FORGE_AUTH_TOKEN."
+    for (const cli of discovered) {
+      io.stdout(
+        `${cli.id}\t${cli.installed ? "installed" : "missing"}\t${cli.resolvedPath ?? "-"}`
       );
     }
 
-    await saveForgeCliState(
-      {
-        ...state,
-        config: {
-          ...state.config,
-          authToken,
-          serverUrl
-        }
-      },
-      { env: io.env }
-    );
-    io.stdout(`forgecli bridge bound to ${serverUrl}`);
     return 0;
   }
 
-  if (command === "status") {
-    const state = await loadForgeCliState({ env: io.env });
-    const status = await readBridgeStatus({ env: io.env });
-    const agentNames = state.agents.map((agent) => agent.name).join(", ") || "none";
-
-    io.stdout(`status: ${status.status}`);
-    io.stdout(`server: ${state.config.serverUrl || "unbound"}`);
-    io.stdout(`bridge: ${state.config.bridgeId}`);
-    io.stdout(`agents: ${agentNames}`);
-    return 0;
-  }
-
-  if (command === "start") {
-    const pid = await startBridgeDaemon({ env: io.env });
-
-    io.stdout(`forgecli bridge started${pid ? ` with pid ${pid}` : ""}`);
-    return 0;
-  }
-
-  if (command === "stop") {
-    await stopBridgeDaemon({ env: io.env });
-    io.stdout("forgecli bridge stopped");
-    return 0;
-  }
-
-  if (command === "run") {
-    await runBridgeDaemon({ env: io.env });
-    return 0;
-  }
-
-  printUsage(io);
-  return 1;
-}
-
-async function runAgentCommand(command: string, args: string[], io: ForgeCliIo) {
   if (command === "add") {
     const parsed = parseArgs({
       allowPositionals: true,
@@ -150,6 +72,15 @@ async function runAgentCommand(command: string, args: string[], io: ForgeCliIo) 
         connector: {
           type: "string"
         },
+        model: {
+          type: "string"
+        },
+        "permission-mode": {
+          type: "string"
+        },
+        preset: {
+          type: "string"
+        },
         tool: {
           type: "string"
         }
@@ -157,24 +88,52 @@ async function runAgentCommand(command: string, args: string[], io: ForgeCliIo) 
       strict: true
     });
     const [name] = parsed.positionals;
-    const connector = parsed.values.connector;
-    const agentCommand = parsed.values.command?.trim();
+    const presetId = parsed.values.preset?.trim().toLowerCase();
+    const matchedPreset = presetId
+      ? cliPresetSpecs.find((spec) => spec.id === presetId)
+      : undefined;
+
+    if (presetId && !matchedPreset) {
+      throw new Error(
+        `Unknown preset "${presetId}". Supported: ${cliPresetSpecs.map((s) => s.id).join(", ")}`
+      );
+    }
+
+    const connector = parsed.values.connector ?? (matchedPreset ? "cli" : undefined);
+    let agentCommand = parsed.values.command?.trim();
+
+    if (!agentCommand && matchedPreset) {
+      const detected = discoverLocalCliPresets(io.env as NodeJS.ProcessEnv).find(
+        (item) => item.id === matchedPreset.id
+      );
+      agentCommand = detected?.resolvedPath ?? matchedPreset.binary;
+    }
 
     if (!name?.trim()) {
-      throw new Error("Missing agent name");
+      throw new Error("Missing agent name. Example: forgecli agent add codex --preset codex");
     }
 
     if (connector !== "cli" && connector !== "mcp") {
-      throw new Error("Agent connector must be either cli or mcp");
+      throw new Error("Use --connector cli or --connector mcp, or choose a preset with --preset.");
     }
 
     if (!agentCommand) {
-      throw new Error("Missing required option: --command <command>");
+      throw new Error('Missing --command. Example: forgecli agent add codex --connector mcp --command "codex mcp-server"');
     }
+
+    const permissionMode =
+      parsed.values["permission-mode"] === "default"
+        ? "default"
+        : parsed.values["permission-mode"] === "auto-approve"
+          ? "auto-approve"
+          : undefined;
 
     const state = await loadForgeCliState({ env: io.env });
     const agent: ForgeCliAgent = {
       ...(parsed.values.tool?.trim() ? { tool: parsed.values.tool.trim() } : {}),
+      ...(matchedPreset ? { preset: matchedPreset.id } : {}),
+      ...(parsed.values.model?.trim() ? { model: parsed.values.model.trim() } : {}),
+      ...(permissionMode ? { permissionMode } : {}),
       command: agentCommand,
       connector,
       name: name.trim()
@@ -191,7 +150,9 @@ async function runAgentCommand(command: string, args: string[], io: ForgeCliIo) 
       },
       { env: io.env }
     );
-    io.stdout(`forgecli agent ${agent.name} registered with ${agent.connector}`);
+    io.stdout(
+      `forgecli agent ${agent.name} registered with ${agent.preset ? `preset:${agent.preset}` : agent.connector}`
+    );
     return 0;
   }
 
@@ -199,17 +160,19 @@ async function runAgentCommand(command: string, args: string[], io: ForgeCliIo) 
     const state = await loadForgeCliState({ env: io.env });
 
     if (state.agents.length === 0) {
-      io.stdout("No local agents registered");
+      io.stdout("No local agents registered. Run forgecli agent discover to find installed CLIs.");
       return 0;
     }
 
     for (const agent of state.agents) {
-      io.stdout(`${agent.name}\t${agent.connector}\t${agent.command}`);
+      const mode = agent.preset ? `${agent.connector}:${agent.preset}` : agent.connector;
+      io.stdout(`${agent.name}\t${mode}\t${agent.command}`);
     }
 
     return 0;
   }
 
+  io.stderr(command ? `Unknown agent command "${command}".` : "Choose an agent command: discover, add or list.");
   printUsage(io);
   return 1;
 }
@@ -217,13 +180,13 @@ async function runAgentCommand(command: string, args: string[], io: ForgeCliIo) 
 function printUsage(io: ForgeCliIo) {
   io.stdout("Usage:");
   io.stdout("  forgecli doctor");
-  io.stdout("  forgecli bridge bind --server <url> [--token <token>]");
-  io.stdout("  forgecli bridge start|status|stop|run");
+  io.stdout("  forgecli agent discover");
+  io.stdout(`  forgecli agent add <name> --preset <${cliPresetSpecs.map((spec) => spec.id).join("|")}> [--model <model>]`);
   io.stdout("  forgecli agent add <name> --connector <cli|mcp> --command <command>");
   io.stdout("  forgecli agent list");
 }
 
-if (isDirectRun() && process.env.FORGECLI_DAEMON !== "1") {
+if (isDirectRun()) {
   runForgeCli().then((exitCode) => {
     process.exitCode = exitCode;
   });

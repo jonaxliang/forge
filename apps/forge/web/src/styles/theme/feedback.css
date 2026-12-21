@@ -1,0 +1,188 @@
+/* ============================================================================
+ * Complete Obsidian Dark-Theme Completion & Zero-White-Glare Polish
+ * Eliminates all remaining legacy light-mode surfaces, white corner leaks,
+ * invisible white-on-white typography, teal focus rings, and hover overrides.
+ * ============================================================================ */
+
+/* 1. Eyebrows, Focus Rings & Active-Tab Hover Specificity */
+
+.quick-actions-panel .studio-label,
+.work-section .studio-label,
+.settings-section .studio-label,
+.template-library-panel .studio-label {
+  color: var(--forge-accent);
+}
+
+.brand-lockup:focus-visible {
+  outline: 2px solid var(--forge-accent);
+  outline-offset: 4px;
+}
+
+.project-switcher-control:focus-within {
+  border-color: var(--forge-accent);
+  box-shadow: 0 0 0 3px var(--forge-accent-ring);
+}
+
+.progress-item-button:focus-visible {
+  outline: 2px solid var(--forge-accent);
+  outline-offset: -2px;
+}
+
+.progress-ribbon .progress-item-button:active:not(:disabled) {
+  background: rgba(255, 107, 26, 0.22);
+}
+
+.progress-ribbon > p {
+  color: var(--forge-ink-muted);
+  border-top-color: var(--forge-border-subtle);
+}
+
+/* Preserve active/selected state when hovered */
+
+.mode-segment-btn.is-active,
+.mode-segment-btn.is-active:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: var(--forge-accent-hover);
+}
+
+.page-nav .nav-button[aria-current="page"],
+.page-nav .nav-button[aria-current="page"]:hover:not(:disabled) {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-heading);
+  box-shadow: var(--forge-specular-top);
+}
+
+.settings-icon-button[aria-current="page"],
+.settings-icon-button[aria-current="page"]:hover:not(:disabled) {
+  border-color: var(--forge-accent);
+  background: var(--forge-accent-soft);
+  color: var(--forge-accent);
+  box-shadow: none;
+}
+
+.orca-agent-pill.is-selected,
+.orca-agent-pill.is-selected:hover:not(:disabled),
+.codex-model-pill.is-selected,
+.codex-model-pill.is-selected:hover:not(:disabled) {
+  border-color: var(--forge-accent);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+  box-shadow: 0 0 0 1px rgba(255, 107, 26, 0.25);
+}
+
+.orca-filter-pill[aria-pressed="true"],
+.orca-filter-pill[aria-pressed="true"]:hover:not(:disabled),
+.codex-mode-tab.is-active,
+.codex-mode-tab.is-active:hover:not(:disabled),
+.task-board-filter button[aria-pressed="true"],
+.task-board-filter button[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+  box-shadow: none;
+}
+
+.settings-nav-item[aria-pressed="true"],
+.settings-nav-item[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+  box-shadow: inset 3px 0 0 var(--forge-accent);
+}
+
+.settings-secondary-nav-item[aria-pressed="true"],
+.settings-secondary-nav-item[aria-pressed="true"]:hover:not(:disabled),
+.model-config-filter-pill[aria-pressed="true"],
+.model-config-filter-pill[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-heading);
+  box-shadow: var(--forge-specular-top);
+}
+
+.model-config-kind-option.is-selected,
+.model-config-kind-option.is-selected:hover:not(:disabled) {
+  border-color: var(--forge-accent);
+  background: linear-gradient(180deg, rgba(255, 107, 26, 0.14) 0%, var(--forge-surface-raised) 100%);
+  box-shadow: 0 0 0 1px rgba(255, 107, 26, 0.3);
+}
+
+/* 2. Secondary Anchor Links, Danger Buttons, Mascot Button Icons & Form Errors */
+
+a.button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--forge-radius-control);
+  border: 1px solid var(--forge-border-default);
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--forge-specular-top);
+  transition:
+    background var(--forge-duration-fast) var(--forge-ease),
+    border-color var(--forge-duration-fast) var(--forge-ease),
+    color var(--forge-duration-fast) var(--forge-ease),
+    box-shadow var(--forge-duration-fast) var(--forge-ease);
+}
+
+a.button-secondary:hover {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-hover);
+  color: var(--forge-ink-heading);
+  text-decoration: none;
+  box-shadow:
+    var(--forge-specular-top),
+    0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+button.button-danger,
+.button-danger {
+  border: 1px solid var(--forge-danger-border);
+  background: var(--forge-danger-bg);
+  color: var(--forge-danger-fg);
+  box-shadow: none;
+}
+
+button.button-danger:hover:not(:disabled),
+.button-danger:hover:not(:disabled) {
+  border-color: var(--forge-danger-fg);
+  background: rgba(255, 69, 58, 0.26);
+  color: #ffffff;
+  box-shadow: none;
+  transform: none;
+}
+
+.cat-action-icon {
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.form-error {
+  border: 1px solid var(--forge-danger-border);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-danger-bg);
+  color: #ffb4ae;
+  font-weight: 600;
+}
+
+.loop-error-text {
+  color: var(--forge-danger-fg);
+}
+
+.loop-checkbox-row {
+  color: var(--forge-ink-secondary);
+}
+
+.loop-checkbox-row input[type="checkbox"],
+.setting-toggle input {
+  accent-color: var(--forge-accent);
+}

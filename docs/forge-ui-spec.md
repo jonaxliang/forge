@@ -1,0 +1,184 @@
+# Forge Global UI Component & Interaction Specification — Obsidian & Ember
+
+> **Design Identity**: *Forge Obsidian & Ember (Apple Pro Edition)* — Precision AI work orchestration control plane. Anodized dark-graphite surfaces, frosted glass chrome, specular top bevels, tabular telemetry, and a single vibrant International Orange (`#ff6b1a`) brand accent.
+>
+> **Canonical Package**: `packages/ui` (`@forge/ui`, `@forge/ui/tokens.css`, `@forge/ui/components.css`)
+
+---
+
+## 1. Design Lineage: Learning from GitHub Projects & Forge's Improvements
+
+Forge benchmarks best-in-class open-source design systems and AI agent workbenches on GitHub, adopting their structural discipline while solving their weak points for multi-agent orchestration:
+
+| Reference Project | What Forge Adopts | How Forge Improves Upon It |
+| :--- | :--- | :--- |
+| **GitHub Primer** (`primer/react`) | Strict button hierarchy (max 1 Primary CTA per region), `FormControl` label/helper/validation binding, `ActionList` vs `NavList` separation, accessible `Dialog` (`role="dialog"`, close button, `Escape`, focus return). | Primer Dark is flat and developer-generic. Forge adds **machined anodized depth** (top specular bevels `inset 0 1px 0 rgba(255,255,255,0.09)`), **square tactile `IconButton` keycaps**, and a **2px glowing Ember calibration bar** on active segmented controls. |
+| **OpenCode / LibreChat** | Bottom-anchored Composer pill triggers, provider-grouped model switchers, keyboard-first task dispatch (`Enter` / `⌘+Enter`). | Chat UIs assume 1 model per thread. Forge's **`ExecutorBadge`** (`[CLI]`, `[API]`, `[CHAIN]`, `[SYNC]`) and **Model Switcher `ForgeDialog`** natively orchestrate Single, Sequential Handoff (`1 → 2`), and Parallel Synthesis (`1 ∥ 2 → Synthesize`) without remote inline layout jumps. |
+| **OpenHands / Roo-Code (Cline)** | Inline command/tool execution traces, isolated Git worktree diff inspection, human-in-the-loop approval controls. | CLI wrappers often dump identical error logs in both the chat stream and bottom status bar. Forge separates **Turn Diagnostics (`DiagnosticCallout`)** from the **Workbench Receipt (`ExecutionReceipt`)**, deduplicating errors while surfacing structured telemetry (`Harness · Elapsed · Retries · Worktree`). |
+
+---
+
+## 2. Dual-Mode Information Architecture
+
+Forge exposes **two first-class operating modes** from the persistent top frosted-glass bar:
+
+1. **Task Mode (`任务模式`, `/tasks`)**
+   - Only directly dispatched Tasks (`mode: "direct"`) appear in session history, search, and queue actions. Their execution runs stay in the conversation.
+   - The composer exposes solo, sequential handoff, and parallel collaboration. Agent focus follows each model when reordered. The first parallel agent synthesizes the proposals. Paired review reserves the second agent for review.
+   - **Left Session Sidebar**: `+ 新建任务` CTA, search input, full-width `SegmentedControl` (`全部 / 活跃 / 已完成`), and `ForgeList` task items with live `StatusBeacon`, `ExecutorBadge`, and `StatusBadge`.
+   - **Workspace Context Bar**: `30px` optical baseline aligning repository directory trigger, Git branch pill, and `变更` (`ForgeButton size="sm"`) split-diff toggle.
+   - **Centered New Task Composer / Active Execution Thread**: Prompt capsule, strategy & model pickers, multi-agent timeline, deduplicated `DiagnosticCallout` + `ExecutionReceipt`, and bottom follow-up Composer.
+2. **Workflow Mode (`工作流模式`, `/main`)**
+   - The secondary navigation groups Overview, Requirements, Artifacts, and Templates. Each page keeps Workflow Mode selected. Project creation stays in the current mode, and Settings is global.
+   - The board, counts, attention inbox, and batch actions cover Requirement-driven Tasks (`mode: "workflow"`, including legacy Tasks without a mode). Requirement clarification stays in the inbox.
+   - **Attention Inbox** (conditional) -> **4-Stage Pipeline Header** -> **KPI Metric Ribbon** -> **Requirements & Kanban Task Board** driven by `.wf` DAG templates and Exit Criteria.
+
+---
+
+## 3. Canonical Design Tokens (`packages/ui/src/tokens.css`)
+
+### 3.1 Anodized Graphite Surface Hierarchy
+
+| Token | Value | Role |
+| :--- | :--- | :--- |
+| `--forge-bg-canvas` | `#09090b` / `#14151b` | App background canvas (paired with subtle warm ember radial ambient) |
+| `--forge-surface-inset` | `#101013` / `#171922` | Recessed tracks, form inputs, terminal code blocks, segmented tracks |
+| `--forge-surface-base` | `#121216` / `#1c1e27` | Primary panels, sidebars, drawers, execution receipts |
+| `--forge-surface-raised` | `#1e1e23` / `#252834` | Interactive buttons, cards, badges, dialog surfaces |
+| `--forge-surface-hover` | `#29292e` / `#2e3242` | Hover elevation on interactive controls |
+| `--forge-surface-glass` | `rgba(27, 27, 31, 0.78)` | Translucent top bar, popovers, and modal chrome (`backdrop-filter: blur(24px)`) |
+
+### 3.2 Borders, Specular Bevels & Corner Scale
+
+- **Hairline Borders**: `--forge-border-subtle` (`rgba(255,255,255,0.10)`), `--forge-border-default` (`rgba(255,255,255,0.14–0.18)`), `--forge-border-strong` (`rgba(255,255,255,0.28)`).
+- **Machined Top Edge**: `--forge-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.09)` separates dark surfaces without heavy drop shadows.
+- **Strict Corner Radius Scale** (never mix arbitrary radii on the same row):
+  - `7px–8px`: Compact badges (`StatusBadge`), `xs` buttons, inline mono tags (`[CLI]`, `[API]`).
+  - `9px–10px` (`--forge-radius-control`): Standard buttons (`ForgeButton`), square `IconButton`s, form inputs, `ExecutorBadge` chips.
+  - `12px–13px` (`--forge-radius-card`): Segmented tracks, node cards, `ExecutionReceipt`, popover menus.
+  - `16px` (`--forge-radius-panel`): Workspace panels, bottom chat composer capsule.
+  - `20px` (`--forge-radius-shell`): Top navigation bar, `ForgeDialog` modal panels.
+
+### 3.3 Semantic Color Budget
+
+- **Forge Ember Orange (`#ff6b1a`)**: Reserved strictly for primary actions (`variant="ember"`), active mode calibration ticks, focus rings (`--forge-accent-ring`), and selected model/strategy states. Never use purple/blue AI gradients.
+- **System State Tones**:
+  - `success` (`#30d158`): Completed runs, passed checks, ready/online Harness beacons.
+  - `info` (`#64d2ff`): Active `running` execution and pulsing beacons.
+  - `warning` (`#ffd60a`): Pending human acceptance (`pending_acceptance`), review gates, blocked warnings.
+  - `danger` (`#ff453a`): Failed runs, CLI/API errors, destructive actions.
+  - `neutral` (`#c2c6d4`): Queued/idle states, unconfigured beacons, secondary metadata.
+
+---
+
+## 4. Global UI Component Specifications (`@forge/ui`)
+
+All new UI features MUST compose `@forge/ui` primitives rather than styling raw `<button>`, `<fieldset>`, or ad-hoc CSS classes. Global tag selectors must never override `@forge/ui` geometry.
+
+### 4.1 Buttons & Square Icon Keycaps (`ForgeButton`, `IconButton`)
+
+1. **Variants (`ForgeButton`)**:
+   - `ember` (Primary): Tactile orange gradient + warm top specular bevel + high-contrast dark carbon ink (`#1f0f05`). **Budget**: At most **one** `ember` CTA per header, dialog footer, or composer bar.
+   - `secondary` (Default): Anodized raised graphite + top specular highlight. Used for general actions (`变更`, `加入队列`, `任务差异`, `取消`). Supports `active={true}` for toggle buttons (lights up with Ember border & tint).
+   - `ghost`: Borderless transparent control for low-noise inline toolbars; reveals subtle surface on hover.
+   - `danger`: Crimson tinted border & surface (`删除对话`, `移除工作树`). Destructive actions must require confirmation.
+2. **Height Scale (Optical Baseline Discipline)**:
+   - `xs` (`26px`): Dense inline table/checkpoint/diagnostic actions (`重试`, `恢复`).
+   - `sm` (`30px`): Sub-toolbars, workspace context bar (`变更`), thread header actions, receipt footer actions. Every control inside a `44–50px` toolbar MUST share the `30px` (`sm`) height.
+   - `md` (`36px`): Top navigation bar, form submit/cancel buttons, `ForgeDialog` footer actions.
+3. **Square Icon Keycaps (`IconButton`)**:
+   - Used for icon-only triggers (`···` 更多操作, `⚙` 设置, `✕` 关闭弹窗).
+   - **Geometry Lock**: `size="sm"` = `32×32px`, `size="md"` = `36×36px`, `padding: 0`, `flex-shrink: 0`. Child `<svg>` is locked to `16×16px` with `flex-shrink: 0` so sibling layout or global `.button-secondary` padding can **never** crush an icon into a dot.
+   - **Accessibility**: `aria-label` is required at the TypeScript type level.
+
+### 4.2 Segmented Controls (`SegmentedControl`)
+
+- **Visual Signature**: Recessed obsidian track (`rgba(7, 7, 10, 0.62)` + inner shadow) + elevated active keycap + **centered `14×2px` glowing Ember calibration bar** along the bottom edge of the active segment.
+- **Usage**: Switching between `2–5` mutually exclusive modes or filters (`任务模式 | 工作流模式`, `全部 | 活跃 | 已完成`, `单模型 | 接力协作 | 并行对比`, `桌面 | 手机`).
+- **Semantics**: Use `selectionAttr="aria-current"` when segments navigate top-level views, and `selectionAttr="aria-pressed"` (default) when toggling view filters or form state.
+
+### 4.3 Harness Identity & Status Telemetry (`ExecutorBadge`, `StatusBeacon`, `StatusBadge`)
+
+- **`StatusBeacon`**: Dual-ring instrument LED (outer tinted bezel + glowing inner core). `pulse={true}` emits a smooth radar ring **only** while work is actively `running` (respecting `prefers-reduced-motion`). Replaces all flat raw CSS status dots.
+- **`StatusBadge`**: `22px` height, `7px` squircle radius, pairing a `StatusBeacon` with `11.5px` `650`-weight status copy (`失败`, `执行中`, `待验收`, `已完成`) so status is distinguishable by both icon pulse/ring and color.
+- **`ExecutorBadge`**: Displays **StatusBeacon + Monospace Protocol Tag (`CLI` / `API` / `CHAIN` / `SYNC`) + Clean Model Label (+ optional `▾` chevron)**.
+  - Strip redundant prose prefixes (`Local CLI · `, `Model API · `) when `ExecutorBadge` already renders the `[CLI]` / `[API]` tag.
+  - `appearance="chip"` (`30px` / `36px`) for interactive triggers (top bar, thread header, bottom composer); `appearance="inline"` (`showBeacon={false}`) for compact list rows.
+
+### 4.4 Lists & Action Menus (`ForgeList`, `ForgeListItem`, Popover Menu)
+
+- **Session / Navigation Lists (`ForgeList` + `ForgeListItem`)**:
+  - Maximum 2 lines per item (Row 1: `StatusBeacon` + truncated `600`-weight title; Row 2: inline `ExecutorBadge` + right-aligned `StatusBadge` or timestamp).
+  - **Zero Layout Shift**: Hover and selection MUST NOT scale or translate (`transform: none`). Selected items display a subtle surface highlight + **left `2.5px` Ember active indicator bar**.
+  - Keyboard accessible (`tabIndex={0}`, `Enter` / `Space` to select).
+- **Structured Record Lists (Requirements, Templates, Model Configs, Git Files)**:
+  - **Anti-Nesting Law**: Maximum two container layers (`Canvas -> Panel -> Hairline-divided Row`). Do not put bordered cards inside bordered cards when a `1px` top border (`--forge-border-subtle`) separates records cleanly.
+- **Anchored Action Menus (`Popover Menu`)**:
+  - Used for `2–5` immediate single-click commands (`···` -> `切换模型`, `重新运行`, `删除对话`).
+  - Anchored `6px` from trigger edge, `min-width: 156px`, `8px` item radius, danger items separated and colored crimson (`#ff6961`).
+
+### 4.5 Inputs, Form Fields & Composer (`ForgeField`, Inputs, `Composer`)
+
+1. **Standard Form Controls (`ForgeField` + `<input>` / `<select>` / `<textarea>`)**:
+   - **Explicit Label Above**: Every input must use `ForgeField` (or `<label>`) with a visible `12.5px` `600`-weight label above the field. Never use `placeholder` as the only label.
+   - **Dimensions & Surface**: Single-line `<input>` and `<select>` use `36px` height (`30px` in compact toolbars), `10px` radius, recessed `--forge-surface-inset` fill, and `1px solid var(--forge-border-default)`.
+   - **Focus & Validation**: `:focus-visible` transitions border to `--forge-accent` with `0 0 0 3px var(--forge-accent-ring)`. Validation errors bind via `aria-invalid="true"` + `ForgeField` `error` text in `--forge-danger-fg`.
+2. **Search Inputs**:
+   - `type="search"`, recessed `#07070999`, `34px` height, concise placeholder (`搜索任务、模型或状态`), instant client-side filtering with actionable empty state (`没有匹配的任务，请更换关键词或清空搜索`).
+3. **Task & Chat Composer Capsule**:
+   - **Unified Focus Container**: The outer `.codex-chat-composer-box` / `.codex-composer-card` owns the border, `16px–20px` radius, and `:focus-within` Ember glow; the inner `<textarea>` is borderless and auto-grows (`44px` -> `160px`).
+   - **Bottom Control Bar**: Left side holds `30px` context/model triggers (`ExecutorBadge showChevron`); right side holds keyboard hint (`⌘ ↵`) and primary send/run or stop button.
+
+### 4.6 Prompts, Alerts, Diagnostics & Execution Receipts (`ForgeAlert`, `DiagnosticCallout`, `ExecutionReceipt`)
+
+Forge enforces a **4-Tier Feedback Hierarchy** so alerts never overlap or repeat:
+
+| Tier | Component | When to Use | Rules |
+| :--- | :--- | :--- | :--- |
+| **1. Passive State** | `StatusBeacon` + `StatusBadge` | Live run/task status in headers, lists, cards. | Never use toast popups for normal state transitions streamed via SSE. |
+| **2. Contextual Banner** | `ForgeAlert` (`info` / `success` / `warning` / `danger`) | Form validation, saved defaults, missing workspace path, settings feedback. | Place immediately adjacent to the form or toolbar that triggered it; include optional dismiss or action button. |
+| **3. Turn Diagnostic** | `DiagnosticCallout` | CLI exit failures, API errors, or review gate failures inside an execution turn. | Left `3px` semantic rail + header + recessed monospace `<pre>` payload + inline `xs` `重试` action. |
+| **4. Workbench Receipt** | `ExecutionReceipt` | Post-run / live task summary at the bottom of a task thread (`TaskReview`). | Structured header (`工位回执` + strategy tag + tabular `Harness / Elapsed / Retries` metrics) + worktree/check rows + `sm` action dock (`带日志修复`, `重新验证`, `任务差异`, `应用到项目`). **Must NOT duplicate `nodeRun.errorMessage` already shown in `DiagnosticCallout` above.** |
+
+---
+
+## 5. Global Interaction Logic & Spatial Anchoring Laws
+
+### 5.1 Law of Spatial Proximity ("绝不跨区远程弹出")
+
+> **Hard Rule**: Interacting with a trigger MUST NEVER silently open, expand, or mutate an inline panel in a distant region of the viewport.
+
+- **Anti-Pattern (Forbidden)**: Clicking the `[ ● CLI · Codex CLI ▾ ]` pill inside the **bottom** chat composer and expanding an inline bar underneath the **top** thread header (`700px` away). Users lose visual continuity, miss that anything opened, or experience jarring scroll/layout shifts.
+- **Required Pattern**: Choose the overlay surface strictly from the **Overlay Decision Matrix** below.
+
+### 5.2 Overlay Decision Matrix (`Popover` vs `ForgeDialog` vs `Side Panel` vs `Inline Accordion`)
+
+| Pattern | Trigger Relationship | Use Cases in Forge | Dismissal & Commit Contract |
+| :--- | :--- | :--- | :--- |
+| **1. Anchored Popover Menu** | Anchored `6px` from the trigger button; flips within viewport bounds. | `···` thread actions (`切换模型`, `重新运行`, `删除对话`), branch quick-menu. | `2–5` immediate 1-click actions. Closes on item click, outside pointer down, or `Escape`. |
+| **2. Modal Dialog (`ForgeDialog`)** | Centered frosted backdrop overlay (`role="dialog"`, `aria-modal="true"`). Works identically regardless of which trigger opened it. | **Switching Task Models & Collaboration Mode** (from bottom `Codex CLI ▾` pill OR top `··· -> 切换模型`), New/Manage Project, Import/Build Workflow, Destructive Confirmations. | Explicit header + `✕` `IconButton` + draft state + footer (`取消` + primary `保存/确认`). Clicking backdrop or pressing `Escape` cancels without mutating state and **restores focus to the trigger**. |
+| **3. Split Side Panel** | Persistent docked column beside main stage (`border-left`). | `变更` (`GitChangesPanel`) side-by-side diff & commit inspector. | Toggled via `aria-pressed` toolbar button (`变更`) or panel `✕` close; preserves chat scroll position. |
+| **4. Local Inline Disclosure** | Expands **immediately below** (`0–8px`) its own trigger row inside the same card. | `ExecutionTraceSection` (`已执行 N 个步骤`), `checks` stdout/stderr `<details>`, New Task composer picker tray (`快速执行 / 模型 / 更多设置`). | Expands in-place right beneath its summary bar; `Escape` collapses active composer picker tray. |
+
+### 5.3 Keyboard, Focus & Async State Contracts
+
+1. **Focus Management**:
+   - Opening `ForgeDialog` moves focus inside the dialog panel and locks background scroll.
+   - Closing `ForgeDialog` (via `Escape`, backdrop click, `✕`, or Save) restores keyboard focus to the exact trigger element (`returnFocus`).
+2. **Keyboard Shortcuts**:
+   - `Enter` (without `Shift`, non-IME): Sends message in single-turn chat composer.
+   - `Shift + Enter`: Inserts newline in chat composer.
+   - `⌘/Ctrl + Enter`: Submits multi-line New Task composer or modal forms.
+   - `Escape`: Dismisses topmost open popover, picker tray, or `ForgeDialog`.
+3. **Optimistic Stability & Async Guards**:
+   - Buttons executing async requests disable in-place with clear progress copy (`保存中…`, `启动中…`) while preserving `min-height` and button order.
+   - Never use `window.alert`; use `ForgeAlert` for recoverable errors and `ForgeDialog` (or explicit confirm) for destructive actions.
+
+---
+
+## 6. Pre-Delivery Verification Checklist
+
+- **Zero White Glare**: Every `<select>`, `<option>`, `<input>`, `<pre>`, modal, and badge renders on dark surfaces (`color-scheme: dark`).
+- **Optical Alignment**: Sibling controls in any bar share an exact height token (`30px` `sm` or `36px` `md`); square `IconButton`s measure `32×32` or `36×36` with `16×16` unclipped SVGs.
+- **No Duplicate Telemetry**: Error messages, project summaries, and eyebrows appear once in their canonical component.
+- **Responsive Collapse**: Split layouts collapse cleanly at `<= 960px` and remain operable down to `320px` width.

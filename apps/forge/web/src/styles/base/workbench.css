@@ -1,0 +1,203 @@
+.setup-panel,
+.work-section {
+  border: 1px solid rgba(205, 216, 228, 0.86);
+  border-radius: var(--radius-shell);
+  background: var(--color-panel);
+}
+
+.setup-panel {
+  display: grid;
+  gap: 14px;
+  padding: var(--space-section);
+}
+
+.section-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.section-heading p:not(.studio-label) {
+  max-width: 720px;
+  color: var(--color-subtle);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.stack-form {
+  display: grid;
+  gap: 12px;
+}
+
+.workflow-source-editor {
+  min-height: 214px;
+  border-color: #263345;
+  background: #121821;
+  color: #d9f3f0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.two-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.button-secondary {
+  border-color: #d2dce7;
+  background: #ffffff;
+  color: #172033;
+}
+
+.button-secondary:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background: #eef8f7;
+  color: var(--color-accent-strong);
+}
+
+.button-danger {
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.button-danger:hover:not(:disabled) {
+  border-color: #fb7185;
+  background: #ffe4e6;
+  color: #9f1239;
+}
+
+.live-note {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: #f8fafc;
+  padding: 8px 10px;
+  font-weight: 700;
+}
+
+.live-note:empty {
+  display: none;
+}
+
+.progress-ribbon {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid rgba(205, 216, 228, 0.9);
+  border-radius: var(--radius-shell);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.94));
+  box-shadow: var(--shadow-panel);
+}
+
+.progress-ribbon-with-status {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(220px, 1.2fr);
+}
+
+.progress-item {
+  display: grid;
+  gap: 7px;
+  min-height: 72px;
+  border-right: 1px solid #e4eaf1;
+  padding: 14px;
+}
+
+.progress-item-button {
+  appearance: none;
+  align-items: stretch;
+  justify-content: stretch;
+  justify-items: start;
+  border-width: 0 1px 0 0;
+  border-color: #e4eaf1;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transform: none;
+  white-space: normal;
+}
+
+.progress-ribbon .progress-item-button:hover:not(:disabled) {
+  border-color: #d2e7e5;
+  background: #f2fbfa;
+  box-shadow: inset 0 0 0 1px rgba(8, 127, 122, 0.12);
+  color: var(--color-ink);
+  transform: none;
+}
+
+.progress-ribbon .progress-item-button:active:not(:disabled) {
+  background: #e9f7f5;
+  transform: none;
+}
+
+.progress-item-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+.progress-item span {
+  color: var(--color-subtle);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.progress-item strong {
+  color: var(--color-ink);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.progress-ribbon > p {
+  display: flex;
+  align-items: center;
+  color: #425064;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 14px;
+}
+
+.progress-ribbon > .mascot-status-message {
+  align-items: center;
+}
+
+.studio-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.studio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  border-top: 1px solid rgba(205, 216, 228, 0.9);
+  color: var(--color-muted);
+  padding: 4px 2px 0;
+}
+
+.studio-footer > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.studio-footer strong {
+  color: var(--color-heading);
+  font-size: 13px;
+}
+
+.studio-footer span {
+  font-size: 12px;
+  line-height: 1.4;
+}

@@ -1,0 +1,326 @@
+import type Database from "better-sqlite3";
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import type {
+  CreateNodeRunInput, CreateWorkflowRunInput, WorkflowRunRepository, WorkflowRun, NodeRun
+} from "../contracts.js";
+import { workflowRuns, tasks, nodeRuns, type WorkflowRunRow } from "../schema/index.js";
+import { initializeSqliteSchema } from "../migrations/sqlite.js";
+import { toTask } from "../mappers/task-record.js";
+import { nextTimestamp } from "../timestamp.js";
+import { toWorkflowRun, toNodeRun } from "../mappers/workflow-run-record.js";
+
+export function createWorkflowRunRepository(
+  sqlite: Database.Database
+): WorkflowRunRepository {
+  const db = drizzle(sqlite);
+  initializeSqliteSchema(db, sqlite);
+
+  function withNodes(rows: WorkflowRunRow[]) {
+    if (!rows.length) return [];
+    const grouped = new Map<string, NodeRun[]>();
+    const ids = JSON.stringify(rows.map((row) => row.id));
+    const nodes = db.select().from(nodeRuns)
+      .where(sql`${nodeRuns.workflowRunId} IN (SELECT value FROM json_each(${ids}))`)
+      .orderBy(asc(nodeRuns.sortOrder)).all();
+    for (const row of nodes) {
+      const list = grouped.get(row.workflowRunId) ?? [];
+      list.push(toNodeRun(row));
+      grouped.set(row.workflowRunId, list);
+    }
+    return rows.map((row) => ({
+      workflowRun: toWorkflowRun(row),
+      nodeRuns: grouped.get(row.id) ?? []
+    }));
+  }
+
+  function insertWorkflowRun(input: CreateWorkflowRunInput) {
+    const now = new Date().toISOString();
+    const workflowRun: WorkflowRun = {
+      id: `wfr_${randomUUID()}`,
+      taskId: input.taskId,
+      workflowFileId: input.workflowFileId,
+      executorAssignments: input.executorAssignments ?? {},
+      status: "running",
+      createdAt: now,
+      updatedAt: now
+    };
+
+    db
+      .insert(workflowRuns)
+      .values({
+        ...workflowRun,
+        executorAssignments: JSON.stringify(workflowRun.executorAssignments)
+      })
+      .run();
+
+    return workflowRun;
+  }
+
+  function insertNodeRun(input: CreateNodeRunInput) {
+    const now = new Date().toISOString();
+    const nodeRun: NodeRun = {
+      id: `ndr_${randomUUID()}`,
+      workflowRunId: input.workflowRunId,
+      nodeId: input.nodeId,
+      dependsOn: input.dependsOn,
+      status: input.status,
+      sortOrder: input.sortOrder,
+      attemptCount: 0,
+      output: null,
+      trace: [],
+      sessionId: null,
+      verificationOutput: null,
+      reviewFeedback: null,
+      errorMessage: null,
+      startedAt: null,
+      finishedAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    db
+      .insert(nodeRuns)
+      .values({
+        id: nodeRun.id,
+        workflowRunId: nodeRun.workflowRunId,
+        nodeId: nodeRun.nodeId,
+        dependsOn: JSON.stringify(nodeRun.dependsOn),
+        status: nodeRun.status,
+        sortOrder: nodeRun.sortOrder,
+        attemptCount: nodeRun.attemptCount,
+        output: nodeRun.output,
+        traceJson: "[]",
+        sessionId: null,
+        verificationOutput: nodeRun.verificationOutput,
+        reviewFeedback: nodeRun.reviewFeedback,
+        errorMessage: nodeRun.errorMessage,
+        startedAt: nodeRun.startedAt,
+        finishedAt: nodeRun.finishedAt,
+        createdAt: nodeRun.createdAt,
+        updatedAt: nodeRun.updatedAt
+      })
+      .run();
+
+    return nodeRun;
+  }
+
+  return {
+    async getWorkflowRun(id) {
+      const row = db.select().from(workflowRuns).where(eq(workflowRuns.id, id)).get();
+      return row ? toWorkflowRun(row) : null;
+    },
+
+    async listWorkflowRunsWithNodes(taskId) {
+      return sqlite.transaction(() => withNodes(db.select().from(workflowRuns)
+        .where(eq(workflowRuns.taskId, taskId))
+        .orderBy(asc(workflowRuns.createdAt), sql`rowid`).all()))();
+    },
+
+    async listNodeUsage(since) {
+      const rows = db.select({
+        taskId: workflowRuns.taskId, at: nodeRuns.finishedAt, trace: nodeRuns.traceJson
+      }).from(nodeRuns).innerJoin(workflowRuns, eq(workflowRuns.id, nodeRuns.workflowRunId))
+        .where(and(gte(nodeRuns.finishedAt, since), isNotNull(nodeRuns.traceJson))).all();
+      const result = [];
+      for (const { taskId, at, trace } of rows) {
+        if (!at || !trace) continue;
+        try {
+          const items = JSON.parse(trace) as NodeRun["trace"];
+          const entry = items?.find(item => item.id === "usage" && item.kind === "status");
+          if (!entry) continue;
+          // Older CLI and Model API runs only persisted the display title.
+          const counts = entry.title.split(" · ").slice(1)
+            .filter(part => /^(?:[↑↓] )?\d+$/.test(part));
+          const total = entry.usage?.total ?? (counts.length
+            ? counts.reduce((sum, part) => sum + Number(part.replace(/^[↑↓] /, "")), 0) : undefined);
+          if (typeof total === "number" && Number.isSafeInteger(total) && total >= 0) {
+            result.push({ taskId, at, total, model: entry.usage?.model });
+          }
+        } catch {
+          // Ignore unreadable legacy traces.
+        }
+      }
+      return result;
+    },
+    async listLatestWorkflowRuns(taskIds) {
+      if (!taskIds.length) return [];
+      const ids = JSON.stringify(taskIds);
+      // A failed rerun must not hide the last successful output used by dependents.
+      return sqlite.transaction(() => withNodes(db.select().from(workflowRuns)
+        .where(sql`rowid IN (
+          SELECT (SELECT rowid FROM workflow_runs WHERE task_id = requested.value
+                  ORDER BY created_at DESC, rowid DESC LIMIT 1) FROM json_each(${ids}) requested
+          UNION
+          SELECT (SELECT rowid FROM workflow_runs WHERE task_id = requested.value AND status = 'succeeded'
+                  ORDER BY created_at DESC, rowid DESC LIMIT 1) FROM json_each(${ids}) requested
+        )`)
+        .orderBy(asc(workflowRuns.createdAt), sql`rowid`).all()))();
+    },
+
+    async cancelWorkflowRun({ taskId, workflowRunId }) {
+      return sqlite.transaction(() => {
+        const run = db.select().from(workflowRuns).where(eq(workflowRuns.taskId, taskId))
+          .orderBy(desc(workflowRuns.createdAt), sql`rowid DESC`).get();
+        if (run?.id !== workflowRunId || run.status !== "running") return null;
+        const task = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+        if (task ? task.deletedAt || !["init", "running"].includes(task.status) : !sqlite.memory) {
+          return null;
+        }
+
+        const latestNode = db.select({ at: max(nodeRuns.updatedAt) }).from(nodeRuns)
+          .where(eq(nodeRuns.workflowRunId, workflowRunId)).get()?.at;
+        const now = nextTimestamp(latestNode && latestNode > run.updatedAt ? latestNode : run.updatedAt);
+        const cancelled = db.update(workflowRuns)
+          .set({ status: "cancelled", updatedAt: now })
+          .where(eq(workflowRuns.id, workflowRunId)).returning().get();
+        db.update(nodeRuns).set({
+          status: "skipped", errorMessage: "Cancelled by user", finishedAt: now, updatedAt: now
+        }).where(and(eq(nodeRuns.workflowRunId, workflowRunId),
+          inArray(nodeRuns.status, ["queued", "running", "reviewing"]))).run();
+        const updatedTask = task && db.update(tasks)
+          .set({ status: "cancelled", updatedAt: nextTimestamp(task.updatedAt) })
+          .where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt))).returning().get();
+        return {
+          workflowRun: toWorkflowRun(cancelled),
+          task: updatedTask ? toTask(updatedTask) : null,
+          nodeRuns: db.select().from(nodeRuns).where(eq(nodeRuns.workflowRunId, workflowRunId))
+            .orderBy(asc(nodeRuns.sortOrder)).all().map(toNodeRun)
+        };
+      }).immediate();
+    },
+
+    async createWorkflowRun(input) {
+      return insertWorkflowRun(input);
+    },
+
+    async createWorkflowRunWithNodes({ nodes, ...input }) {
+      return sqlite.transaction(() => {
+        const workflowRun = insertWorkflowRun(input);
+        const createdNodes = nodes.map(node =>
+          insertNodeRun({ ...node, workflowRunId: workflowRun.id })
+        );
+        return { workflowRun, nodeRuns: createdNodes };
+      })();
+    },
+
+    async createNodeRun(input) {
+      return insertNodeRun(input);
+    },
+
+    async listWorkflowRuns(taskId) {
+      const query = db.select().from(workflowRuns);
+      const rows = taskId
+        ? await query.where(eq(workflowRuns.taskId, taskId)).orderBy(asc(workflowRuns.createdAt), sql`rowid`)
+        : await query.orderBy(asc(workflowRuns.createdAt), sql`rowid`);
+
+      return rows.map(toWorkflowRun);
+    },
+
+    async listNodeRuns(workflowRunId) {
+      const rows = await db
+        .select()
+        .from(nodeRuns)
+        .where(eq(nodeRuns.workflowRunId, workflowRunId))
+        .orderBy(asc(nodeRuns.sortOrder));
+
+      return rows.map(toNodeRun);
+    },
+
+    async updateWorkflowRunStatus(input) {
+      const row = db
+        .select()
+        .from(workflowRuns)
+        .where(eq(workflowRuns.id, input.id))
+        .get();
+
+      if (!row) {
+        throw new Error(`Workflow run not found: ${input.id}`);
+      }
+
+      const updated = {
+        ...row,
+        status: input.status,
+        updatedAt: nextTimestamp(row.updatedAt)
+      };
+
+      const result = db
+        .update(workflowRuns)
+        .set({
+          status: updated.status,
+          updatedAt: updated.updatedAt
+        })
+        .where(and(eq(workflowRuns.id, input.id), eq(workflowRuns.status, row.status),
+          inArray(workflowRuns.status, ["running", "failed"])))
+        .run();
+      if (!result.changes) {
+        throw new Error("Workflow run is already finished or changed");
+      }
+
+      return toWorkflowRun(updated);
+    },
+
+    async updateNodeRunStatus(input) {
+      const row = db
+        .select()
+        .from(nodeRuns)
+        .where(eq(nodeRuns.id, input.id))
+        .get();
+
+      if (!row) {
+        throw new Error(`Node run not found: ${input.id}`);
+      }
+
+      const updated = {
+        ...row,
+        status: input.status,
+        attemptCount:
+          input.attemptCount === undefined ? row.attemptCount : input.attemptCount,
+        output: input.output === undefined ? row.output : input.output,
+        traceJson:
+          input.trace === undefined ? row.traceJson : JSON.stringify(input.trace),
+        sessionId:
+          input.sessionId === undefined ? row.sessionId : input.sessionId,
+        verificationOutput:
+          input.verificationOutput === undefined
+            ? row.verificationOutput
+            : input.verificationOutput,
+        reviewFeedback:
+          input.reviewFeedback === undefined
+            ? row.reviewFeedback
+            : input.reviewFeedback,
+        errorMessage:
+          input.errorMessage === undefined ? row.errorMessage : input.errorMessage,
+        startedAt: input.startedAt === undefined ? row.startedAt : input.startedAt,
+        finishedAt: input.finishedAt === undefined ? row.finishedAt : input.finishedAt,
+        updatedAt: nextTimestamp(row.updatedAt)
+      };
+
+      const result = db
+        .update(nodeRuns)
+        .set({
+          attemptCount: updated.attemptCount,
+          errorMessage: updated.errorMessage,
+          finishedAt: updated.finishedAt,
+          output: updated.output,
+          reviewFeedback: updated.reviewFeedback,
+          sessionId: updated.sessionId,
+          startedAt: updated.startedAt,
+          status: updated.status,
+          traceJson: updated.traceJson,
+          updatedAt: updated.updatedAt,
+          verificationOutput: updated.verificationOutput
+        })
+        .where(and(eq(nodeRuns.id, input.id), sql`NOT EXISTS (
+          SELECT 1 FROM workflow_runs WHERE id = ${row.workflowRunId} AND status = 'cancelled'
+        )`))
+        .run();
+      if (!result.changes) {
+        throw new Error("Workflow run was cancelled");
+      }
+
+      return toNodeRun(updated);
+    }
+  };
+}

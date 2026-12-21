@@ -42,10 +42,14 @@ console.log(`Cleared port ${port}: ${pids.join(", ")}`);
 
 function findPortPids(targetPort) {
   try {
-    const output = execFileSync("lsof", ["-ti", `tcp:${targetPort}`], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"]
-    });
+    const output = execFileSync(
+      "lsof",
+      ["-nP", "-ti", `tcp:${targetPort}`, "-sTCP:LISTEN"],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"]
+      }
+    );
 
     return [
       ...new Set(

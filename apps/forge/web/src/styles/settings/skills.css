@@ -1,0 +1,222 @@
+/* 9. Settings Sub-Panels, Skill Library, Upload & File Tree Modals (/settings) */
+
+.settings-capability-panel,
+.settings-model-api-panel,
+.settings-agent-proxy-panel,
+.agent-binding-registry,
+.setting-toggle,
+.workspace-template-summary {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+  box-shadow: none;
+}
+
+.settings-model-api-panel {
+  box-shadow: inset 3px 0 0 var(--forge-accent);
+}
+
+.settings-agent-proxy-panel {
+  box-shadow: inset 3px 0 0 var(--forge-border-strong);
+}
+
+.settings-panel-kicker span {
+  border: 1px solid var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+}
+
+.settings-agent-proxy-panel .settings-panel-kicker span {
+  border-color: var(--forge-neutral-border);
+  background: var(--forge-neutral-bg);
+  color: var(--forge-ink-secondary);
+}
+
+.settings-panel-kicker strong,
+.setting-toggle span,
+.agent-binding-registry-heading span,
+.agent-binding-empty,
+.agent-binding-record-main span:not(.status-badge),
+.agent-binding-record-details dd,
+.cli-download-help-list li,
+.cli-download-help-next {
+  color: var(--forge-ink-muted);
+}
+
+.setting-toggle strong,
+.workspace-template-summary strong,
+.agent-binding-registry-heading strong,
+.agent-binding-record-main strong {
+  color: var(--forge-ink-heading);
+}
+
+.settings-capability-row span {
+  border: 1px solid var(--forge-neutral-border);
+  background: var(--forge-neutral-bg);
+  color: var(--forge-ink-secondary);
+}
+
+.settings-title-helper {
+  border-left-color: var(--forge-accent-border);
+  color: var(--forge-ink-muted);
+}
+
+.cli-download-link,
+.cli-download-help-list code,
+.cli-download-help-command {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+}
+
+.cli-download-link {
+  color: var(--forge-info-fg);
+}
+
+.cli-download-link:hover {
+  border-color: var(--forge-info-border);
+  background: var(--forge-info-bg);
+}
+
+.skill-library-toolbar,
+.skill-library-panel {
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+}
+
+.skill-library-toolbar strong {
+  color: var(--forge-ink-heading);
+}
+
+.skill-library-toolbar span {
+  color: var(--forge-ink-muted);
+}
+
+.skill-record {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
+}
+
+.skill-record:hover {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-hover);
+  box-shadow: var(--forge-shadow-card);
+  transform: none;
+}
+
+.skill-record strong {
+  color: var(--forge-ink-heading);
+}
+
+.skill-record span {
+  color: var(--forge-ink-muted);
+}
+
+.skill-record p {
+  color: var(--forge-ink-secondary);
+}
+
+.skill-upload-panel {
+  border: 1px solid var(--forge-border-default);
+  background: var(--forge-surface-inset);
+  box-shadow: inset 3px 0 0 var(--forge-accent);
+}
+
+.skill-upload-label {
+  color: var(--forge-ink-secondary);
+}
+
+.skill-upload-dropzone {
+  border: 1px dashed var(--forge-accent-border);
+  background: rgba(255, 107, 26, 0.05);
+}
+
+.skill-upload-dropzone:hover,
+.skill-upload-dropzone:focus-within {
+  border-color: var(--forge-accent);
+  background: rgba(255, 107, 26, 0.1);
+  box-shadow: none;
+}
+
+.skill-upload-dropzone-copy strong {
+  color: var(--forge-ink-heading);
+}
+
+.skill-upload-dropzone-copy span {
+  color: var(--forge-ink-muted);
+}
+
+.skill-upload-button {
+  border: 1px solid var(--forge-border-default);
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-primary);
+}
+
+.skill-upload-file-list {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+}
+
+.skill-upload-file-list li {
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-secondary);
+}
+
+.skill-upload-status {
+  border-color: var(--forge-danger-border);
+  background: var(--forge-danger-bg);
+  color: #ffb4ae;
+}
+
+.skill-file-tree strong,
+.skill-content-preview strong {
+  color: var(--forge-ink-muted);
+}
+
+.skill-file-node {
+  border: 1px solid var(--forge-border-default);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-secondary);
+  box-shadow: none;
+}
+
+.skill-file-node:hover:not(:disabled) {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-hover);
+  color: var(--forge-ink-heading);
+  box-shadow: none;
+  transform: none;
+}
+
+.skill-file-node[aria-pressed="true"],
+.skill-file-node[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+  box-shadow: none;
+}
+
+.skill-content-preview pre {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+}
+
+.skill-preview-empty,
+.empty-state {
+  border: 1px dashed var(--forge-border-default);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-muted);
+}
+
+.empty-state p {
+  color: var(--forge-ink-muted);
+}
+
+.compact-record-meta-status {
+  background: transparent;
+}

@@ -1,0 +1,81 @@
+:root {
+  /* Forge Obsidian & Ember — Apple Pro Design System Tokens */
+  color-scheme: dark;
+
+  --forge-bg-canvas: #14151b;
+  --forge-surface-base: #1c1e27;
+  --forge-surface-raised: #252834;
+  --forge-surface-subtle: #20232e;
+  --forge-surface-inset: #171922;
+  --forge-surface-hover: #2e3242;
+  --forge-surface-glass: rgba(28, 30, 39, 0.88);
+
+  --forge-border-subtle: rgba(255, 255, 255, 0.12);
+  --forge-border-default: rgba(255, 255, 255, 0.18);
+  --forge-border-strong: rgba(255, 255, 255, 0.30);
+  --forge-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+
+  --forge-ink-primary: #f5f6fa;
+  --forge-ink-heading: #ffffff;
+  --forge-ink-secondary: #d5d8e2;
+  --forge-ink-muted: #a2a7b8;
+  --forge-ink-subtle: #808699;
+
+  /* Forge Ember Orange (Apple Watch Ultra International Orange) */
+  --forge-accent: #ff6b1a;
+  --forge-accent-hover: #ff8038;
+  --forge-accent-active: #e85a0c;
+  --forge-accent-soft: rgba(255, 107, 26, 0.16);
+  --forge-accent-border: rgba(255, 107, 26, 0.44);
+  --forge-accent-ring: rgba(255, 107, 26, 0.34);
+
+  /* Apple Dark Mode Semantic Tones */
+  --forge-success-fg: #30d158;
+  --forge-success-bg: rgba(48, 209, 88, 0.16);
+  --forge-success-border: rgba(48, 209, 88, 0.36);
+
+  --forge-info-fg: #64d2ff;
+  --forge-info-bg: rgba(100, 210, 255, 0.16);
+  --forge-info-border: rgba(100, 210, 255, 0.34);
+
+  --forge-warning-fg: #ffd60a;
+  --forge-warning-bg: rgba(255, 214, 10, 0.16);
+  --forge-warning-border: rgba(255, 214, 10, 0.34);
+
+  --forge-danger-fg: #ff453a;
+  --forge-danger-bg: rgba(255, 69, 58, 0.17);
+  --forge-danger-border: rgba(255, 69, 58, 0.38);
+
+  --forge-neutral-fg: #c2c6d4;
+  --forge-neutral-bg: rgba(255, 255, 255, 0.09);
+  --forge-neutral-border: rgba(255, 255, 255, 0.19);
+
+  --forge-radius-control: 10px;
+  --forge-radius-card: 12px;
+  --forge-radius-panel: 16px;
+  --forge-radius-shell: 20px;
+  --forge-radius-pill: 999px;
+
+  --forge-shadow-panel:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 14px 36px rgba(0, 0, 0, 0.42);
+  --forge-shadow-card:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 4px 14px rgba(0, 0, 0, 0.28);
+  --forge-shadow-card-hover:
+    0 1px 0 rgba(255, 255, 255, 0.07) inset,
+    0 10px 26px rgba(0, 0, 0, 0.44);
+  --forge-shadow-modal:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 28px 72px rgba(0, 0, 0, 0.68);
+
+  --forge-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --forge-duration-fast: 150ms;
+  --forge-duration-base: 210ms;
+
+  --forge-font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --forge-font-mono:
+    ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+}

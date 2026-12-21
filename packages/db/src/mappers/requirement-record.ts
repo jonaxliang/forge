@@ -1,0 +1,120 @@
+import { type RequirementRow, type DecompositionResultRow } from "../schema/index.js";
+import { executorTypes } from "../domain.js";
+import type { RequirementLoopStatus, RequirementStatus } from "../domain.js";
+import type {
+  DecompositionResult,
+  DecompositionResultItem,
+  DecompositionResultItemInput,
+  Requirement
+} from "../contracts.js";
+
+export function normalizeDecompositionItems(items: DecompositionResultItemInput[]) {
+  const itemIds = items.map((item, index) => item.id?.trim() || `item_${index + 1}`);
+  const knownIds = new Set(itemIds);
+
+  const normalizedItems = items.map((item, index) => {
+    const id = itemIds[index]!;
+    const dependsOn = (item.dependsOn ?? []).map((dependency) => dependency.trim());
+    const unknownDependency = dependsOn.find((dependency) => !knownIds.has(dependency));
+
+    if (unknownDependency) {
+      throw new Error(
+        `Unknown decomposition item dependency "${unknownDependency}" for item "${id}"`
+      );
+    }
+
+    if (dependsOn.includes(id)) {
+      throw new Error(`Decomposition item "${id}" cannot depend on itself`);
+    }
+
+    return {
+      id,
+      body: item.body.trim(),
+      dependsOn,
+      executorLabel:
+        item.executorLabel?.trim() ||
+        (item.executorType === "local-cli" ? "Local CLI" : "Model API"),
+      executorType: executorTypes.includes(item.executorType)
+        ? item.executorType
+        : "model-api",
+      sortOrder: item.sortOrder ?? index,
+      title: item.title.trim()
+    };
+  });
+
+  assertNoDecompositionItemDependencyCycles(normalizedItems);
+
+  return normalizedItems;
+}
+
+function assertNoDecompositionItemDependencyCycles(
+  items: DecompositionResultItem[]
+) {
+  const itemsById = new Map(items.map((item) => [item.id, item]));
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+
+  function visit(itemId: string, path: string[]) {
+    if (visiting.has(itemId)) {
+      throw new Error(
+        `Decomposition item dependency cycle detected: ${[...path, itemId].join(" -> ")}`
+      );
+    }
+
+    if (visited.has(itemId)) {
+      return;
+    }
+
+    const item = itemsById.get(itemId);
+
+    if (!item) {
+      return;
+    }
+
+    visiting.add(itemId);
+
+    for (const dependency of item.dependsOn) {
+      visit(dependency, [...path, itemId]);
+    }
+
+    visiting.delete(itemId);
+    visited.add(itemId);
+  }
+
+  for (const item of items) {
+    visit(item.id, []);
+  }
+}
+
+export function toRequirement(row: RequirementRow): Requirement {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    title: row.title,
+    body: row.body,
+    workflowFileId: row.workflowFileId,
+    status: row.status as RequirementStatus,
+    autoLoop: Boolean(row.autoLoop),
+    loopStatus: (row.loopStatus as RequirementLoopStatus | null) ?? "idle",
+    triggerSource: row.triggerSource ?? null,
+    externalRef: row.externalRef ?? null,
+    errorMessage: row.errorMessage,
+    deletedAt: row.deletedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt
+  };
+}
+
+export function toDecompositionResult(
+  row: DecompositionResultRow
+): DecompositionResult {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    requirementId: row.requirementId,
+    summary: row.summary,
+    items: normalizeDecompositionItems(JSON.parse(row.items) as DecompositionResultItem[]),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt
+  };
+}

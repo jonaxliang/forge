@@ -1,0 +1,176 @@
+import { useEffect, useRef, useState } from "react";
+import type { Task } from "@forge/sdk";
+import { ExecutorBadge, ForgeButton, IconButton, MoreHorizontalIcon, StatusBadge } from "@forge/ui";
+import { getStatusTone, getStatusText, getTaskProtocolKind, renderTaskModelSummary } from "./task-presentation";
+
+type TaskThreadHeaderProps = {
+  selectedTask: Task;
+  busy: boolean;
+  isZh: boolean;
+  openTaskModelDialog: (task: Task) => void;
+  handleAcceptTask: (task: Task) => Promise<void>;
+  handleRunTask: (task: Task) => Promise<void>;
+  handleDeleteTask: (task: Task) => Promise<void>;
+};
+
+export function TaskThreadHeader({
+  selectedTask, busy, isZh, openTaskModelDialog, handleAcceptTask, handleRunTask, handleDeleteTask
+}: TaskThreadHeaderProps) {
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isMoreMenuOpen) {
+      return;
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        moreMenuRef.current &&
+        !moreMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMoreMenuOpen]);
+
+  function getCollaborationBadge(task: Task): string {
+    const count = task.collaborators?.length ?? 1;
+    if (count <= 1 || task.collaborationMode === "single") {
+      return isZh ? "单模型" : "Single";
+    }
+    if (task.execution?.strategy === "pair") return isZh ? "双模型评审" : "Paired review";
+    if (task.collaborationMode === "parallel") {
+      return isZh ? `并行对比 · ${count} 模型` : `Parallel · ${count}`;
+    }
+    return isZh ? `接力协作 · ${count} 模型` : `Handoff · ${count}`;
+  }
+
+  return (
+    <header className="codex-thread-header">
+      <div className="codex-thread-header-left">
+        <h3>{selectedTask.title}</h3>
+        <div className="codex-thread-header-pills">
+          <StatusBadge tone={getStatusTone(selectedTask.status)}>
+            {getStatusText(selectedTask.status, isZh)}
+          </StatusBadge>
+          <ExecutorBadge
+            appearance="chip"
+            disabled={
+              selectedTask.status === "running" ||
+              busy
+            }
+            kind={getTaskProtocolKind(selectedTask)}
+            label={
+              (selectedTask.collaborators?.length ?? 1) > 1
+                ? getCollaborationBadge(selectedTask)
+                : renderTaskModelSummary(selectedTask)
+            }
+            onClick={() => openTaskModelDialog(selectedTask)}
+            running={selectedTask.status === "running"}
+            showChevron
+            size="sm"
+            title={isZh ? "切换执行模型" : "Switch task models"}
+          />
+        </div>
+      </div>
+
+      <div className="codex-thread-controls">
+        {selectedTask.status === "pending_acceptance" && !selectedTask.execution?.pending.length ? (
+          <ForgeButton
+            className="codex-header-primary-btn"
+            disabled={busy}
+            onClick={() => void handleAcceptTask(selectedTask)}
+            size="sm"
+            variant="ember"
+          >
+            {isZh ? "验收通过" : "Accept"}
+          </ForgeButton>
+        ) : selectedTask.status === "init" ? (
+          <ForgeButton
+            className="codex-header-primary-btn"
+            disabled={busy}
+            onClick={() => void handleRunTask(selectedTask)}
+            size="sm"
+            variant="ember"
+          >
+            {isZh ? "开始执行" : "Run"}
+          </ForgeButton>
+        ) : null}
+
+        <div className="codex-more-menu-wrap" ref={moreMenuRef}>
+          <IconButton
+            active={isMoreMenuOpen}
+            aria-expanded={isMoreMenuOpen}
+            aria-haspopup="menu"
+            aria-label={isZh ? "更多操作" : "More actions"}
+            className={`codex-more-btn${
+              isMoreMenuOpen ? " is-open" : ""
+            }`}
+            data-testid="task-more-actions"
+            onClick={() => setIsMoreMenuOpen((prev) => !prev)}
+            size="sm"
+          >
+            <MoreHorizontalIcon />
+          </IconButton>
+          {isMoreMenuOpen ? (
+            <div className="codex-more-popover" role="menu">
+              <button
+                disabled={
+                  selectedTask.status === "running" ||
+                  busy
+                }
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  openTaskModelDialog(selectedTask);
+                }}
+                role="menuitem"
+                type="button"
+              >
+                {isZh ? "切换模型…" : "Switch models…"}
+              </button>
+              {selectedTask.status !== "running" ? (
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setIsMoreMenuOpen(false);
+                    void handleRunTask(selectedTask);
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  {isZh ? "重新运行" : "Re-run"}
+                </button>
+              ) : null}
+              {selectedTask.mode === "direct" ? (
+                <button
+                  className="is-danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setIsMoreMenuOpen(false);
+                    void handleDeleteTask(selectedTask);
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  {isZh ? "删除对话" : "Delete"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+}

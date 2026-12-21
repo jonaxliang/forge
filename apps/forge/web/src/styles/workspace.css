@@ -1,0 +1,489 @@
+/* --- Workspace & Git Context Bar + Split Diff Panel --- */
+
+.codex-workspace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+  flex-shrink: 0;
+}
+
+.codex-workspace-bar-left,
+.codex-workspace-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.codex-workspace-bar-left {
+  flex: 1 1 auto;
+}
+
+.codex-workspace-path-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 8px;
+  background: var(--forge-surface-base);
+  color: var(--forge-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.codex-workspace-path-btn:hover:not(:disabled) {
+  border-color: var(--forge-border-default);
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+.codex-workspace-path-btn.is-unset {
+  border-style: dashed;
+  color: var(--forge-ink-muted);
+}
+
+.codex-workspace-path-text {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-workspace-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.codex-workspace-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.codex-workspace-edit-form button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.git-branch-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--forge-info-border);
+  border-radius: 999px;
+  background: var(--forge-info-bg);
+  color: var(--forge-info-fg);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.git-changes-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.git-changes-toggle-btn.is-active {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: var(--forge-accent);
+}
+
+.git-changes-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.git-clean-tag {
+  color: var(--forge-success-fg);
+  font-size: 11.5px;
+}
+
+.git-stat-totals {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.git-add {
+  color: var(--forge-success-fg);
+}
+
+.git-del {
+  color: var(--forge-danger-fg);
+}
+
+.codex-stage-split {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.codex-stage-primary {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.git-changes-panel {
+  width: clamp(340px, 40%, 540px);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+}
+
+.git-changes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-base);
+  flex-shrink: 0;
+}
+
+.git-changes-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.git-changes-title-group strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--forge-ink-primary);
+}
+
+.git-changes-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.git-mini-btn {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+button.button-secondary.git-mini-btn.is-danger {
+  color: var(--forge-danger-fg);
+  border-color: rgba(255, 69, 58, 0.28);
+}
+
+button.button-secondary.git-mini-btn.is-danger:hover:not(:disabled) {
+  background: var(--forge-danger-bg);
+  border-color: var(--forge-danger-border);
+}
+
+.git-revert-confirm {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--forge-danger-border);
+  background: var(--forge-danger-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.git-revert-confirm p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--forge-ink-primary);
+}
+
+.git-revert-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.git-revert-confirm-actions button {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.git-empty-state {
+  padding: 28px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--forge-ink-muted);
+  font-size: 12.5px;
+}
+
+.git-empty-state p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.git-changes-split {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.git-file-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 36%;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--forge-border-subtle);
+  flex-shrink: 0;
+}
+
+.git-file-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 7px;
+  padding-right: 4px;
+}
+
+.git-file-row.is-active {
+  background: var(--forge-surface-raised);
+}
+
+.git-file-select-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--forge-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  box-shadow: none;
+}
+
+.git-file-select-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--forge-ink-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+.git-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.git-status-badge.status-modified {
+  background: var(--forge-warning-bg);
+  color: var(--forge-warning-fg);
+}
+
+.git-status-badge.status-added,
+.git-status-badge.status-untracked {
+  background: var(--forge-success-bg);
+  color: var(--forge-success-fg);
+}
+
+.git-status-badge.status-deleted {
+  background: var(--forge-danger-bg);
+  color: var(--forge-danger-fg);
+}
+
+.git-status-badge.status-renamed {
+  background: var(--forge-info-bg);
+  color: var(--forge-info-fg);
+}
+
+.git-file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-file-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.git-file-revert-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--forge-ink-muted);
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.git-file-revert-btn:hover:not(:disabled) {
+  background: var(--forge-danger-bg);
+  color: var(--forge-danger-fg);
+  box-shadow: none;
+  transform: none;
+}
+
+.git-diff-viewer {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.git-diff-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-base);
+  flex-shrink: 0;
+}
+
+.git-diff-active-file {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--forge-ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-diff-truncated-tag {
+  font-size: 11px;
+  color: var(--forge-warning-fg);
+  flex-shrink: 0;
+}
+
+.git-diff-placeholder {
+  margin: 0;
+  padding: 18px 14px;
+  font-size: 12px;
+  color: var(--forge-ink-muted);
+}
+
+.git-diff-code {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 8px 0;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.git-diff-line {
+  padding: 0 10px;
+  white-space: pre;
+  color: var(--forge-ink-secondary);
+}
+
+.git-diff-line.is-add {
+  background: rgba(48, 209, 88, 0.12);
+  color: #8bf0a5;
+}
+
+.git-diff-line.is-del {
+  background: rgba(255, 69, 58, 0.13);
+  color: #ff9a94;
+}
+
+.git-diff-line.is-hunk {
+  background: rgba(100, 210, 255, 0.08);
+  color: var(--forge-info-fg);
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.git-diff-line.is-file-header,
+.git-diff-line.is-meta {
+  color: var(--forge-ink-subtle);
+}

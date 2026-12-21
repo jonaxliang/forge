@@ -1,0 +1,464 @@
+/* Unified Model Configuration Settings Page */
+
+.model-config-page .model-config-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.model-config-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.model-config-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--forge-border-subtle);
+}
+
+.model-config-list-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-config-list-title strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--forge-ink-primary);
+}
+
+.model-config-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--forge-ink-subtle);
+}
+
+.model-config-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 10px;
+  background: var(--forge-surface-inset);
+}
+
+.model-config-filter-pill {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.model-config-filter-pill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+  color: var(--forge-ink-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+.model-config-filter-pill[aria-pressed="true"] {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-primary);
+  box-shadow: var(--forge-specular-top);
+}
+
+.model-config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.model-config-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.model-config-card:hover {
+  border-color: var(--forge-border-strong);
+}
+
+.model-config-card.is-default {
+  border-color: var(--forge-accent-border);
+  background:
+    linear-gradient(180deg, rgba(255, 107, 26, 0.08) 0%, var(--forge-surface-raised) 100%);
+}
+
+.model-config-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.model-config-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.model-config-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.model-config-card-title-row strong {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--forge-ink-primary);
+  letter-spacing: -0.01em;
+}
+
+.model-config-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--forge-ink-muted);
+}
+
+.model-config-card-meta > span::after,
+.model-config-card-meta > code::after {
+  content: "·";
+  margin-left: 8px;
+  color: var(--forge-ink-subtle);
+}
+
+.model-config-card-meta > *:last-child::after {
+  content: none;
+  margin-left: 0;
+}
+
+.model-config-card-meta code {
+  font-family: var(--forge-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  color: var(--forge-ink-secondary);
+}
+
+.model-config-endpoint {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  vertical-align: bottom;
+}
+
+.model-config-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.model-config-card-actions button {
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.model-config-card-alert {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.model-config-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 22px 20px;
+  border: 1px dashed var(--forge-border-strong);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+}
+
+.model-config-empty strong {
+  font-size: 14px;
+  color: var(--forge-ink-primary);
+}
+
+.model-config-empty p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--forge-ink-muted);
+  max-width: 60ch;
+}
+
+.model-config-empty-actions {
+  margin-top: 6px;
+}
+
+.model-config-detected-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+}
+
+.model-config-detected-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.model-config-detected-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--forge-ink-primary);
+}
+
+.model-config-detected-copy span {
+  font-size: 12px;
+  color: var(--forge-ink-muted);
+}
+
+.model-config-detected-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.model-config-quick-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.model-config-quick-add-btn code {
+  font-size: 11px;
+  color: var(--forge-ink-subtle);
+}
+
+.model-config-guardrails {
+  margin-top: 6px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+}
+
+.model-config-guardrails summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--forge-ink-secondary);
+}
+
+.model-config-guardrails summary::-webkit-details-marker {
+  display: none;
+}
+
+.model-config-guardrails summary code {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--forge-ink-subtle);
+}
+
+.model-config-guardrails-form {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--forge-border-subtle);
+  padding-top: 12px;
+}
+
+.model-config-modal {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+.model-config-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.model-config-kind-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.model-config-kind-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  text-align: left;
+  white-space: normal;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+  box-shadow: none;
+}
+
+.model-config-kind-option strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: normal;
+}
+
+.model-config-kind-option span {
+  font-size: 12px;
+  color: var(--forge-ink-muted);
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.model-config-kind-option:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-surface-raised);
+  box-shadow: none;
+  transform: none;
+}
+
+.model-config-kind-option.is-selected {
+  border-color: var(--forge-accent);
+  background:
+    linear-gradient(180deg, rgba(255, 107, 26, 0.14) 0%, var(--forge-surface-raised) 100%);
+  box-shadow: 0 0 0 1px rgba(255, 107, 26, 0.3);
+}
+
+.model-config-editing-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-config-name-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.model-config-cli-fields,
+.model-config-api-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.model-config-modal .settings-model-api-panel {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.model-config-modal .settings-model-api-panel::before {
+  display: none;
+}
+
+.model-config-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.model-config-sublabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--forge-ink-secondary);
+}
+
+.model-config-default-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--forge-ink-secondary);
+  cursor: pointer;
+}
+
+.model-config-default-checkbox input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--forge-accent);
+}
+
+.model-config-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--forge-border-subtle);
+}
+
+@media (max-width: 768px) {
+  .model-config-card-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .model-config-card-actions {
+    width: 100%;
+  }
+
+  .model-config-kind-switcher {
+    grid-template-columns: 1fr;
+  }
+
+  .model-config-endpoint {
+    max-width: 100%;
+  }
+}

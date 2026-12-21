@@ -10,7 +10,7 @@ const releaseRoot = join(repositoryRoot, "release");
 const platform = getPlatformName();
 
 await run("pnpm", ["--filter", "@forge/forge", "build"]);
-await run("pnpm", ["--filter", "@forge/forgecli", "build"]);
+await run("pnpm", ["build:forgecli"]);
 
 await createReleasePackage({
   commandName: "forge",
@@ -51,6 +51,7 @@ async function pruneDeployDirectory(appDirectory) {
       ".turbo",
       "scripts",
       "src",
+      "tests",
       "tsconfig.json",
       "web"
     ].map((path) => rm(join(appDirectory, path), { force: true, recursive: true }))

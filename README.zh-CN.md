@@ -9,10 +9,11 @@
 </div>
 
 Forge 是一个早期阶段的自托管 AI 工作编排控制平面。它记录项目、需求、任务、
-任务工作流、节点执行、产物和验收决策；本地或远端 Agent 通过本地桥接执行工作。
+任务工作流、节点执行、产物和验收决策。Forge Server 调用模型 API，或在服务端
+所在机器上运行 Agent CLI。
 
-当前实现使用 SQLite。项目记录、工作流定义、任务工作流输出、本地桥接输出和执行
-配置都保存在 Forge Server。云端产物存储和其他 SQL 数据库后端尚未实现。API、
+当前实现使用 SQLite。项目记录、工作流定义、任务工作流输出和执行配置都保存在
+Forge Server。云端产物存储和其他 SQL 数据库后端尚未实现。API、
 存储结构和 UI 细节仍可能变化。
 
 ![Forge 中文首页](./docs/assets/forge-control-room-zh-CN.png)
@@ -72,19 +73,22 @@ pnpm --filter @forge/forge dev
 
 ## 连接 Agent
 
-构建 `forgecli`、绑定本地桥接、注册 Agent，然后开始轮询任务：
+在 Web 控制台配置模型或本地 CLI。使用本地执行时，请在运行 Forge Server 的
+机器上安装 Agent CLI，并确保服务进程可以访问它。跨机器执行的 Bridge 仍在规划中。
+
+可选工具 `forgecli` 用于发现本机可执行文件和管理本地 Agent 注册表。注册表与
+Web 控制台的执行配置相互独立。
 
 ```bash
 pnpm build:forgecli
-apps/forgecli/dist/index.js bridge bind --server http://localhost:3001
-apps/forgecli/dist/index.js agent add codex --connector mcp --command "codex mcp-server" --tool codex
-apps/forgecli/dist/index.js agent add my-agent --connector cli --command "my-agent run"
-apps/forgecli/dist/index.js bridge start
-apps/forgecli/dist/index.js bridge status
+apps/forgecli/dist/index.js doctor
+apps/forgecli/dist/index.js agent discover
+apps/forgecli/dist/index.js agent add codex --preset codex
+apps/forgecli/dist/index.js agent list
 ```
 
-CLI 连接方式通过标准输入接收本地桥接任务的 JSON，并通过进程退出码报告成功或
-失败。MCP 连接方式通过 stdio 启动 Agent，并通过 `tools/call` 调用。
+注册表默认保存在 `~/.config/forgecli/state.json`。可通过 `FORGECLI_HOME` 指定
+存放 `state.json` 的目录。
 
 ## 工作流模板
 
@@ -96,10 +100,12 @@ Web 控制台提供示例模板。解析、校验、DAG 规划和工作流状态
 
 ## 仓库结构
 
+[系统架构](ARCHITECTURE.md) · [贡献指南](CONTRIBUTING.md) · [文档导航](docs/README.md)
+
 | 路径 | 说明 |
 | --- | --- |
 | `apps/forge` | Forge Web 控制台和 API Server |
-| `apps/forgecli` | `forgecli` 命令入口和本地桥接命令 |
+| `apps/forgecli` | 本地 Agent 发现、注册和诊断 |
 | `packages/core` | `.wf` 解析、DAG 规划、输出规整和工作流领域逻辑 |
 | `packages/db` | SQLite 和 Drizzle 数据访问 |
 | `packages/sdk` | TypeScript 客户端 SDK |
@@ -151,10 +157,18 @@ pnpm lint
 聚焦检查：
 
 ```bash
-pnpm --filter @forge/forge test -- src/app.test.ts web/src/App.test.tsx
-pnpm --filter @forge/db test -- src/project-repository.test.ts
-pnpm --filter @forge/sdk test -- src/index.test.ts
+pnpm --filter @forge/forge exec vitest run tests/integration web/src/App.test.tsx
+pnpm --filter @forge/db exec vitest run src/repositories/project-repository.test.ts
+pnpm --filter @forge/sdk exec vitest run src/api/api-paths.test.ts
 pnpm --filter @forge/forge typecheck
+```
+
+浏览器测试使用最新构建产物。每个 Playwright 版本只需安装一次 Chromium。
+
+```bash
+pnpm --filter @forge/forge exec playwright install chromium
+pnpm --filter @forge/forge... build
+pnpm --filter @forge/forge test:e2e
 ```
 
 ## 许可证

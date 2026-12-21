@@ -12,8 +12,8 @@
     "start": "pnpm --filter @forge/forge... build && pnpm --filter @forge/forge bundle-web && pnpm --filter @forge/forge start",
     "dev": "turbo dev",
     "build": "turbo build",
-    "build:forgecli": "pnpm --filter @forge/forgecli build",
-    "lint": "turbo lint",
+    "build:forgecli": "pnpm --filter @forge/forgecli... build",
+    "lint": "node --test eslint.config.test.js && turbo lint",
     "release": "node scripts/release-packages.mjs",
     "test": "turbo test",
     "typecheck": "turbo typecheck"

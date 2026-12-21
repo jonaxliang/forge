@@ -1,0 +1,406 @@
+import { planWorkflowDag } from "@forge/core";
+import { type TaskCollaborationMode, type WorkflowFileMetadata } from "@forge/db";
+import { type Hono } from "hono";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { getErrorMessage } from "../shared/errors.js";
+import { type ExecutorAssignment } from "../orchestration/task-workflow-runner.js";
+import { runVerifyCommands } from "../execution/verify-runner.js";
+import { capturePreview, previewDir } from "../workspace/task-preview.js";
+import {
+  checkedDirectory,
+  checkWorkspace,
+  createTaskWorkspace,
+  taskPatch,
+  checkpoint,
+  restoreCheckpoint,
+  workspaceTree,
+  gitTreeIfAvailable
+} from "../workspace/task-workspace.js";
+import { buildDirectTaskWorkflowPlan, type DirectChatHistoryTurn } from "../orchestration/direct-task-plan.js";
+import { resolveSettingsForExecutor, isModelConfigured } from "../execution/providers.js";
+import { readOnlyArgs } from "../execution/workflow-executor.js";
+import { runDirectTaskSchema } from "./task-inputs.js";
+import { type ExecutorResolver } from "../orchestration/executors.js";
+import { type Services } from "../server/services.js";
+
+export function registerDirectTaskRoutes(api: Hono, {
+    executionSettings,
+    tasks,
+    workflowRuns,
+    taskWorkflowRunner,
+    verifyCommandRunner,
+    resolvedExitEvaluator,
+    resolveTaskCollaborators,
+    getProjectDefaults
+  }: Services & ExecutorResolver) {
+  const startingDirectories = new Set<string>();
+
+  async function reserveDirectory(root: string) {
+    const conflict = "Project directory in use. Wait or choose an isolated worktree.";
+    if (startingDirectories.has(root)) throw new Error(conflict);
+    startingDirectories.add(root);
+    try {
+      for (const other of await tasks.listTasks()) {
+        if (other.status !== "running" || other.execution?.isolated) continue;
+        const path = other.execution?.directory ?? (await getProjectDefaults(other))?.workspacePath;
+        if (path && await checkedDirectory(path).catch(() => null) === root) throw new Error(conflict);
+      }
+    } catch (error) {
+      startingDirectories.delete(root);
+      throw error;
+    }
+  }
+
+  api.get("/tasks/:id/preview/:image", async c => {
+    const preview = (await tasks.getTask(c.req.param("id")))?.execution?.preview;
+    const name = c.req.param("image");
+    const match = /^([a-f0-9-]+)-(desktop|mobile)\.jpg$/.exec(name);
+    if (!match || !preview || ![preview.before, preview.after].includes(match[1])) return c.notFound();
+    const file = join(previewDir, name);
+    if (!existsSync(file)) return c.notFound();
+    return c.body(readFileSync(file), 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" });
+  });
+
+  api.post("/tasks/:id/workspace", async (c) => {
+    const input = z.object({
+      action: z.enum(["diff", "apply", "discard", "verify", "clear", "restore", "fork"]),
+      checkpoint: z.string().optional(),
+      title: z.string().trim().min(1).optional(),
+      revision: z.string().optional()
+    }).safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({ error: "Invalid task action" }, 400);
+    let reserved: string | undefined;
+    try {
+      const task = await tasks.getTask(c.req.param("id"));
+      if (!task?.execution) return c.json({ error: "Task not found" }, 404);
+      const { action, revision } = input.data;
+      const ws = task.execution.workspace;
+      if (action === "clear") {
+        return c.json({ task: await tasks.updateTask({ id: task.id, execution: { ...task.execution, pending: [] } }) });
+      }
+      if (task.status === "running") throw new Error("Wait for execution to finish.");
+      const directory = (await getProjectDefaults(task))?.workspacePath;
+      if (ws) await checkWorkspace(ws, directory);
+      if (action === "apply" || (!ws && action === "verify")) {
+        const root = await checkedDirectory(directory);
+        await reserveDirectory(root);
+        reserved = root;
+      }
+      if (action === "verify") {
+        if (["analysis", "plan"].includes(task.execution.strategy)) throw new Error("Read-only task.");
+        const cwd = await checkedDirectory(ws?.path ?? directory);
+        if (!ws && task.execution.directory && task.execution.directory !== cwd) throw new Error("Project directory changed.");
+        const tree = ws ? await workspaceTree(ws.path) : await gitTreeIfAvailable(cwd);
+        const results = await (verifyCommandRunner ?? runVerifyCommands)({ cwd, commands: task.verifyCommands ?? [] });
+        const checks = results.map(({ command, passed, stdout, stderr }) => ({
+          command, passed, stdout: stdout.slice(-8000), stderr: stderr.slice(-8000)
+        }));
+        if (tree && tree !== await workspaceTree(cwd)) throw new Error("Files changed during verification.");
+        const rechecked = results.length && results.every(r => r.passed) && !task.execution.previewSelector && task.execution.strategy === "quick";
+        await tasks.updateTask({ id: task.id, execution: { ...task.execution, checks,
+          verifiedTree: rechecked ? tree : task.execution.verifiedTree } });
+        if (["pending_acceptance", "completed"].includes(task.status) && results.some(r => !r.passed)) {
+          await tasks.updateTaskStatus({ id: task.id, status: "failed" });
+        }
+        return c.json({ results, task: await tasks.getTask(task.id) });
+      }
+      if (!ws) throw new Error("No isolated workspace.");
+      if (action === "fork") {
+        const point = await checkpoint(ws, "Fork");
+        const copy = await createTaskWorkspace(ws.root, point.commit);
+        const context = [...(task.execution.context ?? [])];
+        for (const run of (await workflowRuns.listWorkflowRuns(task.id)).slice(-10)) {
+          const nodes = await workflowRuns.listNodeRuns(run.id);
+          context.push({ user: nodes[0]?.reviewFeedback || task.body, assistant: nodes.at(-1)?.output?.slice(-4000) ?? "" });
+        }
+        const fork = await tasks.createDirectTask({
+          title: input.data.title ?? task.title + " · Fork", body: task.body, projectId: task.projectId,
+          collaborators: task.collaborators, collaborationMode: task.collaborationMode, executorType: task.executorType,
+          executorLabel: task.executorLabel, localCliPreset: task.localCliPreset, verifyCommands: task.verifyCommands,
+          execution: { ...task.execution, pending: [], checks: undefined, checkpoints: [], preview: undefined,
+            parentId: task.id, context: context.slice(-10), verifiedTree: undefined, workspace: { ...copy, base: ws.base } }
+        });
+        return c.json({ task: fork }, 201);
+      }
+      if (action === "restore") {
+        const point = task.execution.checkpoints?.find(p => p.commit === input.data.checkpoint);
+        if (!point) throw new Error("Unknown checkpoint");
+        const current = await taskPatch(ws, "diff");
+        if (revision !== current.revision) throw new Error("Refresh task diff first.");
+        const backup = await checkpoint(ws, "Before restore", current.tree);
+        await restoreCheckpoint(ws, point.commit, backup.commit);
+        await tasks.updateTask({ id: task.id, execution: {
+          ...task.execution, checks: undefined, verifiedTree: undefined, preview: undefined,
+          checkpoints: [...(task.execution.checkpoints ?? []), backup], workspace: { ...ws, applied: false }
+        } });
+        return c.json({ task: await tasks.updateTaskStatus({ id: task.id, status: "init" }) });
+      }
+      if (action === "apply" && (task.execution.pending.length || !["pending_acceptance", "completed"].includes(task.status))) {
+        throw new Error("Task has not passed its checks.");
+      }
+      if (action === "apply" && !task.execution.verifiedTree) throw new Error("Run again to verify this version.");
+      const patch = await taskPatch(ws, action, revision, task.execution.verifiedTree);
+      const applied = action === "apply" ? await checkpoint(ws, "Applied", patch.tree) : undefined;
+      const updated = action === "diff" ? task : await tasks.updateTask({
+        id: task.id, execution: { ...task.execution, workspace: applied ? { ...ws, base: applied.commit, applied: true } : undefined, checkpoints: applied ? task.execution.checkpoints : [], verifiedTree: applied ? patch.tree : undefined }
+      });
+      if (action === "discard" && !ws.applied && task.status === "pending_acceptance") {
+        return c.json({ ...patch, task: await tasks.updateTaskStatus({ id: task.id, status: "cancelled" }) });
+      }
+      return c.json({ ...patch, task: updated });
+    } catch (error) { return c.json({ error: getErrorMessage(error) }, 409); }
+    finally { if (reserved) startingDirectories.delete(reserved); }
+  });
+
+  api.post("/tasks/:id/run", async (c) => {
+    const payload = runDirectTaskSchema.safeParse(
+      await c.req.json().catch(() => ({}))
+    );
+
+    if (!payload.success) {
+      return c.json({ error: "Invalid direct task run payload" }, 400);
+    }
+
+    let reservedRoot: string | undefined;
+    try {
+      let task = await tasks.getTask(c.req.param("id"));
+      if (!task) return c.json({ error: "Task not found" }, 404);
+      const execution = task.execution ?? { strategy: "quick", isolated: false, pending: [] };
+      if (task.status === "running") {
+        if (!payload.data.feedback || task.mode !== "direct") return c.json({ error: "Already running" }, 409);
+        const queued = await tasks.updateTask({ id: task.id, execution: {
+          ...execution, pending: [...execution.pending, payload.data.feedback]
+        } });
+        // The run may have finished between the status read and the queue write.
+        if ((await tasks.getTask(task.id))?.status === "pending_acceptance") {
+          void api.request(`/tasks/${task.id}/run`, { method: "POST", body: JSON.stringify({ consumePending: true }) });
+        }
+        return c.json({ task: queued, queued: true }, 202);
+      }
+      if (payload.data.consumePending) {
+        if (!execution.pending.length) return c.json({ error: "Queue empty" }, 409);
+        payload.data.feedback = execution.pending.join("\n\n");
+      }
+      const settings = await executionSettings.getExecutionSettings();
+      const projectDefaults = await getProjectDefaults(task);
+      const requestedCollaborators =
+        payload.data.collaborators ??
+        (payload.data.executorType !== undefined ||
+        payload.data.localCliPreset !== undefined
+          ? undefined
+          : task.collaborators && task.collaborators.length > 0
+            ? task.collaborators
+            : undefined);
+      const resolvedCollaborators = await resolveTaskCollaborators(
+        settings,
+        requestedCollaborators,
+        {
+          executorType: payload.data.executorType ?? task.executorType,
+          localCliPreset:
+            payload.data.localCliPreset !== undefined
+              ? payload.data.localCliPreset
+              : task.localCliPreset
+        },
+        projectDefaults
+      );
+
+      if (
+        resolvedCollaborators.some(
+          (entry) =>
+            entry.executor.executorType === "model-api" &&
+            !isModelConfigured(
+              resolveSettingsForExecutor(settings, entry.executor)
+            )
+        )
+      ) {
+        throw new Error(
+          "Configure a Local CLI or Model API key in Settings before running tasks"
+        );
+      }
+
+      const collaborationMode: TaskCollaborationMode =
+        resolvedCollaborators.length <= 1
+          ? "single"
+          : (payload.data.collaborationMode ?? task.collaborationMode) === "parallel"
+            ? "parallel"
+            : "sequential";
+      const readOnly = execution.strategy === "analysis" || execution.strategy === "plan";
+      const verifyCommands = readOnly ? [] : payload.data.verifyCommands ?? task.verifyCommands ?? [];
+      const review = execution.strategy === "loop" || execution.strategy === "pair";
+      if (execution.strategy === "pair" && resolvedCollaborators.length !== 2) {
+        throw new Error("Select exactly two models for paired review.");
+      }
+      if (review && !resolvedExitEvaluator) throw new Error("Review evaluator unavailable.");
+      const local = resolvedCollaborators.some(entry => entry.executor.executorType === "local-cli");
+      for (const [index, { executor }] of resolvedCollaborators.entries()) {
+        if (executor.executorType === "local-cli" &&
+          (readOnly || collaborationMode === "parallel" || (review && (execution.strategy !== "pair" || index === 1)))) {
+          readOnlyArgs(executor.localCliPreset);
+        }
+      }
+      if (local || verifyCommands.length || execution.isolated) {
+        const root = await checkedDirectory(projectDefaults?.workspacePath);
+        if (!execution.isolated && !readOnly) {
+          await reserveDirectory(root);
+          reservedRoot = root;
+          execution.directory = root;
+        }
+        if (execution.workspace) {
+          await checkWorkspace(execution.workspace, root);
+          if (execution.workspace.applied) {
+            if (!execution.verifiedTree) throw new Error("Legacy workspace. Review and remove it first.");
+            execution.workspace.applied = false;
+          }
+        } else if (execution.isolated) {
+          execution.workspace = await createTaskWorkspace(root, execution.snapshot ? "snapshot" : undefined);
+          task = await tasks.updateTask({ id: task.id, execution });
+        }
+      }
+      const maxRetries = payload.data.maxRetries ?? (review ? 2 : verifyCommands.length > 0 ? 1 : 0);
+      const existingWorkflowRuns = await workflowRuns.listWorkflowRunsWithNodes(task.id);
+      if (execution.workspace) {
+        const ws = execution.workspace;
+        if (!ws.initialized && execution.setupCommand && !readOnly) {
+          const [setup] = await (verifyCommandRunner ?? runVerifyCommands)({ cwd: ws.path, commands: [execution.setupCommand] });
+          if (!setup?.passed) throw new Error("Setup failed: " + (setup?.stderr || setup?.stdout || "").slice(-2000));
+          ws.initialized = true;
+        }
+        const point = await checkpoint(ws, "Before run " + (existingWorkflowRuns.length + 1));
+        execution.checkpoints = [...(execution.checkpoints ?? []), point];
+      }
+      execution.preview = await capturePreview(execution, "before");
+      const conversationHistory: DirectChatHistoryTurn[] = [...(execution.context ?? [])];
+      let matchedResumeSessionId: string | null = null;
+      const primaryExecutor =
+        collaborationMode === "single" ? resolvedCollaborators[0]?.executor : null;
+      const canResumePrimaryCli =
+        primaryExecutor?.executorType === "local-cli" &&
+        (primaryExecutor.localCliPreset === "claude" ||
+          primaryExecutor.localCliPreset === "codex");
+
+      for (const [runIndex, entry] of existingWorkflowRuns.entries()) {
+        const { workflowRun: existingRun, nodeRuns: existingNodeRuns } = entry;
+        const firstNode = existingNodeRuns[0];
+        const feedbackText = firstNode?.reviewFeedback?.trim() ?? "";
+        const userText =
+          runIndex === 0
+            ? feedbackText
+              ? `${task.body}\n\n${feedbackText}`
+              : task.body
+            : feedbackText;
+        const assistantNode =
+          existingNodeRuns.find(
+            (nodeRun) =>
+              nodeRun.nodeId === "synthesize" && Boolean(nodeRun.output?.trim())
+          ) ??
+          [...existingNodeRuns]
+            .reverse()
+            .find((nodeRun) => Boolean(nodeRun.output?.trim()));
+        const assistantText = assistantNode?.output?.trim() ?? "";
+
+        if (canResumePrimaryCli && primaryExecutor) {
+          const executeNode = existingNodeRuns.find((nodeRun) => nodeRun.nodeId === "execute");
+          const prevAssignment = (
+            existingRun.executorAssignments as Record<string, ExecutorAssignment | undefined>
+          )?.execute;
+          if (
+            executeNode?.sessionId &&
+            prevAssignment?.executorType === "local-cli" &&
+            prevAssignment.localCliPreset === primaryExecutor.localCliPreset &&
+            (prevAssignment.modelConfigId ?? null) ===
+              (primaryExecutor.modelConfigId ?? null)
+          ) {
+            matchedResumeSessionId = executeNode.sessionId;
+          }
+        }
+
+        if (userText || assistantText) {
+          conversationHistory.push({
+            assistant: assistantText,
+            user: userText
+          });
+        }
+      }
+
+      const { directWorkflow, executorAssignments } = buildDirectTaskWorkflowPlan({
+        collaborationMode: execution.strategy === "pair" ? "single" : collaborationMode,
+        collaborators: resolvedCollaborators,
+        conversationHistory,
+        feedback: payload.data.feedback ?? (execution.parentId ? task.title : undefined),
+        maxRetries,
+        resumeSessionId:
+          execution.strategy === "quick" && payload.data.feedback?.trim() ? matchedResumeSessionId : null,
+        task,
+        verifyCommands
+      });
+      if (review) {
+        const exit = directWorkflow.nodes.at(-1)!.exit;
+        exit.review = "model";
+        exit.criteria = [
+          "Check the implementation against the task and inspect the actual changes when available.",
+          "Check regressions, verification evidence and unresolved risks. Give actionable feedback for any failure."
+        ];
+        if (execution.strategy === "pair") executorAssignments.reviewer = resolvedCollaborators[1]!.executor;
+      }
+      const plannedNodes = planWorkflowDag(directWorkflow);
+      const syntheticWorkflowFile: WorkflowFileMetadata = {
+        createdAt: new Date().toISOString(),
+        definition: JSON.stringify({ ...directWorkflow, scope: "task" }),
+        id: "direct-task",
+        name: directWorkflow.name,
+        nodeCount: plannedNodes.length,
+        templateType: "builtin"
+      };
+
+      const { workflowRun, nodeRuns: createdNodeRuns } = await workflowRuns.createWorkflowRunWithNodes({
+        executorAssignments,
+        taskId: task.id,
+        workflowFileId: syntheticWorkflowFile.id,
+        nodes: plannedNodes.map((node, sortOrder) => ({
+          dependsOn: node.dependsOn,
+          nodeId: node.id,
+          sortOrder,
+          status: "queued"
+        }))
+      });
+
+      if (payload.data.feedback?.trim() && createdNodeRuns[0]) {
+        await workflowRuns.updateNodeRunStatus({
+          id: createdNodeRuns[0].id,
+          reviewFeedback: payload.data.feedback.trim(),
+          status: "queued"
+        });
+      }
+
+      task = await tasks.updateTask({ id: task.id, execution: {
+        ...execution, pending: payload.data.consumePending ? [] : execution.pending, checks: undefined, verifiedTree: undefined
+      } });
+      task = await tasks.updateTaskStatus({ id: task.id, status: "running" });
+      const advancedNodeRuns = await taskWorkflowRunner.advanceTaskWorkflowRun({
+        deferModelExecution: true,
+        executorAssignments,
+        settings,
+        task,
+        workflow: directWorkflow,
+        workflowFile: syntheticWorkflowFile,
+        workflowRun
+      });
+      const updatedTask = (await tasks.getTask(task.id)) ?? task;
+
+      return c.json(
+        {
+          nodeRuns: advancedNodeRuns,
+          task: updatedTask,
+          workflowRun
+        },
+        201
+      );
+    } catch (error) {
+      return c.json({ error: getErrorMessage(error) }, 400);
+    } finally {
+      if (reservedRoot) startingDirectories.delete(reservedRoot);
+    }
+  });
+}

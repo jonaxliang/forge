@@ -1,0 +1,256 @@
+import { apiUrl } from "./http.js";
+import type {
+  Requirement,
+  DecompositionResult,
+  CreateRequirementRequest,
+  UpdateRequirementRequest,
+  UpdateDecompositionResultRequest,
+  CreateDecompositionResultRequest,
+  CreateRequirementResponse,
+  CreateDecompositionResultResponse,
+  GenerateTasksResponse,
+  ResetRequirementResponse,
+  AcceptRequirementResponse
+} from "../types/index.js";
+
+export async function listRequirements(baseUrl = ""): Promise<Requirement[]> {
+  const response = await fetch(apiUrl(baseUrl, "/requirements"));
+
+  if (!response.ok) {
+    throw new Error(`Requirement list failed with status ${response.status}`);
+  }
+
+  const body = (await response.json()) as { requirements: Requirement[] };
+
+  return body.requirements;
+}
+
+export async function createRequirement(
+  input: CreateRequirementRequest,
+  baseUrl = ""
+): Promise<CreateRequirementResponse> {
+  const response = await fetch(apiUrl(baseUrl, "/requirements"), {
+    body: JSON.stringify(input),
+    headers: {
+      "content-type": "application/json"
+    },
+    method: "POST"
+  });
+
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+
+    throw new Error(body.error ?? "Requirement creation failed");
+  }
+
+  return response.json() as Promise<CreateRequirementResponse>;
+}
+
+export async function createRequirementDecompositionResult(
+  id: string,
+  baseUrl?: string
+): Promise<CreateDecompositionResultResponse>;
+export async function createRequirementDecompositionResult(
+  id: string,
+  input?: CreateDecompositionResultRequest,
+  baseUrl?: string
+): Promise<CreateDecompositionResultResponse>;
+export async function createRequirementDecompositionResult(
+  id: string,
+  inputOrBaseUrl: CreateDecompositionResultRequest | string = {},
+  baseUrl = ""
+): Promise<CreateDecompositionResultResponse> {
+  const input =
+    typeof inputOrBaseUrl === "string" ? {} : inputOrBaseUrl;
+  const resolvedBaseUrl =
+    typeof inputOrBaseUrl === "string" ? inputOrBaseUrl : baseUrl;
+  const response = await fetch(
+    apiUrl(resolvedBaseUrl, `/requirements/${id}/decomposition-result`),
+    {
+      body: JSON.stringify(input),
+      headers: { "Content-Type": "application/json" },
+      method: "POST"
+    }
+  );
+
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+
+    throw new Error(body.error ?? "Requirement decomposition failed");
+  }
+
+  return response.json() as Promise<CreateDecompositionResultResponse>;
+}
+
+export async function deleteRequirement(
+  id: string,
+  baseUrl = ""
+): Promise<void> {
+  const response = await fetch(apiUrl(baseUrl, `/requirements/${id}`), {
+    method: "DELETE"
+  });
+
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+
+    throw new Error(body.error ?? "Requirement deletion failed");
+  }
+}
+
+export async function resetRequirement(
+  id: string,
+  baseUrl = ""
+): Promise<ResetRequirementResponse> {
+  const response = await fetch(apiUrl(baseUrl, `/requirements/${id}/reset`), {
+    method: "POST"
+  });
+
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+
+    throw new Error(body.error ?? "Requirement reset failed");
+  }
+
+  return response.json() as Promise<ResetRequirementResponse>;
+}
+
+export async function acceptRequirement(
+  id: string,
+  baseUrl = ""
+): Promise<AcceptRequirementResponse> {
+  const response = await fetch(apiUrl(baseUrl, `/requirements/${id}/acceptance`), {
+    method: "POST"
+  });
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+
+    throw new Error(body?.error ?? "Requirement acceptance failed");
+  }
+
+  return response.json() as Promise<AcceptRequirementResponse>;
+}
+
+export async function updateRequirement(
+  id: string,
+  input: UpdateRequirementRequest,
+  baseUrl = ""
+): Promise<Requirement> {
+  const response = await fetch(apiUrl(baseUrl, `/requirements/${id}`), {
+    body: JSON.stringify(input),
+    headers: {
+      "content-type": "application/json"
+    },
+    method: "PATCH"
+  });
+
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+
+    throw new Error(body.error ?? "Requirement update failed");
+  }
+
+  return response.json() as Promise<Requirement>;
+}
+
+export async function listDecompositionResults(
+  baseUrl = ""
+): Promise<DecompositionResult[]> {
+  const response = await fetch(apiUrl(baseUrl, "/decomposition-results"));
+
+  if (!response.ok) {
+    throw new Error(
+      `Decomposition result list failed with status ${response.status}`
+    );
+  }
+
+  const body = (await response.json()) as {
+    decompositionResults: DecompositionResult[];
+  };
+
+  return body.decompositionResults;
+}
+
+export async function updateDecompositionResult(
+  id: string,
+  input: UpdateDecompositionResultRequest,
+  baseUrl = ""
+): Promise<DecompositionResult> {
+  const response = await fetch(apiUrl(baseUrl, `/decomposition-results/${id}`), {
+    body: JSON.stringify(input),
+    headers: {
+      "content-type": "application/json"
+    },
+    method: "PATCH"
+  });
+
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+
+    throw new Error(body.error ?? "Decomposition result update failed");
+  }
+
+  const body = (await response.json()) as {
+    decompositionResult: DecompositionResult;
+  };
+
+  return body.decompositionResult;
+}
+
+export async function generateTasksFromDecompositionResult(
+  id: string,
+  baseUrl = ""
+): Promise<GenerateTasksResponse> {
+  const response = await fetch(
+    apiUrl(baseUrl, `/decomposition-results/${id}/generate-tasks`),
+    {
+      method: "POST"
+    }
+  );
+
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+
+    throw new Error(body.error ?? "Task generation failed");
+  }
+
+  return response.json() as Promise<GenerateTasksResponse>;
+}
+
+export async function startRequirementAutoLoop(
+  requirementId: string,
+  baseUrl = ""
+): Promise<Requirement> {
+  const response = await fetch(
+    apiUrl(baseUrl, `/requirements/${requirementId}/auto-loop/start`),
+    { method: "POST" }
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error ?? "Auto-Loop start failed");
+  }
+
+  const body = (await response.json()) as { requirement: Requirement };
+  return body.requirement;
+}
+
+export async function stopRequirementAutoLoop(
+  requirementId: string,
+  baseUrl = ""
+): Promise<Requirement> {
+  const response = await fetch(
+    apiUrl(baseUrl, `/requirements/${requirementId}/auto-loop/stop`),
+    { method: "POST" }
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error ?? "Auto-Loop stop failed");
+  }
+
+  const body = (await response.json()) as { requirement: Requirement };
+  return body.requirement;
+}

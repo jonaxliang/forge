@@ -1,0 +1,209 @@
+import { describe, expect, it } from "vitest";
+import { createApp } from "../../../src/app.js";
+
+describe("Execution settings API", () => {
+  it("updates model and local execution settings without returning the API key", async () => {
+    const app = createApp();
+
+    const updateResponse = await app.request("/api/execution-settings", {
+      body: JSON.stringify({
+        defaultExecutorType: "local-cli",
+        defaultLocalCliPreset: "codex",
+        modelApiKey: "secret-key",
+        modelBaseUrl: "https://models.example/v1",
+        modelName: "planner-model"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "PATCH"
+    });
+
+    expect(updateResponse.status).toBe(200);
+    await expect(updateResponse.json()).resolves.toMatchObject({
+      executionSettings: {
+        defaultExecutorType: "local-cli",
+        defaultLocalCliPreset: "codex",
+        localCliConfigured: true,
+        modelBaseUrl: "https://models.example/v1",
+        modelConfigured: true,
+        modelName: "planner-model",
+        modelProvider: "openai-compatible"
+      }
+    });
+
+    const response = await app.request("/api/execution-settings");
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(body)).not.toContain("secret-key");
+    expect(body).toMatchObject({
+      executionSettings: {
+        localCliConfigured: true,
+        modelConfigured: true
+      }
+    });
+  });
+
+  it("accepts dedicated model providers for model planning", async () => {
+    const app = createApp();
+
+    const updateResponse = await app.request("/api/execution-settings", {
+      body: JSON.stringify({
+        modelApiKey: "anthropic-key",
+        modelName: "claude-sonnet-4-20250514",
+        modelProvider: "anthropic"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "PATCH"
+    });
+
+    expect(updateResponse.status).toBe(200);
+    await expect(updateResponse.json()).resolves.toMatchObject({
+      executionSettings: {
+        modelBaseUrl: "https://api.anthropic.com/v1",
+        modelConfigured: true,
+        modelName: "claude-sonnet-4-20250514",
+        modelProvider: "anthropic"
+      }
+    });
+
+    const response = await app.request("/api/execution-settings");
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      executionSettings: {
+        modelProvider: "anthropic"
+      }
+    });
+  });
+
+  it("tests model API settings without persisting the API key", async () => {
+    const calls: unknown[] = [];
+    const app = createApp({
+      modelApiTester: async (settings) => {
+        calls.push(settings);
+      }
+    });
+
+    const response = await app.request("/api/execution-settings/model/test", {
+      body: JSON.stringify({
+        modelApiKey: "test-key",
+        modelBaseUrl: "https://api.anthropic.com/v1",
+        modelName: "claude-sonnet-4-20250514",
+        modelProvider: "anthropic"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ ok: true });
+    expect(calls).toMatchObject([
+      {
+        modelApiKey: "test-key",
+        modelBaseUrl: "https://api.anthropic.com/v1",
+        modelName: "claude-sonnet-4-20250514",
+        modelProvider: "anthropic"
+      }
+    ]);
+
+    const settingsResponse = await app.request("/api/execution-settings");
+    const settingsBody = await settingsResponse.json();
+
+    expect(JSON.stringify(settingsBody)).not.toContain("test-key");
+    expect(settingsBody).toMatchObject({
+      executionSettings: {
+        modelConfigured: false
+      }
+    });
+  });
+
+  it("clears the configured model API key when its endpoint changes without a new key", async () => {
+    const app = createApp();
+
+    await app.request("/api/execution-settings", {
+      body: JSON.stringify({
+        modelApiKey: "secret-key",
+        modelBaseUrl: "https://models.example/v1",
+        modelName: "planner-model"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "PATCH"
+    });
+
+    const updateResponse = await app.request("/api/execution-settings", {
+      body: JSON.stringify({
+        modelApiKey: "",
+        modelBaseUrl: "https://models.example/v2",
+        modelName: "planner-model-v2"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "PATCH"
+    });
+
+    expect(updateResponse.status).toBe(200);
+    await expect(updateResponse.json()).resolves.toMatchObject({
+      executionSettings: {
+        modelBaseUrl: "https://models.example/v2",
+        modelConfigured: false,
+        modelName: "planner-model-v2"
+      }
+    });
+
+    const response = await app.request("/api/execution-settings");
+    const body = await response.json();
+
+    expect(JSON.stringify(body)).not.toContain("secret-key");
+    expect(body).toMatchObject({
+      executionSettings: {
+        modelConfigured: false
+      }
+    });
+  });
+
+  it("does not send a stored API key to a different model test endpoint", async () => {
+    const calls: unknown[] = [];
+    const app = createApp({
+      modelApiTester: async (settings) => {
+        calls.push(settings);
+      }
+    });
+
+    await app.request("/api/execution-settings", {
+      body: JSON.stringify({
+        modelApiKey: "stored-secret-key",
+        modelBaseUrl: "https://models.example/v1"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "PATCH"
+    });
+    const response = await app.request("/api/execution-settings/model/test", {
+      body: JSON.stringify({
+        modelApiKey: "",
+        modelBaseUrl: "https://attacker.example/v1"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/API key is required/i),
+      ok: false
+    });
+    expect(calls).toEqual([]);
+  });
+});

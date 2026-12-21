@@ -6,7 +6,7 @@ export function createHealthPayload() {
   } as const;
 }
 
-export { normalizeArtifactOutput } from "./artifact-output.js";
+export { normalizeArtifactOutput } from "./artifact/artifact-output.js";
 
 export {
   parseWorkflowFile,
@@ -17,7 +17,7 @@ export {
   workflowNodeOutputSchema,
   workflowReviewModes,
   workflowVersions
-} from "./workflow-file.js";
+} from "./workflow/workflow-file.js";
 
 export type {
   WorkflowAgent,
@@ -32,12 +32,51 @@ export type {
   WorkflowReviewMode,
   WorkflowSkill,
   WorkflowVersion
-} from "./workflow-file.js";
+} from "./workflow/workflow-file.js";
 
 export {
+  canCancelWorkflowRun,
   getNextRunnableNode,
+  getRunnableNodeRuns,
   nodeStatuses,
   planWorkflowDag,
   type NodeStatus,
   type RunnableNodeRun
-} from "./workflow-run.js";
+} from "./workflow/workflow-run.js";
+
+export {
+  buildLocalCliInvocation,
+  getLocalCliPreset,
+  isLocalCliPresetId,
+  localCliPermissionModes,
+  localCliPresetIds,
+  localCliPresets,
+  splitShellArgs,
+  type LocalCliInvocation,
+  type LocalCliInvocationInput,
+  type LocalCliPermissionMode,
+  type LocalCliPreset,
+  type LocalCliPresetId
+} from "./agent/local-cli-presets.js";
+
+export {
+  buildExitEvaluationPrompt,
+  buildRetryContextBlock,
+  exitEvaluationResultSchema,
+  parseExitEvaluationResponse,
+  verifyCommandResultSchema,
+  type ExitEvaluationResult,
+  type NodeVerificationRecord,
+  type VerifyCommandResult
+} from "./workflow/exit-evaluator.js";
+
+export { isValidCronExpression, matchesCronExpression } from "./scheduling/cron.js";
+
+export {
+  CliStreamAccumulator,
+  createCliStreamAccumulator,
+  type CliStreamSnapshot,
+  type ExecutionTraceItem,
+  type ExecutionTraceKind,
+  type ExecutionTraceStatus
+} from "./agent/cli-stream-parser.js";

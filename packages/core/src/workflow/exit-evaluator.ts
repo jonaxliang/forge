@@ -1,0 +1,200 @@
+import { z } from "zod";
+
+export const verifyCommandResultSchema = z.object({
+  command: z.string(),
+  exitCode: z.number().int(),
+  passed: z.boolean(),
+  stdout: z.string(),
+  stderr: z.string(),
+  durationMs: z.number().int().min(0)
+});
+
+export type VerifyCommandResult = z.infer<typeof verifyCommandResultSchema>;
+
+export const exitEvaluationResultSchema = z.object({
+  passed: z.boolean(),
+  summary: z.string(),
+  failedCriteria: z.array(z.string()).default([]),
+  feedback: z.string().default("")
+});
+
+export type ExitEvaluationResult = z.infer<typeof exitEvaluationResultSchema>;
+
+export type NodeVerificationRecord = {
+  attempt: number;
+  verifyCommands: VerifyCommandResult[];
+  evaluation: ExitEvaluationResult | null;
+  checkedAt: string;
+};
+
+export function buildExitEvaluationPrompt(input: {
+  taskTitle: string;
+  taskBody: string;
+  nodeId: string;
+  nodeType: string;
+  nodeDescription?: string;
+  criteria: string[];
+  output: string;
+  verifyResults: VerifyCommandResult[];
+}): { system: string; prompt: string } {
+  const system = [
+    "You are an independent Forge Workflow Evaluator.",
+    "Evaluate whether the Workflow Node output satisfies ALL exit criteria and verification results.",
+    "Be strict and factual. Do not invent missing evidence.",
+    'Return ONLY valid JSON matching: {"passed": boolean, "summary": string, "failedCriteria": string[], "feedback": string}.'
+  ].join(" ");
+
+  const prompt = JSON.stringify(
+    {
+      task: {
+        title: input.taskTitle,
+        body: input.taskBody
+      },
+      node: {
+        id: input.nodeId,
+        type: input.nodeType,
+        description: input.nodeDescription ?? ""
+      },
+      exitCriteria: input.criteria,
+      verifyCommandResults: input.verifyResults.map((result) => ({
+        command: result.command,
+        exitCode: result.exitCode,
+        passed: result.passed,
+        stdout: truncateText(result.stdout, 2000),
+        stderr: truncateText(result.stderr, 2000)
+      })),
+      nodeOutput: truncateText(input.output, 12000)
+    },
+    null,
+    2
+  );
+
+  return { system, prompt };
+}
+
+export function parseExitEvaluationResponse(rawText: string): ExitEvaluationResult {
+  const candidate = extractJsonObject(rawText);
+
+  if (!candidate) {
+    return {
+      passed: false,
+      summary: "Evaluator did not return valid JSON verdict",
+      failedCriteria: ["Evaluator response could not be parsed"],
+      feedback: truncateText(rawText.trim(), 1000)
+    };
+  }
+
+  try {
+    const parsed = JSON.parse(candidate);
+    const validated = exitEvaluationResultSchema.safeParse(parsed);
+
+    if (validated.success) {
+      return validated.data;
+    }
+
+    return {
+      passed: false,
+      summary: "Evaluator JSON missed required fields",
+      failedCriteria: [validated.error.issues[0]?.message ?? "Invalid evaluator verdict"],
+      feedback: truncateText(rawText.trim(), 1000)
+    };
+  } catch {
+    return {
+      passed: false,
+      summary: "Evaluator returned malformed JSON",
+      failedCriteria: ["Malformed evaluator JSON"],
+      feedback: truncateText(rawText.trim(), 1000)
+    };
+  }
+}
+
+export function buildRetryContextBlock(input: {
+  attempt: number;
+  maxRetries: number;
+  retryInstruction?: string;
+  verifyResults?: VerifyCommandResult[];
+  evaluation?: ExitEvaluationResult | null;
+  humanFeedback?: string | null;
+  errorMessage?: string | null;
+}): string {
+  const lines: string[] = [
+    `[Retry Context — Attempt ${input.attempt} of ${input.maxRetries + 1}]`
+  ];
+
+  if (input.retryInstruction?.trim()) {
+    lines.push(`Retry Instruction: ${input.retryInstruction.trim()}`);
+  }
+
+  if (input.errorMessage?.trim()) {
+    lines.push(`Previous Execution Error: ${input.errorMessage.trim()}`);
+  }
+
+  if (input.humanFeedback?.trim()) {
+    lines.push(`Human Review Feedback: ${input.humanFeedback.trim()}`);
+  }
+
+  const failedChecks = (input.verifyResults ?? []).filter((result) => !result.passed);
+  if (failedChecks.length > 0) {
+    lines.push("Failed Deterministic Verification Commands:");
+    for (const check of failedChecks) {
+      lines.push(`- Command: ${check.command} (exitCode=${check.exitCode})`);
+      if (check.stderr.trim()) {
+        lines.push(`  stderr: ${truncateText(check.stderr.trim(), 1200)}`);
+      }
+      if (check.stdout.trim()) {
+        lines.push(`  stdout: ${truncateText(check.stdout.trim(), 1200)}`);
+      }
+    }
+  }
+
+  if (input.evaluation && !input.evaluation.passed) {
+    lines.push(`Evaluator Summary: ${input.evaluation.summary}`);
+    if (input.evaluation.failedCriteria.length > 0) {
+      lines.push(
+        `Failed Exit Criteria:\n${input.evaluation.failedCriteria
+          .map((criterion) => `- ${criterion}`)
+          .join("\n")}`
+      );
+    }
+    if (input.evaluation.feedback.trim()) {
+      lines.push(`Evaluator Feedback: ${input.evaluation.feedback.trim()}`);
+    }
+  }
+
+  lines.push("Fix all issues listed above and produce the updated complete deliverable.");
+
+  return lines.join("\n");
+}
+
+function extractJsonObject(text: string): string | null {
+  const trimmed = text.trim();
+
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    return trimmed;
+  }
+
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) {
+    const inner = fenced[1].trim();
+    if (inner.startsWith("{") && inner.endsWith("}")) {
+      return inner;
+    }
+  }
+
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+
+  if (start !== -1 && end > start) {
+    return trimmed.slice(start, end + 1);
+  }
+
+  return null;
+}
+
+function truncateText(value: string, maxLength: number): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  return `${value.slice(0, maxLength)}\n...[truncated]`;
+}

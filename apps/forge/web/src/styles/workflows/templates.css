@@ -1,0 +1,312 @@
+/* 3. Workflow Templates Page, Thin List Rows & Badges (/workflow-templates) */
+
+.template-stat {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
+  padding: 14px 16px;
+  min-height: 86px;
+}
+
+.template-stat span {
+  color: var(--forge-ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.template-stat strong {
+  color: var(--forge-ink-heading);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.template-import-panel,
+.template-library-panel,
+.template-preview-panel {
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-panel);
+  background: var(--forge-surface-inset);
+  box-shadow: none;
+}
+
+.template-library-panel-thin {
+  padding: 16px;
+}
+
+.template-card:hover {
+  border-color: var(--forge-border-strong);
+  box-shadow: var(--forge-shadow-card-hover);
+}
+
+.template-card p {
+  color: var(--forge-ink-muted);
+}
+
+/* Flush dark list container — eliminates white background corner bleed ("白边") */
+.template-thin-list {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
+}
+
+.template-card.template-thin-row,
+.template-thin-row {
+  border: 0;
+  border-bottom: 1px solid var(--forge-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 12px 16px;
+  transition: background var(--forge-duration-fast) var(--forge-ease);
+}
+
+.template-card.template-thin-row:last-child,
+.template-thin-row:last-child {
+  border-bottom: 0;
+}
+
+.template-card.template-thin-row:hover,
+.template-thin-row:hover {
+  background: var(--forge-surface-hover);
+  border-color: var(--forge-border-subtle);
+  box-shadow: none;
+}
+
+.template-row-title h3 {
+  color: var(--forge-ink-heading);
+}
+
+.template-node-count,
+.template-card-actions > span,
+.node-meta span {
+  min-height: 26px;
+  border: 1px solid var(--forge-neutral-border);
+  border-radius: 999px;
+  background: var(--forge-neutral-bg);
+  color: var(--forge-ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0 10px;
+}
+
+.template-type-badge {
+  min-height: 26px;
+  border: 1px solid var(--forge-info-border);
+  border-radius: 999px;
+  background: var(--forge-info-bg);
+  color: var(--forge-info-fg);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 10px;
+}
+
+.template-card-button {
+  color: var(--forge-ink-primary);
+}
+
+.template-card-button:hover:not(:disabled),
+.template-card-button[aria-pressed="true"] {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: var(--forge-ink-heading);
+  box-shadow: none;
+}
+
+/* 4. Workflow Builder, Import Mode Switcher & DAG Preview Modal */
+
+.template-import-modes {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-surface-inset);
+  padding: 4px;
+  gap: 4px;
+}
+
+.template-import-modes button {
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--forge-ink-muted);
+  box-shadow: none;
+}
+
+.template-import-modes button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+  color: var(--forge-ink-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+.template-import-modes button[aria-pressed="true"],
+.template-import-modes button[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+  box-shadow: none;
+}
+
+.template-builder-panel {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+  padding: 14px;
+}
+
+.template-builder-title {
+  color: var(--forge-ink-heading) !important;
+}
+
+.template-builder-panel p,
+.template-builder-helper {
+  color: var(--forge-ink-muted);
+}
+
+.template-builder-node {
+  border-top: 1px solid var(--forge-border-subtle);
+  padding-top: 12px;
+}
+
+.template-builder-node-heading strong {
+  color: var(--forge-accent);
+}
+
+.workflow-source-editor {
+  border-color: var(--forge-border-default);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+  font-family: var(--forge-font-mono);
+}
+
+.workflow-preview-summary {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+}
+
+.workflow-preview-summary strong {
+  color: var(--forge-ink-heading);
+}
+
+.workflow-preview-summary p {
+  color: var(--forge-ink-muted);
+}
+
+.workflow-preview-summary span {
+  border: 1px solid var(--forge-neutral-border);
+  background: var(--forge-neutral-bg);
+  color: var(--forge-ink-secondary);
+  font-weight: 650;
+}
+
+.workflow-contract-stat {
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
+}
+
+.workflow-contract-stat span {
+  color: var(--forge-ink-subtle);
+}
+
+.workflow-contract-stat strong {
+  color: var(--forge-ink-heading);
+}
+
+.workflow-contract-stat p {
+  color: var(--forge-ink-secondary);
+}
+
+.workflow-dag-map {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-panel);
+  background: var(--forge-surface-inset);
+}
+
+.workflow-dag-edges path {
+  stroke: rgba(255, 255, 255, 0.28);
+}
+
+.workflow-dag-edges marker path {
+  fill: rgba(255, 255, 255, 0.36);
+}
+
+.workflow-dag-card,
+.workflow-graph-node,
+.workflow-node {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-shadow-card);
+  color: var(--forge-ink-primary);
+}
+
+.workflow-node:hover {
+  border-color: var(--forge-border-strong);
+  box-shadow: var(--forge-shadow-card-hover);
+  transform: none;
+}
+
+.workflow-graph-node::after {
+  border-top-color: var(--forge-border-strong);
+}
+
+.workflow-dag-card-start,
+.workflow-dag-card-end {
+  border-color: var(--forge-accent-border);
+  background: linear-gradient(180deg, rgba(255, 107, 26, 0.12) 0%, var(--forge-surface-raised) 100%);
+  box-shadow: var(--forge-specular-top);
+}
+
+.workflow-node-copy h3 {
+  color: var(--forge-ink-heading);
+}
+
+.workflow-node-copy p,
+.workflow-node-type-pill,
+.workflow-node-description {
+  color: var(--forge-ink-muted);
+}
+
+.workflow-node-kv-grid,
+.workflow-node-contract span {
+  color: var(--forge-ink-secondary);
+}
+
+.workflow-node-kv-label {
+  color: var(--forge-ink-subtle);
+}
+
+.workflow-node-index {
+  border: 1px solid var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+}
+
+.workflow-node-badges span {
+  border: 1px solid var(--forge-info-border);
+  background: var(--forge-info-bg);
+  color: var(--forge-info-fg);
+}
+
+.workflow-dag-card .workflow-node-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.workflow-node-meta span,
+.workflow-node-dependency {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-secondary);
+}

@@ -10,11 +10,12 @@
 
 Forge is an early-stage, self-hosted control plane for organizing AI work. It
 records Projects, Requirements, Tasks, Workflow Runs, Node Runs, Artifacts, and
-acceptance decisions. Local or remote agents execute work through the Bridge.
+acceptance decisions. Forge Server invokes a model API or runs an Agent CLI on
+the server host.
 
-The current implementation uses SQLite. Project records, workflow definitions,
-run output, Bridge output, and execution settings are stored on the Forge
-Server. Cloud Artifact storage and alternative SQL backends are not implemented.
+The current implementation stores project records, workflow definitions, run
+output and execution settings in SQLite on Forge Server. Cloud Artifact storage
+and alternative SQL backends are not implemented.
 APIs, the storage schema, and UI details may change.
 
 ![Forge Control Room in English](./docs/assets/forge-control-room-en.png)
@@ -74,20 +75,23 @@ The Workflow engine is DAG-based and uses node-local retries. Arbitrary loops,
 
 ## Connect agents
 
-Build `forgecli`, bind the Bridge, register an agent, and start polling:
+Configure the model or local CLI in the Web console. For local execution,
+install the Agent CLI on the machine running Forge Server and make it available
+to the server process. A remote Bridge is planned for separate machines.
+
+Optionally, use `forgecli` to discover executables and manage its local Agent
+registry. The registry is independent of the Web console's execution settings.
 
 ```bash
 pnpm build:forgecli
-apps/forgecli/dist/index.js bridge bind --server http://localhost:3001
-apps/forgecli/dist/index.js agent add codex --connector mcp --command "codex mcp-server" --tool codex
-apps/forgecli/dist/index.js agent add my-agent --connector cli --command "my-agent run"
-apps/forgecli/dist/index.js bridge start
-apps/forgecli/dist/index.js bridge status
+apps/forgecli/dist/index.js doctor
+apps/forgecli/dist/index.js agent discover
+apps/forgecli/dist/index.js agent add codex --preset codex
+apps/forgecli/dist/index.js agent list
 ```
 
-CLI Connector agents receive the Bridge job payload as JSON on stdin and report
-success or failure through their process exit code. MCP Connector agents are
-started over stdio and invoked through `tools/call`.
+The registry defaults to `~/.config/forgecli/state.json`. Set `FORGECLI_HOME`
+to choose the directory containing `state.json`.
 
 ## Workflow Files
 
@@ -100,10 +104,12 @@ DAG planning, and workflow state transitions live in `packages/core`.
 
 ## Repository layout
 
+[Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Documentation](docs/README.md)
+
 | Path | Purpose |
 | --- | --- |
 | `apps/forge` | Forge Web console and API server |
-| `apps/forgecli` | `forgecli` command-line entry point and Bridge commands |
+| `apps/forgecli` | Local Agent discovery, registration and diagnostics |
 | `packages/core` | `.wf` parsing, DAG planning, output normalization, and workflow domain logic |
 | `packages/db` | SQLite and Drizzle data access |
 | `packages/sdk` | TypeScript client SDK |
@@ -157,10 +163,18 @@ pnpm lint
 Focused checks:
 
 ```bash
-pnpm --filter @forge/forge test -- src/app.test.ts web/src/App.test.tsx
-pnpm --filter @forge/db test -- src/project-repository.test.ts
-pnpm --filter @forge/sdk test -- src/index.test.ts
+pnpm --filter @forge/forge exec vitest run tests/integration web/src/App.test.tsx
+pnpm --filter @forge/db exec vitest run src/repositories/project-repository.test.ts
+pnpm --filter @forge/sdk exec vitest run src/api/api-paths.test.ts
 pnpm --filter @forge/forge typecheck
+```
+
+Run the browser test against a fresh build. Install Chromium once per Playwright version.
+
+```bash
+pnpm --filter @forge/forge exec playwright install chromium
+pnpm --filter @forge/forge... build
+pnpm --filter @forge/forge test:e2e
 ```
 
 ## License

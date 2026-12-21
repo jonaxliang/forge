@@ -1,0 +1,612 @@
+import { useState } from "react";
+import {
+  taskWorkspaceAction,
+  type Task,
+  type TaskWorkspaceResult,
+  type WorkflowRunWithNodes
+} from "@forge/sdk";
+import {
+  DiagnosticCallout,
+  ExecutionReceipt,
+  ForgeButton,
+  SegmentedControl,
+  StatusBadge,
+  type ReceiptMetric,
+  type StatusBadgeTone
+} from "@forge/ui";
+import { userError } from "../../shared/user-error";
+import { getMessages } from "../../i18n";
+import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
+
+type Props = {
+  projectShortId?: string;
+  parentNumber?: number;
+  task: Task;
+  run: WorkflowRunWithNodes | null;
+  isZh: boolean;
+  onUpdate: (task: Task) => void;
+  onFork: (task: Task) => void;
+  onContinue: (feedback: string) => void;
+  onConsume: () => void;
+};
+
+function verificationSummary(raw: string) {
+  try {
+    const data = JSON.parse(raw);
+    return [
+      ...(data.verifyCommands ?? []).map(
+        (r: { passed: boolean; command: string }) =>
+          (r.passed ? "✓ " : "✕ ") + r.command
+      ),
+      data.evaluation &&
+        (data.evaluation.passed ? "✓ " : "✕ ") + data.evaluation.summary
+    ]
+      .filter(Boolean)
+      .join("\n");
+  } catch {
+    return raw;
+  }
+}
+
+function getReceiptTone(status: string): StatusBadgeTone {
+  if (status === "completed" || status === "succeeded") return "success";
+  if (status === "running") return "info";
+  if (status === "pending_acceptance" || status === "reviewing") return "warning";
+  if (status === "failed" || status === "blocked") return "danger";
+  return "neutral";
+}
+
+export function TaskReview({
+  projectShortId,
+  parentNumber,
+  task,
+  run,
+  isZh,
+  onUpdate,
+  onContinue,
+  onConsume,
+  onFork
+}: Props) {
+  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [patch, setPatch] = useState<TaskWorkspaceResult>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const preview = task.execution?.preview;
+  const points = task.execution?.checkpoints ?? [];
+  const trace = run?.nodeRuns.flatMap((n) => n.trace ?? []) ?? [];
+  const elapsed = run
+    ? Math.max(
+        0,
+        Date.parse(run.workflowRun.updatedAt) -
+          Date.parse(run.workflowRun.createdAt)
+      )
+    : 0;
+  const checks = task.execution?.checks;
+  const ws = task.execution?.workspace;
+  const pending = task.execution?.pending ?? [];
+  const failed = run?.nodeRuns.find(
+    (n) => n.status === "failed" || n.status === "blocked"
+  );
+  const running = task.status === "running";
+  const canApply =
+    !pending.length &&
+    (task.status === "completed" || task.status === "pending_acceptance");
+  const zh = (cn: string, en: string) => (isZh ? cn : en);
+
+  if (!pending.length && !ws && !failed && !task.verifyCommands?.length && !run) {
+    return null;
+  }
+
+  async function act(
+    action: Parameters<typeof taskWorkspaceAction>[1],
+    commit?: string
+  ) {
+    const title =
+      action === "fork"
+        ? window
+            .prompt(
+              zh("分叉任务的目标", "Goal for the new fork"),
+              task.title + " · Fork"
+            )
+            ?.trim()
+        : undefined;
+    if (action === "fork" && !title) return;
+    if (
+      action === "restore" &&
+      !window.confirm(
+        zh(
+          "仅恢复独立工作树。恢复前会自动保存检查点，原验收失效。",
+          "Restore the isolated worktree? A backup will be saved and previous approval cleared."
+        )
+      )
+    )
+      return;
+    if (
+      action === "discard" &&
+      !window.confirm(
+        zh(
+          "将移除独立工作树及其全部文件（包括忽略文件），无法撤销。继续？",
+          "Remove the isolated worktree including ignored files? This cannot be undone."
+        )
+      )
+    )
+      return;
+    if (
+      action === "apply" &&
+      !window.confirm(
+        zh(
+          "将已查看的补丁应用到项目工作目录，不自动提交。继续？",
+          "Apply this patch to the project without committing?"
+        )
+      )
+    )
+      return;
+
+    setBusy(true);
+    setError("");
+    try {
+      const result = await taskWorkspaceAction(
+        task.id,
+        action,
+        patch?.revision,
+        "",
+        commit,
+        title
+      );
+      if (action === "fork") {
+        onFork(result.task);
+        return;
+      }
+      if (action === "diff") setPatch(result);
+      else {
+        setPatch(undefined);
+        onUpdate(result.task);
+      }
+    } catch (e) {
+      setError(userError(e, isZh ? "zh" : "en"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const strategyLabel = task.execution
+    ? {
+        quick: zh("快速执行", "Quick"),
+        plan: zh("先规划", "Plan"),
+        analysis: zh("只读分析", "Analysis"),
+        loop: zh("工程闭环", "Build & review"),
+        pair: zh("双模型评审", "Paired review")
+      }[task.execution.strategy]
+    : undefined;
+
+  const hints = getMessages(isZh ? "zh" : "en").receiptHints;
+  const metrics: ReceiptMetric[] = [];
+  if (run) {
+    const cleanExecutor = task.executorLabel.replace(
+      /^(Local CLI|Model API)\s*·\s*/,
+      ""
+    );
+    metrics.push({
+      label: zh("执行器", "Harness"),
+      hint: hints.executor,
+      value: cleanExecutor
+    });
+    metrics.push({
+      label: zh("耗时", "Elapsed"),
+      hint: hints.elapsed,
+      mono: true,
+      value: running
+        ? zh("运行中", "Running")
+        : `${(elapsed / 1000).toFixed(1)}s`
+    });
+    const retries = run.nodeRuns.reduce(
+      (count, n) => count + Math.max(0, (n.attemptCount ?? 1) - 1),
+      0
+    );
+    metrics.push({
+      label: zh("重试", "Retries"),
+      hint: hints.retries,
+      mono: true,
+      value: retries
+    });
+    for (const usageItem of trace.filter((t) => t.id === "usage")) {
+      const usageHints = [];
+      if (/[↑↓]/.test(usageItem.title)) usageHints.push(hints.usage);
+      if (usageItem.title.includes("$")) usageHints.push(hints.cost);
+      metrics.push({
+        label: zh("用量", "Usage"),
+        hint: usageHints.join(" ") || hints.total,
+        mono: true,
+        value: usageItem.title
+      });
+    }
+    if (trace.some((t) => t.id === "resumed")) {
+      metrics.push({
+        label: zh("会话", "Session"),
+        hint: hints.session,
+        value: zh("已复用", "Resumed")
+      });
+    }
+  }
+
+  const runningCommands = trace.filter(
+    (t) => t.kind === "command" && t.status === "running"
+  );
+  const verificationBlocks = !running
+    ? (run?.nodeRuns
+        .map((n) =>
+          n.verificationOutput
+            ? { id: n.id, text: verificationSummary(n.verificationOutput) }
+            : null
+        )
+        .filter((x): x is { id: string; text: string } => Boolean(x)) ?? [])
+    : [];
+
+  // Avoid repeating identical nodeRun.errorMessage already rendered in the chat turn above;
+  // only surface reviewFeedback / blocked reason when distinct from errorMessage.
+  const distinctReviewNote =
+    !running &&
+    failed &&
+    !failed.errorMessage &&
+    failed.reviewFeedback?.trim()
+      ? `${
+          failed.status === "blocked"
+            ? zh("已阻塞", "Blocked")
+            : zh("未通过评审", "Review failed")
+        } · ${failed.nodeId}\n${failed.reviewFeedback.trim()}`
+      : "";
+
+  const showFixWithLogs =
+    !running && task.mode === "direct" && task.status === "failed";
+  const showVerifyAgain =
+    !running && Boolean(task.verifyCommands?.length && task.execution);
+  const showWorktreeActions = !running && Boolean(ws);
+  const hasFooterActions =
+    showFixWithLogs || showVerifyAgain || showWorktreeActions;
+
+  const hasBodyContent = Boolean(
+    runningCommands.length > 0 ||
+      task.execution?.parentId ||
+      pending.length > 0 ||
+      (!running && ws) ||
+      (!running && !checks?.length && verificationBlocks.length > 0) ||
+      (!running && checks?.length) ||
+      distinctReviewNote ||
+      (!running && preview) ||
+      (!running && ws && points.length > 0) ||
+      (!running && ws && patch) ||
+      error
+  );
+
+  return (
+    <ExecutionReceipt
+      actions={
+        hasFooterActions ? (
+          <>
+            {showFixWithLogs ? (
+              <ForgeButton
+                disabled={busy}
+                onClick={() =>
+                  onContinue(
+                    [
+                      zh(
+                        "请根据以下失败记录修复并重新验证",
+                        "Fix and verify using this failure record"
+                      ),
+                      failed?.errorMessage,
+                      failed?.reviewFeedback,
+                      failed?.verificationOutput,
+                      JSON.stringify(checks)
+                    ]
+                      .filter(Boolean)
+                      .join("\n")
+                      .slice(0, 16000)
+                  )
+                }
+                size="sm"
+                variant="ember"
+              >
+                {zh("带日志修复", "Fix with logs")}
+              </ForgeButton>
+            ) : null}
+            {showWorktreeActions &&
+            patch &&
+            !ws?.applied &&
+            canApply &&
+            patch.diff ? (
+              <ForgeButton
+                disabled={busy || patch.truncated}
+                onClick={() => void act("apply")}
+                size="sm"
+                variant="ember"
+              >
+                {zh("应用到项目", "Apply to project")}
+              </ForgeButton>
+            ) : null}
+            {showVerifyAgain ? (
+              <ForgeButton
+                disabled={busy}
+                onClick={() => void act("verify")}
+                size="sm"
+                variant="secondary"
+              >
+                {zh("重新验证", "Verify again")}
+              </ForgeButton>
+            ) : null}
+            {showWorktreeActions ? (
+              <>
+                <ForgeButton
+                  disabled={busy}
+                  onClick={() => void act("diff")}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {zh("任务差异", "Task diff")}
+                </ForgeButton>
+                <ForgeButton
+                  disabled={busy}
+                  leadingIcon={<WorkspaceIcon name="fork" />}
+                  onClick={() => void act("fork")}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {zh("分叉任务", "Fork task")}
+                </ForgeButton>
+              </>
+            ) : null}
+            {showWorktreeActions && patch ? (
+              <ForgeButton
+                disabled={busy}
+                onClick={() => void act("discard")}
+                size="sm"
+                variant="danger"
+              >
+                {zh("移除工作树", "Remove worktree")}
+              </ForgeButton>
+            ) : null}
+          </>
+        ) : undefined
+      }
+      aria-label={zh("执行与验收", "Execution and review")}
+      className="task-review"
+      eyebrow={zh("工位回执", "WORKBENCH RECEIPT")}
+      metrics={metrics}
+      running={running}
+      strategyLabel={strategyLabel}
+      strategyHint={task.execution && hints[task.execution.strategy]}
+      tone={getReceiptTone(task.status)}
+    >
+      {hasBodyContent ? (
+        <>
+          {runningCommands.length > 0 ? (
+            <div className="forge-receipt__live-cmds">
+              {runningCommands.map((cmd) => (
+                <code key={cmd.id}>{cmd.title}</code>
+              ))}
+            </div>
+          ) : null}
+
+          {task.execution?.parentId ? (
+            <p className="forge-receipt__lineage">
+              <WorkspaceIcon name="fork" />
+              <span>{zh("分叉自", "Forked from")}</span>
+              <a
+                href={`/tasks?project=${projectShortId ?? task.projectId}&task=${parentNumber ?? task.execution.parentId}`}
+              >
+                {parentNumber ?? task.execution.parentId.slice(0, 12)}
+              </a>
+            </p>
+          ) : null}
+
+          {pending.length > 0 ? (
+            <div className="forge-receipt__queue">
+              <div className="forge-receipt__queue-head">
+                <strong>
+                  {zh("待追加指令", "Queued instructions")} · {pending.length}
+                </strong>
+                <div className="forge-receipt__queue-actions">
+                  {!running ? (
+                    <ForgeButton
+                      onClick={onConsume}
+                      size="xs"
+                      variant="ember"
+                    >
+                      {zh("继续执行", "Resume queue")}
+                    </ForgeButton>
+                  ) : null}
+                  <ForgeButton
+                    disabled={busy}
+                    onClick={() => void act("clear")}
+                    size="xs"
+                    variant="secondary"
+                  >
+                    {zh("清空指令", "Clear queue")}
+                  </ForgeButton>
+                </div>
+              </div>
+              <pre>{pending.join("\n")}</pre>
+            </div>
+          ) : null}
+
+          {!running ? (
+            <>
+              {ws ? (
+                <div className="forge-receipt__worktree">
+                  <span className="forge-receipt__worktree-label">
+                    {zh("独立工作树", "Worktree")}
+                  </span>
+                  <code>{ws.base.slice(0, 8)}</code>
+                  <span className="forge-receipt__worktree-path">{ws.path}</span>
+                  {ws.applied ? (
+                    <StatusBadge tone="success">
+                      {zh("已应用", "Applied")}
+                    </StatusBadge>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {!checks?.length &&
+                verificationBlocks.map((block) => (
+                  <pre key={block.id}>{block.text}</pre>
+                ))}
+
+              {checks && checks.length > 0 ? (
+                <div className="forge-receipt__checks">
+                  {checks.map((r, i) => (
+                    <details
+                      className={`forge-receipt__check ${
+                        r.passed ? "is-pass" : "is-fail"
+                      }`}
+                      key={i}
+                    >
+                      <summary>
+                        <span className="forge-receipt__check-mark">
+                          {r.passed ? "✓" : "✕"}
+                        </span>
+                        <code>{r.command}</code>
+                      </summary>
+                      <pre>
+                        {r.stdout}
+                        {r.stdout && r.stderr ? "\n" : ""}
+                        {r.stderr}
+                      </pre>
+                    </details>
+                  ))}
+                </div>
+              ) : null}
+
+              {distinctReviewNote ? (
+                <DiagnosticCallout
+                  message={distinctReviewNote}
+                  title={zh("评审与阻塞反馈", "Review & Gate Feedback")}
+                  tone={failed?.status === "blocked" ? "warning" : "danger"}
+                />
+              ) : null}
+
+              {preview ? (
+                <div className="task-preview">
+                  <div className="preview-toolbar">
+                    <SegmentedControl
+                      aria-label={zh("预览设备", "Preview device")}
+                      onChange={(nextDevice) => setDevice(nextDevice)}
+                      options={[
+                        { label: zh("桌面", "Desktop"), value: "desktop" as const },
+                        { label: zh("手机", "Mobile"), value: "mobile" as const }
+                      ]}
+                      size="sm"
+                      value={device}
+                    />
+                    <a
+                      href={task.execution?.previewUrl}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      {zh("打开实时预览 ↗", "Live preview ↗")}
+                    </a>
+                  </div>
+                  <div className="preview-compare">
+                    {(["before", "after"] as const).map((phase) => {
+                      const src =
+                        "/api/tasks/" +
+                        task.id +
+                        "/preview/" +
+                        preview[phase] +
+                        "-" +
+                        device +
+                        ".jpg";
+                      const label =
+                        phase === "before"
+                          ? zh("执行前", "Before")
+                          : zh("执行后", "After");
+                      return (
+                        preview[phase] && (
+                          <a
+                            href={src}
+                            key={phase}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            {label}
+                            <img alt={label} src={src} />
+                          </a>
+                        )
+                      );
+                    })}
+                  </div>
+                  {preview.checked !== undefined ? (
+                    <p>
+                      {preview.checked ? "✓" : "✕"}{" "}
+                      {task.execution?.previewSelector}
+                    </p>
+                  ) : null}
+                  {preview.errors.length > 0 ? (
+                    <details>
+                      <summary>
+                        {zh("预览异常", "Preview errors")} ·{" "}
+                        {preview.errors.length}
+                      </summary>
+                      <pre>{preview.errors.join("\n")}</pre>
+                    </details>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {ws && points.length > 0 ? (
+                <details
+                  className="checkpoints forge-receipt__checkpoints"
+                  onToggle={(e) => {
+                    if (e.currentTarget.open && !patch && !busy)
+                      void act("diff");
+                  }}
+                >
+                  <summary>
+                    <WorkspaceIcon name="history" />
+                    <span>
+                      {zh("检查点", "Checkpoints")} · {points.length}
+                    </span>
+                  </summary>
+                  {[...points].reverse().map((pt, i) => (
+                    <div key={pt.commit + i}>
+                      <span>
+                        {pt.label} · {new Date(pt.createdAt).toLocaleString()}
+                      </span>
+                      <ForgeButton
+                        disabled={busy || !patch}
+                        onClick={() => void act("restore", pt.commit)}
+                        size="xs"
+                        variant="secondary"
+                      >
+                        {zh("恢复", "Restore")}
+                      </ForgeButton>
+                    </div>
+                  ))}
+                </details>
+              ) : null}
+
+              {ws && patch ? (
+                <pre>
+                  {patch.summary || zh("没有变更", "No changes")}
+                  {"\n"}
+                  {patch.diff}
+                  {patch.truncated &&
+                    zh(
+                      "差异过大，请在工作树中检查",
+                      "Diff truncated. Inspect the worktree."
+                    )}
+                </pre>
+              ) : null}
+            </>
+          ) : null}
+
+          {error ? (
+            <DiagnosticCallout
+              message={error}
+              title={zh("工作区操作异常", "Workspace action error")}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </ExecutionReceipt>
+  );
+}

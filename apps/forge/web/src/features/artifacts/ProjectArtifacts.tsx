@@ -1,0 +1,119 @@
+import type { getMessages } from "../../i18n";
+import { MascotLaneEmpty } from "../../shared/components/Feedback";
+import { useViewTransition } from "../../shared/components/Motion";
+import {
+  getArtifactFileBadge, getArtifactFormatDisplayName,
+  type ArtifactPreviewDialogState, type getProjectArtifacts
+} from "./artifacts";
+
+export function ProjectArtifacts({
+  t, projectArtifacts, artifactFormatFilter, setArtifactFormatFilter, setArtifactPreviewDialog
+}: {
+  t: ReturnType<typeof getMessages>;
+  projectArtifacts: ReturnType<typeof getProjectArtifacts>;
+  artifactFormatFilter: string;
+  setArtifactFormatFilter: (format: string) => void;
+  setArtifactPreviewDialog: (artifact: ArtifactPreviewDialogState) => void;
+}) {
+  const listRef = useViewTransition<HTMLDivElement>(artifactFormatFilter);
+  const projectArtifactFormats = Array.from(
+    new Set(projectArtifacts.map((artifact) => artifact.format))
+  ).sort();
+  const visibleProjectArtifacts =
+    artifactFormatFilter === "all"
+      ? projectArtifacts
+      : projectArtifacts.filter(
+          (artifact) => artifact.format === artifactFormatFilter
+        );
+
+  return (
+    <section
+      className="work-section project-artifacts-section"
+      aria-labelledby="project-artifacts-heading"
+    >
+      <div className="section-heading section-heading-with-action">
+        <div>
+          <p className="studio-label">{t.workspace.projectArtifactsEyebrow}</p>
+          <h2 id="project-artifacts-heading">
+            {t.workspace.projectArtifactsHeading}
+          </h2>
+          <p>{t.workspace.projectArtifactsBody}</p>
+        </div>
+        <div
+          className="artifact-format-filter"
+          aria-label={t.workspace.projectArtifactsFormatLabel}
+        >
+          <button
+            aria-pressed={artifactFormatFilter === "all"}
+            className="button-secondary"
+            onClick={() => setArtifactFormatFilter("all")}
+            type="button"
+          >
+            {t.workspace.projectArtifactsFilterAll}
+          </button>
+          {projectArtifactFormats.map((format) => (
+            <button
+              aria-pressed={artifactFormatFilter === format}
+              className="button-secondary"
+              key={format}
+              onClick={() => setArtifactFormatFilter(format)}
+              type="button"
+            >
+              {getArtifactFormatDisplayName(format)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        className="project-artifact-list"
+        ref={listRef}
+        aria-label={t.workspace.projectArtifactsLabel}
+      >
+        {visibleProjectArtifacts.length === 0 ? (
+          <MascotLaneEmpty quiet>
+            {t.workspace.projectArtifactsEmpty}
+          </MascotLaneEmpty>
+        ) : (
+          visibleProjectArtifacts.map((artifact) => (
+            <article className="project-artifact-row" key={artifact.id}>
+              <div className="project-artifact-main">
+                <button
+                  aria-label={`Preview ${artifact.label}`}
+                  className="artifact-file-button project-artifact-file"
+                  onClick={() =>
+                    setArtifactPreviewDialog({
+                      content: artifact.output,
+                      format: artifact.format,
+                      label: artifact.label,
+                      requirementTitle: artifact.requirementTitle,
+                      taskTitle: artifact.taskTitle
+                    })
+                  }
+                  type="button"
+                >
+                  <span className="artifact-file-extension">
+                    {getArtifactFileBadge(artifact.format, artifact.label)}
+                  </span>
+                  <span className="artifact-file-name">{artifact.label}</span>
+                </button>
+                <div className="project-artifact-meta">
+                  <span>
+                    {t.workspace.projectArtifactRequirementLabel}:{" "}
+                    {artifact.requirementTitle}
+                  </span>
+                  <span>
+                    {t.workspace.projectArtifactTaskLabel}:{" "}
+                    {artifact.taskTitle}
+                  </span>
+                </div>
+              </div>
+              <span className="project-artifact-format">
+                {getArtifactFormatDisplayName(artifact.format)}
+              </span>
+            </article>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}

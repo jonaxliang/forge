@@ -1,14 +1,18 @@
 import type {
-  AgentBindingStatus,
-  AgentConnectorType,
   ArtifactStorageMode,
-  BridgeJobStatus,
+  AutonomyMode,
   DbStrategy,
   ExecutorType,
+  LocalCliPermissionMode,
   ModelProviderKind,
   NodeRunStatus,
+  PublisherEvent,
+  PublisherKind,
+  RequirementLoopStatus,
   RequirementStatus,
+  TaskCollaborationMode,
   TaskStatus,
+  TriggerKind,
   WorkflowRunStatus
 } from "./domain.js";
 
@@ -17,13 +21,31 @@ export type DatabaseStatus = {
   dialect: DbStrategy | "unconfigured";
 };
 
+export type TaskEnvironment = {
+  snapshot?: boolean;
+  setupCommand?: string;
+  previewUrl?: string;
+  previewSelector?: string;
+};
+export type ProjectTaskDefaults = TaskEnvironment & {
+  strategy: TaskStrategy;
+  isolated: boolean;
+  commands: string;
+  models: string[];
+  mode: TaskCollaborationMode;
+};
+
 export type Project = {
+  shortId?: string;
+  taskDefaults?: ProjectTaskDefaults;
   id: string;
   name: string;
   artifactStorageMode: ArtifactStorageMode;
   dbStrategy: DbStrategy;
   defaultExecutorType: ExecutorType;
-  defaultExecutorAgentBindingId: string | null;
+  defaultLocalCliPreset: string | null;
+  workspacePath: string | null;
+  autonomyMode: AutonomyMode;
   createdAt: string;
   updatedAt: string;
 };
@@ -33,18 +55,24 @@ export type CreateProjectInput = {
   artifactStorageMode?: ArtifactStorageMode;
   dbStrategy?: DbStrategy;
   defaultExecutorType?: ExecutorType;
-  defaultExecutorAgentBindingId?: string | null;
+  defaultLocalCliPreset?: string | null;
+  workspacePath?: string | null;
+  autonomyMode?: AutonomyMode;
 };
 
 export type UpdateProjectInput = {
+  taskDefaults?: ProjectTaskDefaults;
   id: string;
   name?: string;
   defaultExecutorType?: ExecutorType;
-  defaultExecutorAgentBindingId?: string | null;
+  defaultLocalCliPreset?: string | null;
+  workspacePath?: string | null;
+  autonomyMode?: AutonomyMode;
 };
 
 export type ProjectRepository = {
   createProject(input: CreateProjectInput): Promise<Project>;
+  deleteProject(id: string): Promise<void>;
   listProjects(): Promise<Project[]>;
   updateProject(input: UpdateProjectInput): Promise<Project>;
 };
@@ -135,15 +163,69 @@ export type SkillRepository = {
   updateSkill(id: string, input: UpdateSkillInput): Promise<Skill>;
 };
 
+export type ModelConfig = {
+  id: string;
+  name: string;
+  kind: ExecutorType;
+  localCliPreset?: string;
+  localCliCommandOverride?: string;
+  localCliExtraArgs?: string;
+  localCliModel?: string;
+  localCliPermissionMode?: LocalCliPermissionMode;
+  modelProvider?: ModelProviderKind;
+  modelBaseUrl?: string;
+  modelName?: string;
+  modelApiKey?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateModelConfigInput = {
+  name: string;
+  kind: ExecutorType;
+  localCliPreset?: string;
+  localCliCommandOverride?: string;
+  localCliExtraArgs?: string;
+  localCliModel?: string;
+  localCliPermissionMode?: LocalCliPermissionMode;
+  modelProvider?: ModelProviderKind;
+  modelBaseUrl?: string;
+  modelName?: string;
+  modelApiKey?: string;
+  setAsDefault?: boolean;
+};
+
+export type UpdateModelConfigInput = {
+  id: string;
+  name?: string;
+  localCliPreset?: string;
+  localCliCommandOverride?: string;
+  localCliExtraArgs?: string;
+  localCliModel?: string;
+  localCliPermissionMode?: LocalCliPermissionMode;
+  modelProvider?: ModelProviderKind;
+  modelBaseUrl?: string;
+  modelName?: string;
+  modelApiKey?: string;
+  setAsDefault?: boolean;
+};
+
 export type ExecutionSettings = {
   id: "default";
   defaultExecutorType: ExecutorType;
-  defaultExecutorAgentBindingId: string | null;
+  defaultModelConfigId: string;
+  modelConfigs: ModelConfig[];
+  defaultLocalCliPreset: string;
+  localCliCommandOverride: string;
+  localCliExtraArgs: string;
+  localCliModel: string;
+  localCliPermissionMode: LocalCliPermissionMode;
+  nodeTimeoutSeconds: number;
+  maxWorkflowDurationSeconds: number;
   modelProvider: ModelProviderKind;
   modelBaseUrl: string;
   modelName: string;
   modelApiKey: string;
-  agentProxyUrl: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -151,13 +233,19 @@ export type ExecutionSettings = {
 export type UpdateExecutionSettingsInput = Partial<
   Pick<
     ExecutionSettings,
-    | "agentProxyUrl"
-    | "defaultExecutorAgentBindingId"
     | "defaultExecutorType"
+    | "defaultModelConfigId"
+    | "defaultLocalCliPreset"
+    | "localCliCommandOverride"
+    | "localCliExtraArgs"
+    | "localCliModel"
+    | "localCliPermissionMode"
+    | "maxWorkflowDurationSeconds"
     | "modelApiKey"
     | "modelBaseUrl"
     | "modelName"
     | "modelProvider"
+    | "nodeTimeoutSeconds"
   >
 >;
 
@@ -166,6 +254,14 @@ export type ExecutionSettingsRepository = {
   updateExecutionSettings(
     input: UpdateExecutionSettingsInput
   ): Promise<ExecutionSettings>;
+  createModelConfig(
+    input: CreateModelConfigInput
+  ): Promise<{ executionSettings: ExecutionSettings; modelConfig: ModelConfig }>;
+  updateModelConfig(
+    input: UpdateModelConfigInput
+  ): Promise<{ executionSettings: ExecutionSettings; modelConfig: ModelConfig }>;
+  deleteModelConfig(id: string): Promise<ExecutionSettings>;
+  setDefaultModelConfig(id: string): Promise<ExecutionSettings>;
 };
 
 export type Requirement = {
@@ -175,6 +271,10 @@ export type Requirement = {
   body: string;
   workflowFileId: string;
   status: RequirementStatus;
+  autoLoop: boolean;
+  loopStatus: RequirementLoopStatus;
+  triggerSource: string | null;
+  externalRef: string | null;
   errorMessage: string | null;
   deletedAt: string | null;
   createdAt: string;
@@ -186,12 +286,21 @@ export type CreateRequirementInput = {
   title: string;
   body: string;
   workflowFileId: string;
+  autoLoop?: boolean;
+  triggerSource?: string | null;
+  externalRef?: string | null;
 };
 
 export type UpdateRequirementStatusInput = {
   id: string;
   status: RequirementStatus;
   errorMessage?: string | null;
+};
+
+export type UpdateRequirementLoopInput = {
+  id: string;
+  autoLoop?: boolean;
+  loopStatus?: RequirementLoopStatus;
 };
 
 export type UpdateRequirementInput = {
@@ -203,8 +312,10 @@ export type UpdateRequirementInput = {
 export type RequirementRepository = {
   createRequirement(input: CreateRequirementInput): Promise<Requirement>;
   deleteRequirement(id: string): Promise<void>;
-  listRequirements(): Promise<Requirement[]>;
+  getRequirement(id: string): Promise<Requirement | null>;
+  listRequirements(projectId?: string): Promise<Requirement[]>;
   updateRequirement(input: UpdateRequirementInput): Promise<Requirement>;
+  updateRequirementLoop(input: UpdateRequirementLoopInput): Promise<Requirement>;
   updateRequirementStatus(
     input: UpdateRequirementStatusInput
   ): Promise<Requirement>;
@@ -217,7 +328,6 @@ export type DecompositionResultItem = {
   sortOrder: number;
   dependsOn: string[];
   executorType: ExecutorType;
-  executorAgentBindingId: string | null;
   executorLabel: string;
 };
 
@@ -251,6 +361,7 @@ export type UpdateDecompositionResultInput = {
 };
 
 export type DecompositionResultRepository = {
+  listDecompositionResults(requirementIds: string[]): Promise<DecompositionResult[]>;
   deleteDecompositionResultForRequirement(requirementId: string): Promise<void>;
   getDecompositionResult(id: string): Promise<DecompositionResult | null>;
   getDecompositionResultForRequirement(
@@ -271,7 +382,34 @@ export type CreateTasksFromDecompositionResultInput = Pick<
   items: DecompositionResultItemInput[];
 };
 
+export type TaskMode = "workflow" | "direct";
+
+export type TaskCollaborator = {
+  id: string;
+  executorType: ExecutorType;
+  localCliPreset?: string | null;
+  modelConfigId?: string | null;
+  label: string;
+  role?: string | null;
+};
+
+export type TaskStrategy = "quick" | "plan" | "loop" | "pair" | "analysis";
+export type TaskExecution = TaskEnvironment & {
+  parentId?: string;
+  context?: { user: string; assistant: string }[];
+  verifiedTree?: string;
+  directory?: string;
+  checkpoints?: { commit: string; createdAt: string; label: string }[];
+  preview?: { before?: string; after?: string; errors: string[]; checked?: boolean };
+  checks?: { command: string; passed: boolean; stdout: string; stderr: string }[];
+  strategy: TaskStrategy;
+  isolated: boolean;
+  pending: string[];
+  workspace?: { root: string; path: string; base: string; applied?: boolean; initialized?: boolean };
+};
+
 export type Task = {
+  taskNumber?: number;
   id: string;
   projectId: string | null;
   requirementId: string;
@@ -280,21 +418,62 @@ export type Task = {
   body: string;
   dependsOn: string[];
   executorType: ExecutorType;
-  executorAgentBindingId: string | null;
+  localCliPreset?: string | null;
   executorLabel: string;
+  collaborationMode?: TaskCollaborationMode;
+  collaborators?: TaskCollaborator[];
+  verifyCommands?: string[];
+  execution?: TaskExecution;
+  mode?: TaskMode;
   status: TaskStatus;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
+export type CreateDirectTaskInput = {
+  execution?: TaskExecution;
+  projectId?: string | null;
+  title: string;
+  body: string;
+  executorType: ExecutorType;
+  localCliPreset?: string | null;
+  executorLabel: string;
+  collaborationMode?: TaskCollaborationMode;
+  collaborators?: TaskCollaborator[];
+  verifyCommands?: string[];
+};
+
+export type UpdateTaskInput = {
+  execution?: TaskExecution;
+  id: string;
+  title?: string;
+  body?: string;
+  executorType?: ExecutorType;
+  localCliPreset?: string | null;
+  executorLabel?: string;
+  collaborationMode?: TaskCollaborationMode;
+  collaborators?: TaskCollaborator[];
+  verifyCommands?: string[];
+};
+
 export type TaskRepository = {
+  generateTasks(input: CreateTasksFromDecompositionResultInput): Promise<{
+    tasks: Task[];
+    requirement: Requirement | null;
+  }>;
+  createDirectTask(input: CreateDirectTaskInput): Promise<Task>;
   createTasksFromDecompositionResult(
     input: CreateTasksFromDecompositionResultInput
   ): Promise<Task[]>;
+  deleteTask(id: string): Promise<void>;
   deleteTasksForRequirement(requirementId: string): Promise<void>;
   getTask(id: string): Promise<Task | null>;
-  listTasks(): Promise<Task[]>;
+  listTasksForRequirement(requirementId: string): Promise<Task[]>;
+  listTasksById(ids: string[]): Promise<Task[]>;
+  listTaskIds(projectId?: string): Promise<string[]>;
+  listTasks(projectId?: string): Promise<Task[]>;
+  updateTask(input: UpdateTaskInput): Promise<Task>;
   updateTaskStatus(input: { id: string; status: TaskStatus }): Promise<Task>;
 };
 
@@ -308,6 +487,18 @@ export type WorkflowRun = {
   updatedAt: string;
 };
 
+export type NodeRunTraceItem = {
+  usage?: { total: number; model?: string };
+  id: string;
+  kind: "tool_call" | "command" | "file_change" | "reasoning" | "status";
+  title: string;
+  detail?: string;
+  output?: string;
+  status: "running" | "succeeded" | "failed";
+  startedAt?: string;
+  finishedAt?: string;
+};
+
 export type NodeRun = {
   id: string;
   workflowRunId: string;
@@ -315,8 +506,15 @@ export type NodeRun = {
   dependsOn: string[];
   status: NodeRunStatus;
   sortOrder: number;
+  attemptCount: number;
   output: string | null;
+  trace?: NodeRunTraceItem[];
+  sessionId?: string | null;
+  verificationOutput: string | null;
+  reviewFeedback: string | null;
   errorMessage: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -343,12 +541,33 @@ export type UpdateWorkflowRunStatusInput = {
 export type UpdateNodeRunStatusInput = {
   id: string;
   status: NodeRunStatus;
+  attemptCount?: number;
   output?: string | null;
+  trace?: NodeRunTraceItem[];
+  sessionId?: string | null;
+  verificationOutput?: string | null;
+  reviewFeedback?: string | null;
   errorMessage?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
 };
 
+export type WorkflowRunWithNodes = { workflowRun: WorkflowRun; nodeRuns: NodeRun[] };
+
 export type WorkflowRunRepository = {
+  cancelWorkflowRun(input: { taskId: string; workflowRunId: string }): Promise<
+    (WorkflowRunWithNodes & { task: Task | null }) | null
+  >;
+  getWorkflowRun(id: string): Promise<WorkflowRun | null>;
+  listLatestWorkflowRuns(taskIds: string[]): Promise<WorkflowRunWithNodes[]>;
+  listNodeUsage(since: string): Promise<Array<{
+    taskId: string; at: string; total: number; model?: string;
+  }>>;
+  listWorkflowRunsWithNodes(taskId: string): Promise<WorkflowRunWithNodes[]>;
   createWorkflowRun(input: CreateWorkflowRunInput): Promise<WorkflowRun>;
+  createWorkflowRunWithNodes(input: CreateWorkflowRunInput & {
+    nodes: Omit<CreateNodeRunInput, "workflowRunId">[];
+  }): Promise<WorkflowRunWithNodes>;
   createNodeRun(input: CreateNodeRunInput): Promise<NodeRun>;
   listWorkflowRuns(taskId?: string): Promise<WorkflowRun[]>;
   listNodeRuns(workflowRunId: string): Promise<NodeRun[]>;
@@ -358,66 +577,108 @@ export type WorkflowRunRepository = {
   updateNodeRunStatus(input: UpdateNodeRunStatusInput): Promise<NodeRun>;
 };
 
-export type AgentBinding = {
+export type ProjectTrigger = {
   id: string;
+  projectId: string;
   name: string;
-  connector: AgentConnectorType;
-  command: string;
-  capabilities: string[];
-  status: AgentBindingStatus;
-  lastSeenAt: string | null;
-  errorMessage: string | null;
+  kind: TriggerKind;
+  enabled: boolean;
+  secret: string;
+  cronExpression: string | null;
+  workflowFileId: string;
+  requirementTitleTemplate: string;
+  requirementBodyTemplate: string;
+  autoLoop: boolean;
+  lastTriggeredAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type UpsertAgentBindingInput = {
+export type CreateTriggerInput = {
+  projectId: string;
   name: string;
-  connector: AgentConnectorType;
-  command: string;
-  capabilities?: string[];
-  status?: AgentBindingStatus;
-  errorMessage?: string | null;
+  kind: TriggerKind;
+  enabled?: boolean;
+  secret?: string;
+  cronExpression?: string | null;
+  workflowFileId: string;
+  requirementTitleTemplate?: string;
+  requirementBodyTemplate?: string;
+  autoLoop?: boolean;
 };
 
-export type BridgeJob = {
+export type UpdateTriggerInput = {
   id: string;
-  workflowRunId: string;
-  nodeRunId: string;
-  agentName: string;
-  bridgeId: string | null;
-  status: BridgeJobStatus;
-  payload: unknown;
-  output: string | null;
-  errorMessage: string | null;
+  name?: string;
+  enabled?: boolean;
+  secret?: string;
+  cronExpression?: string | null;
+  workflowFileId?: string;
+  requirementTitleTemplate?: string;
+  requirementBodyTemplate?: string;
+  autoLoop?: boolean;
+};
+
+export type TriggerRepository = {
+  createTrigger(input: CreateTriggerInput): Promise<ProjectTrigger>;
+  deleteTrigger(id: string): Promise<void>;
+  getTrigger(id: string): Promise<ProjectTrigger | null>;
+  listTriggers(projectId?: string): Promise<ProjectTrigger[]>;
+  markTriggerFired(id: string, triggeredAt?: string): Promise<ProjectTrigger>;
+  updateTrigger(input: UpdateTriggerInput): Promise<ProjectTrigger>;
+};
+
+export type PublisherConfig = {
+  webhookUrl?: string;
+  secret?: string;
+  githubRepo?: string;
+  baseBranch?: string;
+  draftPr?: boolean;
+  githubToken?: string;
+};
+
+export type ProjectPublisher = {
+  id: string;
+  projectId: string;
+  name: string;
+  kind: PublisherKind;
+  enabled: boolean;
+  events: PublisherEvent[];
+  config: PublisherConfig;
+  lastPublishedAt: string | null;
+  lastResult: string | null;
+  lastError: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type CreateBridgeJobInput = {
-  workflowRunId: string;
-  nodeRunId: string;
-  agentName: string;
-  payload: unknown;
+export type CreatePublisherInput = {
+  projectId: string;
+  name: string;
+  kind: PublisherKind;
+  enabled?: boolean;
+  events: PublisherEvent[];
+  config: PublisherConfig;
 };
 
-export type CompleteBridgeJobInput = {
-  bridgeId: string;
+export type UpdatePublisherInput = {
   id: string;
-  status: Extract<BridgeJobStatus, "succeeded" | "failed">;
-  output?: string | null;
-  errorMessage?: string | null;
+  name?: string;
+  enabled?: boolean;
+  events?: PublisherEvent[];
+  config?: PublisherConfig;
 };
 
-export type BridgeRepository = {
-  claimNextBridgeJob(
-    bridgeId: string,
-    eligibleNodeRunIds?: string[],
-    eligibleAgentNames?: string[]
-  ): Promise<BridgeJob | null>;
-  completeBridgeJob(input: CompleteBridgeJobInput): Promise<BridgeJob>;
-  createBridgeJob(input: CreateBridgeJobInput): Promise<BridgeJob>;
-  listAgentBindings(): Promise<AgentBinding[]>;
-  hasOnlineAgentBindings(): Promise<boolean>;
-  upsertAgentBinding(input: UpsertAgentBindingInput): Promise<AgentBinding>;
+export type PublisherRepository = {
+  createPublisher(input: CreatePublisherInput): Promise<ProjectPublisher>;
+  deletePublisher(id: string): Promise<void>;
+  getPublisher(id: string): Promise<ProjectPublisher | null>;
+  listPublishers(projectId?: string): Promise<ProjectPublisher[]>;
+  recordPublishResult(input: {
+    id: string;
+    lastResult?: string | null;
+    lastError?: string | null;
+    publishedAt?: string;
+  }): Promise<ProjectPublisher>;
+  updatePublisher(input: UpdatePublisherInput): Promise<ProjectPublisher>;
 };

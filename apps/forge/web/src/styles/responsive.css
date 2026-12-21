@@ -1,0 +1,630 @@
+@media (max-width: 1180px) {
+  .brand-tagline {
+    display: none;
+  }
+
+  .brand-logo {
+    width: 44px;
+    height: 44px;
+  }
+
+  .brand-lockup h1 {
+    font-size: 28px;
+  }
+
+  .nav-actions,
+  .page-nav {
+    flex-wrap: nowrap;
+  }
+
+  .project-switcher {
+    min-width: 238px;
+  }
+
+  .nav-actions .nav-button {
+    padding: 0 12px;
+  }
+
+  .hero-grid,
+  .first-project-layout,
+  .template-page-heading-row,
+  .template-management-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .requirement-management-summary,
+  .requirement-management-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .compact-record-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .template-page-actions {
+    justify-content: flex-start;
+  }
+
+  .progress-ribbon {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .progress-ribbon-with-status {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .progress-ribbon > p {
+    grid-column: 1 / -1;
+    border-top: 1px solid #e3e9f0;
+  }
+}
+
+@media (max-width: 860px) {
+  .studio-shell {
+    padding: 14px;
+  }
+
+  .studio-footer,
+  .studio-footer > div {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .studio-footer {
+    gap: 10px;
+  }
+
+  .studio-footer > div {
+    gap: 6px;
+  }
+
+  .studio-nav,
+  .composer-actions,
+  .requirement-rename-form,
+  .section-heading-with-action,
+  .decomposition-editor-header,
+  .requirement-management-summary,
+  .requirement-management-metrics,
+  .compact-record-detail-row,
+  .compact-record-meta-grid,
+  .decomposition-item-editor,
+  .template-builder-grid,
+  .workflow-run-detail-summary,
+  .workflow-run-detail-grid,
+  .workflow-run-detail-definition,
+  .workflow-run-detail-retry-panel,
+  .workflow-run-detail-trace dl,
+  .task-board {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-run-detail-retry-panel .workflow-run-retry-button {
+    width: 100%;
+  }
+
+  .run-group-header {
+    align-items: stretch;
+    display: grid;
+  }
+
+  .run-group-header {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "summary"
+      "timestamp"
+      "action";
+  }
+
+  .run-group-timestamp {
+    padding-left: 19px;
+  }
+
+  .run-group-meta .run-detail-button {
+    width: 100%;
+  }
+
+  .studio-nav {
+    display: grid;
+    min-width: 0;
+  }
+
+  .decomposition-editor-header {
+    display: grid;
+    align-items: stretch;
+  }
+
+  .decomposition-editor-header button {
+    width: 100%;
+  }
+
+  .decomposition-item-title-field,
+  .decomposition-item-body-field,
+  .decomposition-item-dependency-field,
+  .decomposition-item-executor-field {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .decomposition-item-editor::before,
+  .decomposition-item-editor::after {
+    display: none;
+  }
+
+  .studio-nav > * {
+    min-width: 0;
+  }
+
+  .brand-lockup {
+    align-items: center;
+    width: 100%;
+  }
+
+  .nav-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40px;
+    align-items: end;
+    justify-content: flex-start;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .settings-icon-button {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    margin-left: 0;
+  }
+
+  .page-nav {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    overflow-x: visible;
+    padding-bottom: 2px;
+  }
+
+  .page-nav .nav-button {
+    width: auto;
+    min-width: max-content;
+  }
+
+  .project-switcher {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .project-switcher-control {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .prompt-panel {
+    min-height: auto;
+  }
+
+  .task-board {
+    display: grid;
+  }
+
+  .settings-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .skill-library-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .skill-file-tree-modal-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .skill-record {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .settings-default-executor .settings-grid,
+  .agent-binding-record-details,
+  .skill-upload-panel .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .skill-upload-dropzone {
+    grid-template-columns: 1fr;
+  }
+
+  .skill-upload-button {
+    width: 100%;
+  }
+
+  .settings-sidebar {
+    position: static;
+  }
+
+  .settings-sidebar nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .settings-nav-item {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .workflow-contract-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+}
+
+@media (max-width: 640px) {
+  .studio-shell {
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .studio-hero,
+  .requirements-page,
+  .first-project-card,
+  .quick-actions-panel,
+  .workbench-drawer,
+  .prompt-panel,
+  .setup-panel,
+  .work-section {
+    border-radius: var(--radius-panel);
+    padding: 12px;
+  }
+
+  .studio-hero {
+    gap: 12px;
+  }
+
+  .requirement-management-row,
+  .requirement-management-details,
+  .decomposition-editor {
+    padding: 12px;
+  }
+
+  .decomposition-item-editor {
+    padding: 42px 12px 12px;
+  }
+
+  .decomposition-item-editor legend {
+    top: 10px;
+    left: 12px;
+  }
+
+  .studio-nav {
+    gap: 10px;
+  }
+
+  .brand-lockup {
+    gap: 10px;
+  }
+
+  .brand-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .brand-lockup h1 {
+    font-size: 22px;
+    line-height: 1.05;
+  }
+
+  .project-switcher {
+    gap: 0;
+  }
+
+  .project-switcher-label {
+    display: none;
+  }
+
+  .project-switcher-control {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+
+  .project-create-button,
+  .project-switcher select,
+  .settings-icon-button,
+  .nav-actions .nav-button {
+    min-height: 38px !important;
+    height: 38px;
+  }
+
+  .settings-icon-button {
+    width: 38px;
+    min-width: 38px;
+    flex-basis: 38px;
+  }
+
+  .page-nav {
+    gap: 6px;
+  }
+
+  .page-nav .nav-button {
+    min-height: 36px !important;
+    height: 36px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .two-field-grid,
+  .settings-grid,
+  .template-overview-grid,
+  .progress-ribbon {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-sidebar nav {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-secondary-nav {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .settings-actions {
+    display: grid;
+  }
+
+  .settings-actions button {
+    width: 100%;
+  }
+
+  .section-heading-with-action button {
+    width: 100%;
+  }
+
+  .task-board-toolbar,
+  .task-board-filter {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .task-board-filter label {
+    min-width: 0;
+  }
+
+  .requirement-row-actions,
+  .compact-record-actions,
+  .template-row-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .requirement-row-actions button,
+  .compact-record-actions button,
+  .template-row-actions button {
+    width: 100%;
+  }
+
+  .requirement-actions-menu {
+    width: 100%;
+  }
+
+  .requirement-actions-menu summary {
+    width: 100%;
+  }
+
+  .requirement-actions-menu-panel {
+    position: static;
+    margin-top: 6px;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .requirement-row-actions button:first-child,
+  .compact-record-actions button:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .template-page-actions {
+    display: grid;
+  }
+
+  .template-page-actions button {
+    width: 100%;
+  }
+
+  .template-card {
+    grid-template-columns: 1fr;
+  }
+
+  .template-import-modes,
+  .workflow-contract-grid,
+  .workflow-preview-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .template-thin-row,
+  .template-row-main,
+  .workflow-rename-form-inline {
+    grid-template-columns: 1fr;
+  }
+
+  .template-node-count {
+    justify-self: start;
+  }
+
+  .workflow-dag-map {
+    overflow-x: visible;
+  }
+
+  .workflow-dag-canvas {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+  }
+
+  .workflow-dag-edges {
+    display: none;
+  }
+
+  .workflow-dag-card {
+    position: static;
+    width: 100%;
+    height: auto;
+  }
+
+  .workflow-dag-card-start,
+  .workflow-dag-card-end {
+    transform: none;
+  }
+
+  .workflow-graph-lane {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+  }
+
+  .workflow-graph-node::after {
+    display: none;
+  }
+
+  .record-header {
+    flex-direction: column;
+  }
+
+  .record-header button {
+    width: auto;
+  }
+
+  .compact-record-actions {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .compact-record-meta-item {
+    align-items: flex-start;
+  }
+
+  .compact-record-meta-value {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .progress-item {
+    min-height: 62px;
+    border-right: 0;
+    border-bottom: 1px solid #e3e9f0;
+  }
+
+  .empty-state-with-mascot {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+
+  .empty-state-with-mascot > button {
+    grid-column: 1;
+    width: 100%;
+  }
+
+  .mascot-cue-empty {
+    width: 64px;
+    height: 64px;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .requirement-modal {
+    max-height: calc(100dvh - 24px);
+    border-radius: var(--radius-panel);
+    padding: 14px;
+  }
+
+  .modal-panel {
+    max-height: calc(100dvh - 24px);
+    border-radius: var(--radius-panel);
+    padding: 14px;
+  }
+
+  .artifact-preview-modal {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+  }
+
+  .artifact-preview-body {
+    padding: 18px 14px;
+  }
+
+  .markdown-preview h1 {
+    font-size: 23px;
+  }
+
+  .markdown-preview h2 {
+    font-size: 18px;
+  }
+
+  .modal-heading {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-heading-row {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-close {
+    width: 100%;
+  }
+
+  .decomposition-dialog-actions,
+  .decomposition-dialog-actions button {
+    width: 100%;
+  }
+
+  .persistent-status-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .persistent-status-bar .mascot-cue-alert {
+    align-self: flex-start;
+  }
+
+  .persistent-status-bar strong {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .modal-backdrop {
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .brand-lockup:hover,
+  .onboarding-list li:hover,
+  .quick-action:hover:not(:disabled),
+  .requirement-management-row:hover,
+  .skill-record:hover,
+  .task-card:hover,
+  .compact-record:hover,
+  .workflow-node:hover {
+    transform: none;
+  }
+}

@@ -1,0 +1,708 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildRequirementPlanningRequest,
+  buildTaskWorkflowNodeExecutionRequest,
+  createApp
+} from "../../../src/app.js";
+import {
+  configureModel,
+  createPlanningApp,
+  createDecompositionResultForRequirement,
+  waitForDecompositionResult,
+  waitForRequirementStatus,
+  generateTasksFromDecompositionResult
+} from "./planning-fixtures.js";
+
+describe("Requirement API", () => {
+  it("builds decomposition instructions that preserve named targets", () => {
+    const request = buildRequirementPlanningRequest({
+      requirement: {
+        body: "写一份 LLM Wiki 的材料",
+        title: "LLM Wiki 材料"
+      },
+      workflowFile: {
+        name: "调研写作模板"
+      }
+    });
+
+    expect(request.prompt).toContain('"title":"LLM Wiki 材料"');
+    expect(request.prompt).toContain('"body":"写一份 LLM Wiki 的材料"');
+    expect(request.system).toContain("Treat capitalized or quoted names as proper nouns");
+    expect(request.system).toContain("Do not reinterpret a named target");
+    expect(request.system).toContain("Ask clarification questions");
+    expect(request.system).not.toContain("LLM Wiki");
+    expect(request.system).not.toContain("LLM history");
+  });
+
+  it("builds task node execution prompts with upstream artifact outputs", () => {
+    const request = buildTaskWorkflowNodeExecutionRequest({
+      node: {
+        dependsOn: ["draft"],
+        exit: {
+          criteria: [],
+          maxRetries: 1,
+          retryInstruction: "",
+          review: "model"
+        },
+        id: "review",
+        inputs: ["artifact:draft"],
+        outputs: [{ artifact: "final" }],
+        type: "writing-review",
+        uses: []
+      },
+      nodeRuns: [
+        {
+          createdAt: "2026-06-24T00:00:00.000Z",
+          dependsOn: [],
+          errorMessage: null,
+          id: "nr_draft",
+          nodeId: "draft",
+          output: "# LLM Wiki draft\n\nUse LLMs to maintain a personal wiki.",
+          sortOrder: 0,
+          status: "succeeded",
+          updatedAt: "2026-06-24T00:00:00.000Z",
+          workflowRunId: "wfr_test"
+        },
+        {
+          createdAt: "2026-06-24T00:00:00.000Z",
+          dependsOn: ["draft"],
+          errorMessage: null,
+          id: "nr_review",
+          nodeId: "review",
+          output: null,
+          sortOrder: 1,
+          status: "running",
+          updatedAt: "2026-06-24T00:00:00.000Z",
+          workflowRunId: "wfr_test"
+        }
+      ],
+      task: {
+        body: "Review the draft.",
+        title: "审核与修订"
+      },
+      workflow: {
+        agents: [],
+        artifacts: [
+          { id: "draft", path: "draft.md", type: "markdown" },
+          { id: "final", path: "final.md", type: "markdown" }
+        ],
+        inputs: [],
+        name: "调研写作模板",
+        nodes: [
+          {
+            dependsOn: [],
+            exit: {
+              criteria: [],
+              maxRetries: 1,
+              retryInstruction: "",
+              review: "model"
+            },
+            id: "draft",
+            inputs: ["task"],
+            outputs: [{ artifact: "draft" }],
+            type: "draft",
+            uses: []
+          },
+          {
+            dependsOn: ["draft"],
+            exit: {
+              criteria: [],
+              maxRetries: 1,
+              retryInstruction: "",
+              review: "model"
+            },
+            id: "review",
+            inputs: ["artifact:draft"],
+            outputs: [{ artifact: "final" }],
+            type: "writing-review",
+            uses: []
+          }
+        ],
+        skills: [],
+        version: "1.1"
+      },
+      workflowFile: {
+        name: "调研写作模板"
+      }
+    });
+    const prompt = JSON.parse(request.prompt) as {
+      workflowNode: {
+        inputArtifacts: Array<{
+          content: string;
+          input: string;
+          sourceNodeId: string;
+        }>;
+      };
+    };
+
+    expect(prompt.workflowNode.inputArtifacts).toEqual([
+      {
+        content: "# LLM Wiki draft\n\nUse LLMs to maintain a personal wiki.",
+        input: "artifact:draft",
+        sourceNodeId: "draft"
+      }
+    ]);
+  });
+
+  it("records clarification questions instead of creating decomposition items", async () => {
+    const app = createPlanningApp({
+      requirementPlanner: async () => ({
+        kind: "clarification",
+        questions: [
+          "What specific target should the material cover?",
+          "Who is the intended audience?"
+        ]
+      })
+    });
+    const workflowFile = await importRequirementWorkflow(app);
+    const requirementResponse = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "写一份内部代号材料",
+        title: "内部材料",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const requirementBody = (await requirementResponse.json()) as {
+      requirement: { id: string };
+    };
+
+    await configureModel(app);
+
+    const planResponse = await app.request(
+      `/api/requirements/${requirementBody.requirement.id}/decomposition-result`,
+      {
+        method: "POST"
+      }
+    );
+    const clarificationRequirement = await waitForRequirementStatus(
+      app,
+      requirementBody.requirement.id,
+      "decomposition_failed"
+    );
+    const decompositionResultsBody = (await (
+      await app.request("/api/decomposition-results")
+    ).json()) as {
+      decompositionResults: Array<{ requirementId: string }>;
+    };
+
+    expect(planResponse.status).toBe(202);
+    expect(clarificationRequirement.errorMessage).toContain(
+      "Requirement needs clarification"
+    );
+    expect(clarificationRequirement.errorMessage).toContain(
+      "What specific target should the material cover?"
+    );
+    expect(clarificationRequirement.errorMessage).toContain(
+      "Who is the intended audience?"
+    );
+    expect(decompositionResultsBody.decompositionResults).not.toContainEqual(
+      expect.objectContaining({
+        requirementId: requirementBody.requirement.id
+      })
+    );
+  });
+
+  async function importRequirementWorkflow(app: ReturnType<typeof createApp>) {
+    const workflowResponse = await app.request("/api/workflow-files/import", {
+      body: JSON.stringify({
+        source: `
+name: Requirement split
+scope: task
+version: "1.1"
+nodes:
+  - id: split
+    type: task-drafting
+    exit:
+      maxRetries: 1
+`
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const workflowBody = (await workflowResponse.json()) as {
+      workflowFile: { id: string };
+    };
+
+    return workflowBody.workflowFile;
+  }
+
+  it("keeps generated work associated with the selected Project", async () => {
+    const app = createPlanningApp();
+    await configureModel(app);
+
+    const projectResponse = await app.request("/api/projects", {
+      body: JSON.stringify({
+        artifactStorageMode: "local-only",
+        dbStrategy: "sqlite",
+        name: "Autonomous Test"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const project = (await projectResponse.json()) as { id: string };
+    const workflowFile = await importRequirementWorkflow(app);
+
+    const response = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "Write a Ningbo travel guide.",
+        projectId: project.id,
+        title: "Ningbo guide",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const body = (await response.json()) as {
+      requirement: { id: string; projectId: string; status: string };
+    };
+    const decompositionBody = await createDecompositionResultForRequirement(
+      app,
+      body.requirement.id
+    );
+    const generatedBody = await generateTasksFromDecompositionResult(
+      app,
+      decompositionBody.decompositionResult.id
+    );
+
+    expect(response.status).toBe(201);
+    expect(body.requirement).toMatchObject({
+      projectId: project.id,
+      status: "init"
+    });
+    expect(decompositionBody.decompositionResult.requirementId).toBe(
+      body.requirement.id
+    );
+    expect(decompositionBody.requirement.status).toBe("ready_to_generate_tasks");
+    expect(generatedBody).toMatchObject({
+      tasks: [
+        {
+          projectId: project.id,
+          requirementId: body.requirement.id,
+          status: "init"
+        }
+      ]
+    });
+  });
+
+  it("saves a requirement and fails decomposition when the model is not configured", async () => {
+    const app = createApp();
+    const workflowFile = await importRequirementWorkflow(app);
+
+    const response = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "Build the minimum Requirement to decomposition result flow.",
+        title: "Generate decomposition result",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const body = (await response.json()) as {
+      decompositionResult: null;
+      requirement: { id: string };
+    };
+
+    expect(response.status).toBe(201);
+    expect(body).toMatchObject({
+      decompositionResult: null,
+      requirement: {
+        body: "Build the minimum Requirement to decomposition result flow.",
+        status: "init",
+        title: "Generate decomposition result",
+        workflowFileId: workflowFile.id
+      }
+    });
+
+    const decompositionResponse = await app.request(
+      `/api/requirements/${body.requirement.id}/decomposition-result`,
+      {
+        method: "POST"
+      }
+    );
+
+    expect(decompositionResponse.status).toBe(400);
+    await expect(decompositionResponse.json()).resolves.toMatchObject({
+      decompositionResult: null,
+      requirement: {
+        status: "decomposition_failed"
+      }
+    });
+  });
+
+  it("creates an editable decomposition result for a saved requirement", async () => {
+    const app = createPlanningApp();
+    const workflowFile = await importRequirementWorkflow(app);
+    const requirementResponse = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "Write a research report about LLM Wiki.",
+        title: "LLM Wiki research report",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const requirementBody = (await requirementResponse.json()) as {
+      decompositionResult: null;
+      requirement: { id: string };
+    };
+
+    await configureModel(app);
+
+    const planResponse = await app.request(
+      `/api/requirements/${requirementBody.requirement.id}/decomposition-result`,
+      {
+        method: "POST"
+      }
+    );
+
+    expect(requirementResponse.status).toBe(201);
+    expect(requirementBody.decompositionResult).toBeNull();
+    expect(planResponse.status).toBe(202);
+    await expect(planResponse.json()).resolves.toMatchObject({
+      decompositionResult: null,
+      estimatedSeconds: expect.any(Number),
+      requirement: {
+        id: requirementBody.requirement.id,
+        status: "decomposing"
+      }
+    });
+
+    const planned = await waitForDecompositionResult(
+      app,
+      requirementBody.requirement.id
+    );
+
+    expect(planned).toMatchObject({
+      decompositionResult: {
+        items: [
+          {
+            body: "Planned from requirement: Write a research report about LLM Wiki.",
+            sortOrder: 0,
+            title: "Task: LLM Wiki research report"
+          }
+        ],
+        requirementId: requirementBody.requirement.id,
+        summary: "Split LLM Wiki research report into executable tasks."
+      },
+      requirement: {
+        id: requirementBody.requirement.id,
+        status: "ready_to_generate_tasks"
+      }
+    });
+    await expect(
+      (await app.request("/api/decomposition-results")).json()
+    ).resolves.toMatchObject({
+      decompositionResults: [
+        {
+          requirementId: requirementBody.requirement.id,
+          summary: "Split LLM Wiki research report into executable tasks."
+        }
+      ]
+    });
+  });
+
+  it("assigns the default executor to decomposition items and preserves user edits on generated Tasks", async () => {
+    const app = createPlanningApp();
+    await configureModel(app);
+    const workflowFile = await importRequirementWorkflow(app);
+
+    const projectResponse = await app.request("/api/projects", {
+      body: JSON.stringify({
+        defaultExecutorType: "local-cli",
+        defaultLocalCliPreset: "codex",
+        name: "Forge Ops"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const projectBody = (await projectResponse.json()) as {
+      id: string;
+    };
+
+    const requirementResponse = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "Ship default executor assignment.",
+        projectId: projectBody.id,
+        title: "Executor assignment",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const requirementBody = (await requirementResponse.json()) as {
+      requirement: { id: string };
+    };
+    const planResponse = await app.request(
+      `/api/requirements/${requirementBody.requirement.id}/decomposition-result`,
+      {
+        method: "POST"
+      }
+    );
+
+    expect(planResponse.status).toBe(202);
+    const planned = await waitForDecompositionResult(
+      app,
+      requirementBody.requirement.id
+    );
+
+    const updateResponse = await app.request(
+      `/api/decomposition-results/${planned.decompositionResult.id}`,
+      {
+        body: JSON.stringify({
+          summary: "Edited executor assignment",
+          tasks: [
+            {
+              body: "Use the model API for this task.",
+              executorLabel: "Model API",
+              executorType: "model-api",
+              title: "Model-backed task"
+            }
+          ]
+        }),
+        headers: {
+          "content-type": "application/json"
+        },
+        method: "PATCH"
+      }
+    );
+
+    expect(updateResponse.status).toBe(200);
+    await expect(updateResponse.json()).resolves.toMatchObject({
+      decompositionResult: {
+        items: [
+          {
+            executorLabel: "Model API",
+            executorType: "model-api",
+            title: "Model-backed task"
+          }
+        ]
+      }
+    });
+
+    const generateResponse = await app.request(
+      `/api/decomposition-results/${planned.decompositionResult.id}/generate-tasks`,
+      {
+        method: "POST"
+      }
+    );
+
+    expect(generateResponse.status).toBe(201);
+    await expect(generateResponse.json()).resolves.toMatchObject({
+      tasks: [
+        {
+          executorLabel: "Model API",
+          executorType: "model-api",
+          title: "Model-backed task"
+        }
+      ]
+    });
+  });
+
+  it("soft deletes a requirement and its generated tasks", async () => {
+    const app = createPlanningApp();
+    await configureModel(app);
+    const workflowFile = await importRequirementWorkflow(app);
+    const requirementResponse = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "Create work then remove it.",
+        title: "Disposable requirement",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const requirementBody = (await requirementResponse.json()) as {
+      requirement: { id: string };
+    };
+    const decompositionBody = await createDecompositionResultForRequirement(
+      app,
+      requirementBody.requirement.id
+    );
+
+    await generateTasksFromDecompositionResult(
+      app,
+      decompositionBody.decompositionResult.id
+    );
+
+    const deleteResponse = await app.request(
+      `/api/requirements/${requirementBody.requirement.id}`,
+      {
+        method: "DELETE"
+      }
+    );
+
+    expect(deleteResponse.status).toBe(204);
+    await expect((await app.request("/api/requirements")).json()).resolves.toEqual({
+      requirements: []
+    });
+    await expect((await app.request("/api/tasks")).json()).resolves.toEqual({
+      tasks: []
+    });
+  });
+
+  it("resets a requirement to decomposition-ready state and hides generated work", async () => {
+    const app = createPlanningApp();
+    await configureModel(app);
+    const workflowFile = await importRequirementWorkflow(app);
+    const requirementResponse = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "Create work then reset it.",
+        title: "Resettable requirement",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const requirementBody = (await requirementResponse.json()) as {
+      requirement: { id: string };
+    };
+    const decompositionBody = await createDecompositionResultForRequirement(
+      app,
+      requirementBody.requirement.id
+    );
+
+    await generateTasksFromDecompositionResult(
+      app,
+      decompositionBody.decompositionResult.id
+    );
+
+    const resetResponse = await app.request(
+      `/api/requirements/${requirementBody.requirement.id}/reset`,
+      {
+        method: "POST"
+      }
+    );
+
+    expect(resetResponse.status).toBe(200);
+    await expect(resetResponse.json()).resolves.toMatchObject({
+      requirement: {
+        errorMessage: null,
+        id: requirementBody.requirement.id,
+        status: "init"
+      }
+    });
+    await expect((await app.request("/api/tasks")).json()).resolves.toEqual({
+      tasks: []
+    });
+    await expect(
+      (await app.request("/api/decomposition-results")).json()
+    ).resolves.toEqual({
+      decompositionResults: []
+    });
+
+    const retriedDecompositionBody = await createDecompositionResultForRequirement(
+      app,
+      requirementBody.requirement.id
+    );
+
+    expect(retriedDecompositionBody.decompositionResult.id).not.toBe(
+      decompositionBody.decompositionResult.id
+    );
+  });
+
+  it("updates a requirement and rejects duplicate names in the same Project", async () => {
+    const app = createApp();
+
+    const projectResponse = await app.request("/api/projects", {
+      body: JSON.stringify({
+        artifactStorageMode: "local-only",
+        dbStrategy: "sqlite",
+        name: "Requirement Project"
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const project = (await projectResponse.json()) as { id: string };
+    const workflowFile = await importRequirementWorkflow(app);
+    const firstResponse = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "First requirement.",
+        projectId: project.id,
+        title: "Original requirement",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const secondResponse = await app.request("/api/requirements", {
+      body: JSON.stringify({
+        body: "Second requirement.",
+        projectId: project.id,
+        title: "Existing requirement",
+        workflowFileId: workflowFile.id
+      }),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "POST"
+    });
+    const firstBody = (await firstResponse.json()) as {
+      requirement: { id: string };
+    };
+
+    const renameResponse = await app.request(
+      `/api/requirements/${firstBody.requirement.id}`,
+      {
+        body: JSON.stringify({
+          body: "Updated requirement details.",
+          title: "Renamed requirement"
+        }),
+        headers: {
+          "content-type": "application/json"
+        },
+        method: "PATCH"
+      }
+    );
+    const duplicateResponse = await app.request(
+      `/api/requirements/${firstBody.requirement.id}`,
+      {
+        body: JSON.stringify({
+          body: "Duplicate requirement details.",
+          title: "Existing requirement"
+        }),
+        headers: {
+          "content-type": "application/json"
+        },
+        method: "PATCH"
+      }
+    );
+
+    expect(firstResponse.status).toBe(201);
+    expect(secondResponse.status).toBe(201);
+    expect(renameResponse.status).toBe(200);
+    await expect(renameResponse.json()).resolves.toMatchObject({
+      body: "Updated requirement details.",
+      title: "Renamed requirement"
+    });
+    expect(duplicateResponse.status).toBe(409);
+    await expect(duplicateResponse.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/already exists/i)
+    });
+  });
+});

@@ -1,0 +1,11 @@
+.settings-page {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  width: 100%;
+  border: 1px solid rgba(205, 216, 228, 0.86);
+  border-radius: var(--radius-shell);
+  background: var(--color-panel);
+  box-shadow: var(--shadow-panel);
+  padding: clamp(18px, 3vw, 28px);
+}

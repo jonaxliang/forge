@@ -1,0 +1,364 @@
+import { buildRetryContextBlock, type ExitEvaluationResult, type NodeVerificationRecord } from "@forge/core";
+import type { NodeRun } from "@forge/db";
+import { getErrorMessage } from "../shared/errors.js";
+import { executeNodeAttempt } from "../execution/node-attempt.js";
+import { workspaceTree, checkpoint, gitTreeIfAvailable } from "../workspace/task-workspace.js";
+import { capturePreview } from "../workspace/task-preview.js";
+import { runVerifyCommands } from "../execution/verify-runner.js";
+import { collectNodeRunDescendantIds } from "./workflow-review.js";
+import type {
+  AdvanceTaskWorkflowRunInput, ExecuteNodeAndAdvanceInput, FailWorkflowRunInput,
+  TaskWorkflowRunnerInput, TaskWorkflowRunnerEvent
+} from "./workflow-runner-types.js";
+
+type NodeExecutionDependencies = Omit<TaskWorkflowRunnerInput, "onWorkflowEvent"> & {
+  activeControllers: Map<string, Set<AbortController>>;
+  advanceTaskWorkflowRun: (input: AdvanceTaskWorkflowRunInput) => Promise<NodeRun[]>;
+  emitWorkflowEvent: (event: TaskWorkflowRunnerEvent) => Promise<void>;
+  failTaskWorkflowRun: (input: FailWorkflowRunInput) => Promise<void>;
+};
+
+export function createNodeExecution({
+  activeControllers, advanceTaskWorkflowRun, emitWorkflowEvent, failTaskWorkflowRun,
+  exitEvaluator, resolveWorkspacePath, taskNodeExecutor, tasks, verifyCommandRunner = runVerifyCommands, workflowRuns
+}: NodeExecutionDependencies) {
+  async function executeNodeAndAdvance(input: ExecuteNodeAndAdvanceInput) {
+    const controller = new AbortController();
+    let controllers = activeControllers.get(input.workflowRun.id);
+    if (!controllers) {
+      controllers = new Set<AbortController>();
+      activeControllers.set(input.workflowRun.id, controllers);
+    }
+    controllers.add(controller);
+
+    const workspacePath =
+      input.workspacePath ??
+      (resolveWorkspacePath ? await resolveWorkspacePath(input.task) : null);
+    const nodeTimeoutSeconds =
+      input.node.exit.timeoutSeconds ?? input.settings.nodeTimeoutSeconds ?? 600;
+    const timeoutMs = Math.max(1, nodeTimeoutSeconds) * 1000;
+
+    let currentNodeRun = input.nodeRun;
+    let retryContext = currentNodeRun.reviewFeedback?.trim() || null;
+
+    try {
+      while (true) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        const latestRun = await workflowRuns.getWorkflowRun(input.workflowRun.id);
+        if (latestRun?.status !== "running" || controller.signal.aborted) return;
+
+        const maxDurationSeconds = input.settings.maxWorkflowDurationSeconds ?? 3600;
+        if (maxDurationSeconds > 0) {
+          const elapsedMs = Date.now() - Date.parse(input.workflowRun.createdAt);
+          if (Number.isFinite(elapsedMs) && elapsedMs > maxDurationSeconds * 1000) {
+            await failTaskWorkflowRun({
+              blocked: true,
+              errorMessage: `Workflow duration budget exceeded (${maxDurationSeconds}s)`,
+              node: input.node,
+              nodeRun: currentNodeRun,
+              task: input.task,
+              workflowRun: input.workflowRun,
+              workflowRunId: input.workflowRun.id
+            });
+            return;
+          }
+        }
+
+        const attempt = currentNodeRun.attemptCount + 1;
+        currentNodeRun = await workflowRuns.updateNodeRunStatus({
+          attemptCount: attempt,
+          errorMessage: null,
+          id: currentNodeRun.id,
+          output: null,
+          startedAt: new Date().toISOString(),
+          status: "running",
+          trace: []
+        });
+
+        const { output, latestTrace, latestSessionId, executionError } = await executeNodeAttempt(
+          taskNodeExecutor,
+          workflowRuns,
+          {
+            ...input,
+            nodeRun: currentNodeRun,
+            retryContext,
+            signal: controller.signal,
+            timeoutMs,
+            workspacePath
+          }
+        );
+        if (controller.signal.aborted) return;
+
+        if (executionError !== null) {
+          if (attempt <= input.node.exit.maxRetries) {
+            retryContext = buildRetryContextBlock({
+              attempt: attempt + 1,
+              errorMessage: executionError,
+              maxRetries: input.node.exit.maxRetries,
+              retryInstruction: input.node.exit.retryInstruction
+            });
+            currentNodeRun = await workflowRuns.updateNodeRunStatus({
+              errorMessage: executionError,
+              id: currentNodeRun.id,
+              reviewFeedback: retryContext,
+              status: "queued"
+            });
+
+            if (await maybeLoopBackToTargetNode(input, currentNodeRun, retryContext)) {
+              return;
+            }
+            continue;
+          }
+
+          await failTaskWorkflowRun({
+            errorMessage: executionError,
+            node: input.node,
+            nodeRun: currentNodeRun,
+            task: input.task,
+            workflowRun: input.workflowRun,
+            workflowRunId: input.workflowRun.id
+          });
+          return;
+        }
+
+        const finalExecution = input.workflowFile.id === "direct-task" &&
+          input.workflow.nodes.at(-1)?.id === input.node.id ? input.task.execution : undefined;
+        const ws = finalExecution?.workspace;
+        const checkedPath = ws?.path ?? (input.node.exit.verifyCommands?.length ? finalExecution?.directory : undefined);
+        const verifiedTree = ws ? await workspaceTree(ws.path)
+          : checkedPath ? await gitTreeIfAvailable(checkedPath) : undefined;
+        // Step 1: Deterministic verification commands
+        const verifyCommands = input.node.exit.verifyCommands ?? [];
+        const verifyResults =
+          verifyCommands.length > 0
+            ? await verifyCommandRunner({
+                commands: verifyCommands,
+                cwd: workspacePath ?? undefined,
+                signal: controller.signal,
+                timeoutMs
+              })
+            : [];
+        const verifyPassed = verifyResults.every((result) => result.passed);
+
+        // Step 2: Independent model Evaluator (only when deterministic checks pass)
+        let evaluation: ExitEvaluationResult | null = null;
+        const shouldRunEvaluator =
+          verifyPassed &&
+          input.node.exit.review === "model" &&
+          input.node.exit.criteria.length > 0 &&
+          Boolean(exitEvaluator);
+
+        if (shouldRunEvaluator && exitEvaluator) {
+          try {
+            evaluation = await exitEvaluator({
+              executor: input.workflowFile.id === "direct-task" ? input.executorAssignments.reviewer ?? input.executor : input.executor,
+              node: input.node,
+              output,
+              settings: input.settings,
+              signal: controller.signal,
+              task: input.task,
+              verifyResults,
+              workspacePath
+            });
+          } catch (error) {
+            evaluation = {
+              feedback: getErrorMessage(error),
+              failedCriteria: ["Evaluator execution failed"],
+              passed: false,
+              summary: `Evaluator error: ${getErrorMessage(error)}`
+            };
+          }
+        }
+
+        if (controller.signal.aborted) return;
+        const preview = finalExecution?.previewUrl ? await capturePreview(finalExecution, "after") : undefined;
+        if (controller.signal.aborted) return;
+        if (verifiedTree && checkedPath && verifiedTree !== await workspaceTree(checkedPath)) {
+          throw new Error("Files changed during verification. Run again to check this version.");
+        }
+        if (preview?.checked === false) {
+          evaluation = { passed: false, failedCriteria: ["Browser check"], summary: "Browser check failed",
+            feedback: preview.errors.join("\n") };
+        }
+        if (finalExecution && (verifiedTree || preview)) {
+          const point = ws ? await checkpoint(ws, input.task.title, verifiedTree) : undefined;
+          const latest = await tasks.getTask(input.task.id);
+          if (!latest?.execution || latest.status !== "running" || controller.signal.aborted) return;
+          await tasks.updateTask({ id: latest.id, execution: {
+            ...latest.execution, verifiedTree, preview,
+            checkpoints: point ? [...(latest.execution.checkpoints ?? []), point] : undefined
+          } });
+        }
+        const verificationRecord: NodeVerificationRecord = {
+          attempt,
+          checkedAt: new Date().toISOString(),
+          evaluation,
+          verifyCommands: verifyResults
+        };
+        const serializedVerification =
+          verifyResults.length > 0 || evaluation !== null
+            ? JSON.stringify(verificationRecord)
+            : null;
+        const exitPassed = verifyPassed && (evaluation === null || evaluation.passed);
+
+        if (!exitPassed) {
+          const failureSummary = !verifyPassed
+            ? `Deterministic verification failed (${verifyResults
+                .filter((result) => !result.passed)
+                .map((result) => result.command)
+                .join(", ")})`
+            : evaluation?.summary || "Exit criteria evaluation failed";
+
+          if (attempt <= input.node.exit.maxRetries) {
+            retryContext = buildRetryContextBlock({
+              attempt: attempt + 1,
+              evaluation,
+              maxRetries: input.node.exit.maxRetries,
+              retryInstruction: input.node.exit.retryInstruction,
+              verifyResults
+            });
+            currentNodeRun = await workflowRuns.updateNodeRunStatus({
+              errorMessage: failureSummary,
+              id: currentNodeRun.id,
+              output,
+              reviewFeedback: retryContext,
+              sessionId: latestSessionId,
+              status: "queued",
+              trace: latestTrace,
+              verificationOutput: serializedVerification
+            });
+
+            if (await maybeLoopBackToTargetNode(input, currentNodeRun, retryContext)) {
+              return;
+            }
+            continue;
+          }
+
+          await failTaskWorkflowRun({
+            blocked: true,
+            errorMessage: `${failureSummary} (exhausted ${input.node.exit.maxRetries} retries)`,
+            node: input.node,
+            nodeRun: currentNodeRun,
+            task: input.task,
+            verificationOutput: serializedVerification,
+            workflowRun: input.workflowRun,
+            workflowRunId: input.workflowRun.id
+          });
+          return;
+        }
+
+        // Step 3: Human review gate if required
+        const requiresHumanReview =
+          Boolean(input.node.humanReview?.required) ||
+          input.node.exit.review === "human";
+
+        if (requiresHumanReview) {
+          const reviewingNodeRun = await workflowRuns.updateNodeRunStatus({
+            errorMessage: null,
+            finishedAt: new Date().toISOString(),
+            id: currentNodeRun.id,
+            output,
+            sessionId: latestSessionId,
+            status: "reviewing",
+            trace: latestTrace,
+            verificationOutput: serializedVerification
+          });
+          await emitWorkflowEvent({
+            node: input.node,
+            nodeRun: reviewingNodeRun,
+            task: input.task,
+            type: "node.reviewing",
+            workflowRun: input.workflowRun
+          });
+          return;
+        }
+
+        // Step 4: Node succeeded — advance DAG
+        await workflowRuns.updateNodeRunStatus({
+          errorMessage: null,
+          finishedAt: new Date().toISOString(),
+          id: currentNodeRun.id,
+          output,
+          ...(input.workflowFile.id === "direct-task"
+            ? {}
+            : { reviewFeedback: null }),
+          sessionId: latestSessionId,
+          status: "succeeded",
+          trace: latestTrace,
+          verificationOutput: serializedVerification
+        });
+
+        await advanceTaskWorkflowRun({
+          executorAssignments: input.executorAssignments,
+          settings: input.settings,
+          task: input.task,
+          workflow: input.workflow,
+          workflowFile: input.workflowFile,
+          workflowRun: input.workflowRun
+        });
+        return;
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        await failTaskWorkflowRun({
+          nodeRun: currentNodeRun, node: input.node, task: input.task, workflowRun: input.workflowRun,
+          workflowRunId: input.workflowRun.id, errorMessage: getErrorMessage(error)
+        });
+      }
+    } finally {
+      const set = activeControllers.get(input.workflowRun.id);
+      if (set) {
+        set.delete(controller);
+        if (set.size === 0) {
+          activeControllers.delete(input.workflowRun.id);
+        }
+      }
+    }
+  }
+
+  async function maybeLoopBackToTargetNode(
+    input: ExecuteNodeAndAdvanceInput,
+    failedNodeRun: NodeRun,
+    retryContext: string
+  ): Promise<boolean> {
+    const targetNodeId = input.node.exit.retryTargetNodeId;
+    if (!targetNodeId || targetNodeId === input.node.id) {
+      return false;
+    }
+
+    const currentNodeRuns = await workflowRuns.listNodeRuns(input.workflowRun.id);
+    const resetIds = collectNodeRunDescendantIds(currentNodeRuns, targetNodeId);
+    resetIds.add(targetNodeId);
+
+    for (const nodeRun of currentNodeRuns) {
+      if (!resetIds.has(nodeRun.nodeId)) {
+        continue;
+      }
+
+      await workflowRuns.updateNodeRunStatus({
+        errorMessage: null,
+        id: nodeRun.id,
+        output: nodeRun.id === failedNodeRun.id ? failedNodeRun.output : null,
+        reviewFeedback:
+          nodeRun.nodeId === targetNodeId ? retryContext : null,
+        status: "queued"
+      });
+    }
+
+    await advanceTaskWorkflowRun({
+      executorAssignments: input.executorAssignments,
+      settings: input.settings,
+      task: input.task,
+      workflow: input.workflow,
+      workflowFile: input.workflowFile,
+      workflowRun: input.workflowRun
+    });
+
+    return true;
+  }
+
+  return executeNodeAndAdvance;
+}

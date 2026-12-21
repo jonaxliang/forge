@@ -1,0 +1,193 @@
+import type { NodeRun, NodeRunTraceItem, WorkflowRunWithNodes } from "@forge/sdk";
+import { StatusBeacon } from "@forge/ui";
+
+export function readNodeExecutorLabel(
+  workflowRun: WorkflowRunWithNodes["workflowRun"],
+  nodeRun: NodeRun
+): string {
+  const assignments = workflowRun.executorAssignments as Record<
+    string,
+    { executorLabel?: string; localCliPreset?: string | null } | undefined
+  >;
+  const assigned = assignments?.[nodeRun.nodeId];
+  if (assigned?.executorLabel) {
+    return assigned.executorLabel.replace(/^Local CLI\s*·\s*/, "");
+  }
+  return nodeRun.nodeId;
+}
+
+export function formatNodeRoleLabel(
+  nodeId: string,
+  totalNodes: number,
+  index: number,
+  isZh: boolean
+): string {
+  if (nodeId === "execute") {
+    return isZh ? "任务执行" : "Execute";
+  }
+  if (nodeId === "synthesize") {
+    return isZh ? "综合对比与汇总" : "Compare & Synthesize";
+  }
+  if (nodeId.startsWith("parallel-")) {
+    return isZh ? `并行方案 #${index + 1}` : `Proposal #${index + 1}`;
+  }
+  if (nodeId.startsWith("step-")) {
+    if (index === 0) {
+      return totalNodes === 2
+        ? isZh
+          ? "第 1 步 · 执行实现"
+          : "Step 1 · Implement"
+        : isZh
+          ? "第 1 步 · 规划初稿"
+          : "Step 1 · Plan & Draft";
+    }
+    if (index === totalNodes - 1) {
+      return isZh
+        ? `第 ${index + 1} 步 · 审查完善`
+        : `Step ${index + 1} · Review & Refine`;
+    }
+    return isZh
+      ? `第 ${index + 1} 步 · 深化完善`
+      : `Step ${index + 1} · Refine`;
+  }
+  return nodeId;
+}
+
+export function formatChatTime(iso: string | null | undefined): string {
+  if (!iso) {
+    return "";
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+export function formatDuration(
+  startedAt: string | null | undefined,
+  finishedAt: string | null | undefined,
+  nowMs: number | null
+): string | null {
+  if (!startedAt) {
+    return null;
+  }
+  const start = new Date(startedAt).getTime();
+  if (Number.isNaN(start)) {
+    return null;
+  }
+  const end = finishedAt
+    ? new Date(finishedAt).getTime()
+    : nowMs ?? Date.now();
+  if (Number.isNaN(end) || end < start) {
+    return null;
+  }
+  const elapsedMs = end - start;
+  if (elapsedMs < 1000) {
+    return `${Math.max(100, Math.round(elapsedMs / 100) * 100)}ms`;
+  }
+  const totalSeconds = elapsedMs / 1000;
+  if (totalSeconds < 60) {
+    return `${totalSeconds.toFixed(1)}s`;
+  }
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = Math.round(totalSeconds % 60);
+  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
+function getTraceKindLabel(kind: NodeRunTraceItem["kind"], isZh: boolean): string {
+  switch (kind) {
+    case "command":
+      return isZh ? "命令" : "Shell";
+    case "file_change":
+      return isZh ? "文件" : "File";
+    case "reasoning":
+      return isZh ? "思考" : "Think";
+    case "status":
+      return isZh ? "状态" : "Status";
+    default:
+      return isZh ? "工具" : "Tool";
+  }
+}
+
+export function ExecutionTraceSection({
+  trace,
+  isRunning,
+  isZh
+}: {
+  trace: NodeRunTraceItem[];
+  isRunning: boolean;
+  isZh: boolean;
+}) {
+  if (!trace || trace.length === 0) {
+    return null;
+  }
+  const activeStep = [...trace].reverse().find((item) => item.status === "running");
+  const failedCount = trace.filter((item) => item.status === "failed").length;
+
+  const summaryText = activeStep
+    ? isZh
+      ? `正在执行：${activeStep.title}（第 ${trace.length} 步）`
+      : `Running: ${activeStep.title} (step ${trace.length})`
+    : failedCount > 0
+      ? isZh
+        ? `已执行 ${trace.length} 个步骤（${failedCount} 项失败）`
+        : `${trace.length} steps executed (${failedCount} failed)`
+      : isZh
+        ? `已执行 ${trace.length} 个步骤`
+        : `${trace.length} steps executed`;
+
+  return (
+    <details
+      className={`codex-trace-box${isRunning ? " is-running" : ""}`}
+      data-testid="node-execution-trace"
+      open={isRunning || failedCount > 0}
+    >
+      <summary className="codex-trace-summary">
+        <StatusBeacon
+          pulse={Boolean(activeStep)}
+          size="sm"
+          tone={activeStep ? "info" : failedCount > 0 ? "danger" : "success"}
+        />
+        <span className="codex-trace-summary-text">{summaryText}</span>
+      </summary>
+      <ul className="codex-trace-list">
+        {trace.map((item) => (
+          <li
+            className={`codex-trace-item status-${item.status}`}
+            key={item.id}
+          >
+            <div className="codex-trace-item-head">
+              <span className={`codex-trace-kind kind-${item.kind}`}>
+                {getTraceKindLabel(item.kind, isZh)}
+              </span>
+              <span className="codex-trace-title">{item.title}</span>
+              <span className={`codex-trace-state status-${item.status}`}>
+                {item.status === "running"
+                  ? isZh
+                    ? "执行中"
+                    : "Running"
+                  : item.status === "failed"
+                    ? isZh
+                      ? "失败"
+                      : "Failed"
+                    : isZh
+                      ? "完成"
+                      : "Done"}
+              </span>
+            </div>
+            {item.output ? (
+              <details className="codex-trace-output-details">
+                <summary>{isZh ? "查看输出" : "Output"}</summary>
+                <pre>{item.output}</pre>
+              </details>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

@@ -1,0 +1,464 @@
+/* --- Project Manager Modal --- */
+
+.project-manager-modal {
+  width: min(760px, 100%);
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.project-manager-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  max-height: inherit;
+}
+
+.project-manager-heading {
+  align-items: flex-start;
+  flex-shrink: 0;
+}
+
+.project-manager-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.project-create-submodal-backdrop {
+  z-index: 45;
+}
+
+.project-create-dialog {
+  width: min(560px, 100%);
+}
+
+.project-create-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.project-create-workspace-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.project-create-workspace-field > label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--forge-ink-secondary);
+}
+
+.project-create-workspace-field .project-manager-workspace-edit-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.project-create-workspace-field .project-manager-workspace-edit-row button {
+  flex-shrink: 0;
+}
+
+.project-create-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.project-manager-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.project-manager-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 999px;
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-manager-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+  flex-shrink: 0;
+}
+
+.project-manager-create-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--forge-ink-secondary);
+}
+
+.project-manager-create-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-manager-create-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  background: var(--forge-surface-base);
+}
+
+.project-manager-create-input-row button {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 14px;
+  flex-shrink: 0;
+}
+
+.project-manager-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.project-manager-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
+  transition:
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.project-manager-row:hover {
+  border-color: var(--forge-border-default);
+}
+
+.project-manager-row.is-active {
+  border-color: var(--forge-accent-border);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 107, 26, 0.08) 0%,
+    var(--forge-surface-raised) 100%
+  );
+}
+
+.project-manager-row-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.project-manager-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.project-manager-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-manager-name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--forge-ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-manager-active-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--forge-accent-border);
+  border-radius: 999px;
+  background: var(--forge-accent-soft);
+  color: var(--forge-accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.project-manager-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--forge-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-manager-workspace-path {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--forge-ink-subtle);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-manager-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.project-manager-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 68px;
+  justify-content: space-between;
+  padding: 5px 10px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 8px;
+  background: var(--forge-surface-inset);
+}
+
+.project-manager-stat-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--forge-ink-muted);
+}
+
+.project-manager-stat-value {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--forge-ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-manager-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 176px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.project-manager-action-btn,
+button.button-secondary.project-manager-delete-btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+button.button-secondary.project-manager-delete-btn {
+  color: var(--forge-danger-fg);
+  border-color: rgba(255, 69, 58, 0.28);
+}
+
+button.button-secondary.project-manager-delete-btn:hover:not(:disabled) {
+  background: var(--forge-danger-bg);
+  border-color: var(--forge-danger-border);
+  color: var(--forge-danger-fg);
+}
+
+.project-manager-breakdown {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.project-manager-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+}
+
+.project-manager-chip.tone-info {
+  background: var(--forge-info-bg);
+  border-color: var(--forge-info-border);
+  color: var(--forge-info-fg);
+}
+
+.project-manager-chip.tone-warning {
+  background: var(--forge-warning-bg);
+  border-color: var(--forge-warning-border);
+  color: var(--forge-warning-fg);
+}
+
+.project-manager-chip.tone-danger {
+  background: var(--forge-danger-bg);
+  border-color: var(--forge-danger-border);
+  color: var(--forge-danger-fg);
+}
+
+.project-manager-chip.tone-success {
+  background: var(--forge-success-bg);
+  border-color: var(--forge-success-border);
+  color: var(--forge-success-fg);
+}
+
+.project-manager-rename-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.project-manager-rename-input {
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  background: var(--forge-surface-inset);
+}
+
+.project-manager-rename-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-manager-rename-actions button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.project-manager-delete-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--forge-danger-border);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-danger-bg);
+}
+
+.project-manager-delete-warning {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--forge-ink-primary);
+}
+
+.project-manager-delete-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.project-manager-delete-confirm-actions button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.project-manager-confirm-danger-btn {
+  border: 1px solid var(--forge-danger-fg);
+  background: var(--forge-danger-fg);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.project-manager-confirm-danger-btn:hover:not(:disabled) {
+  background: #ff5c52;
+  border-color: #ff5c52;
+  box-shadow: 0 4px 12px rgba(255, 69, 58, 0.3);
+}
+
+.project-manager-inline-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--forge-danger-fg);
+}
+
+.project-manager-empty {
+  padding: 28px 16px;
+  border: 1px dashed var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  text-align: center;
+  color: var(--forge-ink-muted);
+  font-size: 13px;
+}
+
+.project-manager-empty p {
+  margin: 0;
+}
+
+@media (max-width: 680px) {
+  .project-manager-row-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .project-manager-stats {
+    width: 100%;
+  }
+
+  .project-manager-stat {
+    flex: 1 1 0;
+  }
+
+  .project-manager-actions {
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .project-manager-create-input-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.project-manager-workspace-input {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}

@@ -1,0 +1,136 @@
+import { planWorkflowDag } from "@forge/core";
+import { executorTypes, type Task } from "@forge/db";
+import { z } from "zod";
+import { isTaskWorkflowDefinition, parseRunnableWorkflowDefinition } from "./workflow-definition.js";
+import { serializeExecutorAssignments, type ExecutorAssignment } from "./task-workflow-runner.js";
+import { isModelConfigured } from "../execution/providers.js";
+import { type ExecutorSelection, type ExecutorResolver } from "./executors.js";
+import { type Services } from "../server/services.js";
+
+export const nodeExecutorAssignmentSchema = z.object({
+  executorType: z.enum(executorTypes),
+  localCliPreset: z.string().trim().nullable().optional(),
+  nodeId: z.string().trim().min(1)
+}).strict();
+
+export function createWorkflowStarter({
+    executionSettings,
+    tasks,
+    workflowRuns,
+    workflowFiles,
+    taskWorkflowRunner,
+    getExecutorAssignment,
+    getProjectDefaults
+  }: Services & ExecutorResolver) {
+  async function startTaskWorkflowExecution(input: {
+    deferModelExecution?: boolean;
+    nodeExecutorAssignments?: Array<z.infer<typeof nodeExecutorAssignmentSchema>>;
+    task: Task;
+    workflowFileId: string;
+  }) {
+    const workflowFile = await workflowFiles.getWorkflowFileMetadata(
+      input.workflowFileId
+    );
+
+    if (!workflowFile) {
+      throw new Error("Selected workflow file was not found");
+    }
+
+    if (!isTaskWorkflowDefinition(workflowFile.definition)) {
+      throw new Error("Task Workflow File must declare scope: task");
+    }
+
+    const settings = await executionSettings.getExecutionSettings();
+    const projectDefaults = await getProjectDefaults(input.task);
+    const workflow = parseRunnableWorkflowDefinition(workflowFile.definition);
+    const plannedNodes = planWorkflowDag(workflow);
+    const requestedExecutorByNodeId = new Map(
+      (input.nodeExecutorAssignments ?? []).map((assignment) => [
+        assignment.nodeId,
+        assignment
+      ])
+    );
+    const unknownAssignment = [...requestedExecutorByNodeId.keys()].find(
+      (nodeId) => !plannedNodes.some((node) => node.id === nodeId)
+    );
+
+    if (unknownAssignment) {
+      throw new Error(`Unknown Workflow Node executor assignment: ${unknownAssignment}`);
+    }
+
+    const taskDefaultSelection: ExecutorSelection | undefined =
+      input.task.executorType === "local-cli"
+        ? {
+            executorType: "local-cli",
+            localCliPreset:
+              input.task.localCliPreset ??
+              projectDefaults?.defaultLocalCliPreset ??
+              undefined
+          }
+        : undefined;
+
+    const executorAssignments = new Map<string, ExecutorAssignment>();
+
+    for (const node of plannedNodes) {
+      executorAssignments.set(
+        node.id,
+        await getExecutorAssignment(
+          settings,
+          requestedExecutorByNodeId.get(node.id) ?? taskDefaultSelection,
+          projectDefaults
+        )
+      );
+    }
+
+    const hasModelApiExecutors = [...executorAssignments.values()].some(
+      (executor) => executor.executorType === "model-api"
+    );
+
+    if (hasModelApiExecutors && !isModelConfigured(settings)) {
+      throw new Error("Model configuration is required before starting Task Workflows");
+    }
+
+    const serializedExecutorAssignments =
+      serializeExecutorAssignments(executorAssignments);
+    const { workflowRun } = await workflowRuns.createWorkflowRunWithNodes({
+      executorAssignments: serializedExecutorAssignments,
+      taskId: input.task.id,
+      workflowFileId: workflowFile.id,
+      nodes: plannedNodes.map((node, sortOrder) => ({
+        dependsOn: node.dependsOn,
+        nodeId: node.id,
+        sortOrder,
+        status: "queued"
+      }))
+    });
+
+    const nodeRuns = await taskWorkflowRunner.advanceTaskWorkflowRun({
+      deferModelExecution: input.deferModelExecution ?? true,
+      executorAssignments: serializedExecutorAssignments,
+      settings,
+      task: input.task,
+      workflow,
+      workflowFile,
+      workflowRun
+    });
+
+    const latestTask = (await tasks.getTask(input.task.id)) ?? input.task;
+    const updatedTask =
+      latestTask.status === input.task.status && latestTask.status !== "running"
+        ? await tasks.updateTaskStatus({
+            id: input.task.id,
+            status: "running"
+          })
+        : latestTask;
+
+    return {
+      nodeRuns,
+      task: updatedTask,
+      workflowRun
+    };
+  }
+
+  return { startTaskWorkflowExecution };
+}
+
+export type WorkflowStarter = ReturnType<typeof createWorkflowStarter>;

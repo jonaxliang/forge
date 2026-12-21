@@ -1,0 +1,508 @@
+/* ============================================================================
+ * Forge Black Cat Companion & Dynamic Workshop Motion
+ * ============================================================================ */
+
+.codex-composer-stage {
+  position: relative;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
+.codex-composer-ambient {
+  position: absolute;
+  inset: -40px 10% auto 10%;
+  height: 280px;
+  pointer-events: none;
+  background:
+    radial-gradient(closest-side, rgba(255, 107, 26, 0.14), rgba(255, 107, 26, 0.03) 58%, transparent 100%);
+  filter: blur(18px);
+  animation: forgeAmbientBreathe 7.5s ease-in-out infinite;
+}
+
+.codex-composer-intro,
+.codex-composer-dock {
+  position: relative;
+  z-index: 1;
+}
+
+.codex-composer-dock {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.codex-composer-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color 220ms var(--forge-ease),
+    box-shadow 260ms var(--forge-ease),
+    transform 220ms var(--forge-ease);
+}
+
+.codex-composer-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -40%;
+  width: 48%;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 172, 73, 0.78) 50%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms var(--forge-ease);
+}
+
+.codex-composer-card:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.codex-composer-card.is-focused {
+  border-color: rgba(255, 107, 26, 0.58);
+  box-shadow:
+    var(--forge-specular-top),
+    0 0 0 3px rgba(255, 107, 26, 0.14),
+    0 20px 48px rgba(0, 0, 0, 0.42);
+}
+
+.codex-composer-card.is-focused::before,
+.codex-composer-card.is-submitting::before {
+  opacity: 1;
+  animation: forgeBorderSweep 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.codex-model-pill {
+  transition:
+    border-color 160ms var(--forge-ease),
+    background 160ms var(--forge-ease),
+    box-shadow 180ms var(--forge-ease);
+}
+
+.codex-model-pill.is-selected {
+  animation: forgePillPop 240ms var(--forge-ease);
+}
+
+.codex-model-pill.is-selected .orca-dot.dot-online {
+  animation: forgeDotPulse 2.4s ease-in-out infinite;
+}
+
+.codex-collab-arrow {
+  display: inline-block;
+  animation: forgeArrowFlow 1.8s ease-in-out infinite;
+}
+
+.codex-submit-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.codex-submit-btn::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  left: -60%;
+  width: 40%;
+  height: 160%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.codex-submit-btn:hover:not(:disabled)::after {
+  opacity: 1;
+  animation: forgeButtonSheen 820ms var(--forge-ease);
+}
+
+/* --- Forge Black Cat Companion Stage --- */
+
+.forge-cat-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: -14px;
+  z-index: 2;
+  user-select: none;
+}
+
+.forge-ember-field {
+  position: absolute;
+  inset: -16px -90px 10px -90px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.forge-spark {
+  position: absolute;
+  bottom: 18px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #ffae42;
+  box-shadow: 0 0 8px rgba(255, 107, 26, 0.9);
+  opacity: 0;
+  animation: forgeSparkRise 4.2s ease-out infinite;
+}
+
+.forge-spark.spark-1 {
+  left: 34%;
+  animation-delay: 0s;
+  animation-duration: 3.8s;
+}
+
+.forge-spark.spark-2 {
+  left: 44%;
+  width: 3px;
+  height: 3px;
+  animation-delay: 1.1s;
+  animation-duration: 4.5s;
+}
+
+.forge-spark.spark-3 {
+  left: 56%;
+  animation-delay: 2.2s;
+  animation-duration: 4.0s;
+}
+
+.forge-spark.spark-4 {
+  left: 65%;
+  width: 3px;
+  height: 3px;
+  animation-delay: 0.6s;
+  animation-duration: 4.8s;
+}
+
+.forge-spark.spark-5 {
+  left: 50%;
+  width: 2.5px;
+  height: 2.5px;
+  animation-delay: 2.9s;
+  animation-duration: 3.5s;
+}
+
+.forge-cat-stage.mood-dispatching .forge-spark {
+  animation-duration: 1.5s;
+}
+
+.forge-cat-bubble {
+  margin-bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--forge-border-default);
+  background: rgba(28, 30, 39, 0.92);
+  color: var(--forge-ink-secondary);
+  font-size: 11.5px;
+  font-weight: 550;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  opacity: 0.78;
+  transform: translateY(2px);
+  transition:
+    opacity 200ms var(--forge-ease),
+    transform 200ms var(--forge-ease),
+    border-color 200ms var(--forge-ease);
+}
+
+.forge-cat-stage:hover .forge-cat-bubble,
+.forge-cat-bubble.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  border-color: var(--forge-accent-border);
+}
+
+.forge-cat-bubble-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--forge-accent);
+  box-shadow: 0 0 8px rgba(255, 107, 26, 0.85);
+}
+
+.forge-cat-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+}
+
+.forge-cat-avatar-btn {
+  position: relative;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.forge-cat-avatar-btn:hover:not(:disabled) {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.forge-cat-aura {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 84px;
+  height: 46px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 107, 26, 0.32) 0%,
+    rgba(255, 107, 26, 0.08) 55%,
+    transparent 100%
+  );
+  filter: blur(8px);
+  pointer-events: none;
+  animation: forgeCatAura 4s ease-in-out infinite;
+}
+
+.forge-cat-stage.mood-listening .forge-cat-aura,
+.forge-cat-stage.mood-dispatching .forge-cat-aura {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 128, 56, 0.48) 0%,
+    rgba(255, 107, 26, 0.14) 55%,
+    transparent 100%
+  );
+}
+
+.forge-cat-svg {
+  position: relative;
+  width: 108px;
+  height: 82px;
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
+}
+
+.forge-cat-body-group {
+  transform-origin: 60px 76px;
+  animation: forgeCatBreathe 3.8s ease-in-out infinite;
+}
+
+.forge-cat-stage.mood-listening .forge-cat-body-group {
+  animation: forgeCatListen 2.2s ease-in-out infinite;
+}
+
+.forge-cat-stage.mood-purring .forge-cat-body-group {
+  animation: forgeCatPurr 0.45s ease-in-out infinite;
+}
+
+.forge-cat-eyes {
+  transform-origin: 60px 36.5px;
+  animation: forgeCatBlink 5.2s ease-in-out infinite;
+}
+
+/* Collaborating Mini Cats */
+
+.forge-mini-cat {
+  width: 52px;
+  height: 44px;
+  margin-bottom: 4px;
+  opacity: 0.92;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.38));
+  animation: forgeMiniCatAppear 280ms var(--forge-ease), forgeMiniCatFloat 3.6s ease-in-out infinite;
+}
+
+.forge-mini-cat.is-right {
+  animation-delay: 0ms, 1.2s;
+}
+
+.forge-mini-cat svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.forge-cat-link-beam {
+  width: 28px;
+  height: 2px;
+  margin-bottom: 22px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 107, 26, 0.2),
+    rgba(255, 178, 89, 0.95),
+    rgba(255, 107, 26, 0.2)
+  );
+  background-size: 200% 100%;
+  animation: forgeBeamFlow 1.6s linear infinite;
+}
+
+.forge-cat-link-beam.is-parallel {
+  height: 6px;
+  background:
+    linear-gradient(90deg, rgba(255, 107, 26, 0.25), #ffbe55, rgba(255, 107, 26, 0.25)) top / 200% 2px no-repeat,
+    linear-gradient(90deg, rgba(255, 107, 26, 0.25), #ffbe55, rgba(255, 107, 26, 0.25)) bottom / 200% 2px no-repeat;
+}
+
+@keyframes forgeAmbientBreathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes forgeBorderSweep {
+  0% {
+    left: -48%;
+  }
+  100% {
+    left: 112%;
+  }
+}
+
+@keyframes forgePillPop {
+  0% {
+    transform: scale(0.95);
+  }
+  60% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes forgeDotPulse {
+  0%, 100% {
+    box-shadow: 0 0 6px rgba(48, 209, 88, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 12px rgba(48, 209, 88, 0.95);
+  }
+}
+
+@keyframes forgeArrowFlow {
+  0%, 100% {
+    opacity: 0.7;
+    transform: translateX(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+}
+
+@keyframes forgeButtonSheen {
+  0% {
+    left: -60%;
+  }
+  100% {
+    left: 135%;
+  }
+}
+
+@keyframes forgeSparkRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.7);
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(10px, -64px, 0) scale(0.25);
+  }
+}
+
+@keyframes forgeCatAura {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translateX(-50%) scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08);
+  }
+}
+
+@keyframes forgeCatBreathe {
+  0%, 100% {
+    transform: scaleY(1) translateY(0);
+  }
+  50% {
+    transform: scaleY(1.028) translateY(-1px);
+  }
+}
+
+@keyframes forgeCatListen {
+  0%, 100% {
+    transform: translateY(1px) scaleY(1);
+  }
+  50% {
+    transform: translateY(2.2px) scaleY(1.02);
+  }
+}
+
+@keyframes forgeCatPurr {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-1.5deg);
+  }
+}
+
+@keyframes forgeCatBlink {
+  0%, 44%, 48%, 94%, 98%, 100% {
+    transform: scaleY(1);
+  }
+  46%, 96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes forgeMiniCatAppear {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.85);
+  }
+  to {
+    opacity: 0.92;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes forgeMiniCatFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes forgeBeamFlow {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}

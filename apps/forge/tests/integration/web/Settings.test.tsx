@@ -1,0 +1,363 @@
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { App } from "../../../web/src/App";
+import { getModelSettingsForProviderChange } from "../../../web/src/features/settings/model-settings";
+import { shouldShowModelConfigurationStatus } from "../../../web/src/features/settings/status";
+
+describe("Settings", () => {
+  it("shows the active Project name editor in basic settings", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialPage="settings"
+        initialProjects={[
+          {
+            artifactStorageMode: "local-only",
+            createdAt: "2026-06-14T00:00:00.000Z",
+            dbStrategy: "sqlite",
+            id: "proj_test",
+            name: "Forge Ops",
+            updatedAt: "2026-06-14T00:00:00.000Z"
+          }
+        ]}
+      />
+    );
+
+    expect(markup).toContain("Project name");
+    expect(markup).toContain('value="Forge Ops"');
+    expect(markup).toContain("Save Project name");
+  });
+
+  it("does not repeat the settings page eyebrow inside the active settings panel", () => {
+    const markup = renderToStaticMarkup(<App initialPage="settings" />);
+
+    expect(markup.match(/Workspace preferences/g) ?? []).toHaveLength(1);
+  });
+
+  it("shows a Skill library in settings", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialPage="settings"
+        initialSettingsSection="skills"
+        initialSkills={[
+          {
+            body: "# Code Review",
+            createdAt: "2026-06-14T00:00:00.000Z",
+            description: "Reviews code changes.",
+            files: [{ content: "# Code Review", path: "SKILL.md" }],
+            id: "skl_code_review",
+            name: "Code Review",
+            projectId: "proj_test",
+            ref: "skill:code-review",
+            sourceUrl: "https://github.com/acme/forge-skills/tree/main/code-review",
+            storagePath: "/tmp/forge-skills/proj_test/code-review",
+            updatedAt: "2026-06-14T00:00:00.000Z"
+          }
+        ]}
+      />
+    );
+
+    expect(markup).toContain("Skill library");
+    expect(markup).toContain("Upload zip");
+    expect(markup).toContain("Import from link");
+    expect(markup).toContain("View Skill");
+    expect(markup).toContain("Update from source");
+    expect(markup).toContain("Linked source");
+    expect(markup).toContain("Delete Skill");
+    expect(markup).toContain("Code Review");
+    expect(markup).toContain("skill:code-review");
+    expect(markup).not.toContain("Skill body");
+  });
+
+  it("shows a zip-only Skill upload modal from the upload zip action", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialPage="settings"
+        initialSettingsSection="skills"
+        initialSkillUploadDialogOpen
+      />
+    );
+
+    expect(markup).toContain("Skill zip");
+    expect(markup).toContain("Choose zip");
+    expect(markup).not.toContain("Skill source URL");
+    expect(markup).not.toContain("GitHub tree, GitHub archive, raw SKILL.md, or zip URL");
+    expect(markup).toContain("Confirm upload");
+    expect(markup).not.toContain("Skill name");
+    expect(markup).not.toContain("Skill ref");
+    expect(markup).not.toContain("Skill body");
+  });
+
+  it("shows a link-only Skill import modal from the import link action", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialPage="settings"
+        initialSettingsSection="skills"
+        initialSkillUploadDialogOpen
+        initialSkillUploadMode="url"
+      />
+    );
+
+    expect(markup).toContain("Skill source URL");
+    expect(markup).toContain("GitHub tree, GitHub archive, raw SKILL.md, or zip URL");
+    expect(markup).toContain("Import from link");
+    expect(markup).not.toContain("Skill zip");
+    expect(markup).not.toContain("Choose zip");
+    expect(markup).not.toContain("Skill body");
+  });
+
+  it("shows a Skill file directory without inline preview content", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialSkillContentDialogOpen
+        initialPage="settings"
+        initialSelectedSkillId="skl_code_review"
+        initialSettingsSection="skills"
+        initialSkills={[
+          {
+            body: "# Code Review\n\nReview changes for behavioral regressions.",
+            createdAt: "2026-06-14T00:00:00.000Z",
+            description: "Reviews code changes.",
+            files: [
+              {
+                content: "# Code Review\n\nReview changes for behavioral regressions.",
+                path: "SKILL.md"
+              },
+              {
+                content: "Use the repository review checklist.",
+                path: "references/checklist.md"
+              }
+            ],
+            id: "skl_code_review",
+            name: "Code Review",
+            projectId: "proj_test",
+            ref: "skill:code-review",
+            sourceUrl: null,
+            storagePath: "/tmp/forge-skills/proj_test/code-review",
+            updatedAt: "2026-06-14T00:00:00.000Z"
+          }
+        ]}
+      />
+    );
+
+    expect(markup).toContain("File tree");
+    expect(markup).toContain("SKILL.md");
+    expect(markup).toContain("references/checklist.md");
+    expect(markup).not.toContain("Review changes for behavioral regressions.");
+    expect(markup).not.toContain("Use the repository review checklist.");
+  });
+
+  it("shows the model configuration warning when a saved Requirement is blocked", () => {
+    const timestamp = "2026-06-14T00:00:00.000Z";
+    const markup = renderToStaticMarkup(
+      <App
+        initialExecutionSettings={{
+          defaultExecutorType: "model-api",
+          modelBaseUrl: "https://api.openai.com/v1",
+          modelConfigured: false,
+          modelName: "gpt-4.1-mini",
+          modelProvider: "openai-compatible",
+          updatedAt: timestamp
+        }}
+        initialProjects={[
+          {
+            artifactStorageMode: "local-only",
+            createdAt: timestamp,
+            dbStrategy: "sqlite",
+            id: "proj_test",
+            name: "Project",
+            updatedAt: timestamp
+          }
+        ]}
+        initialRequirements={[
+          {
+            body: "Plan the requested work.",
+            createdAt: timestamp,
+            deletedAt: null,
+            errorMessage: null,
+            id: "req_test",
+            projectId: "proj_test",
+            status: "init",
+            title: "Plan work",
+            updatedAt: timestamp,
+            workflowFileId: "wf_requirement"
+          }
+        ]}
+      />
+    );
+
+    expect(markup).toContain("persistent-status-bar-danger");
+    expect(markup).toContain("Model planning is not configured");
+  });
+
+  it("shows one settings section at a time behind a left navigation", () => {
+    const markup = renderToStaticMarkup(<App initialPage="settings" />);
+
+    expect(markup).toContain('aria-label="Settings sections"');
+    expect(markup).toContain('aria-pressed="true"');
+    expect(markup).toContain("Basic settings");
+    expect(markup).toContain("Model settings");
+    expect(markup).toContain("Language");
+    expect(markup).not.toContain("Model base URL");
+    expect(markup).not.toContain("Local bridge");
+  });
+
+  it("lets the settings page fill the available shell width", () => {
+    const styles = readFileSync(
+      new URL("../../../web/src/styles/base/settings.css", import.meta.url),
+      "utf8"
+    );
+    const settingsPageRule = styles.match(/\.settings-page\s*\{[^}]+\}/)?.[0];
+
+    expect(settingsPageRule).toContain("width: 100%");
+    expect(settingsPageRule).not.toContain("max-width");
+  });
+
+  it("renders unified model settings listing configured CLI and API models with add modal", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialExecutionSettings={{
+          defaultExecutorType: "model-api",
+          defaultModelConfigId: "mc_api_1",
+          modelBaseUrl: "https://api.deepseek.com",
+          modelConfigs: [
+            {
+              apiKeyConfigured: true,
+              configured: true,
+              createdAt: "2026-06-15T00:00:00.000Z",
+              id: "mc_api_1",
+              kind: "model-api",
+              modelBaseUrl: "https://api.deepseek.com",
+              modelName: "deepseek-chat",
+              modelProvider: "deepseek",
+              name: "DeepSeek Chat",
+              updatedAt: "2026-06-15T00:00:00.000Z"
+            },
+            {
+              apiKeyConfigured: false,
+              configured: true,
+              createdAt: "2026-06-15T00:00:00.000Z",
+              id: "mc_cli_1",
+              kind: "local-cli",
+              localCliPermissionMode: "auto-approve",
+              localCliPreset: "claude",
+              name: "Claude Code",
+              updatedAt: "2026-06-15T00:00:00.000Z"
+            }
+          ],
+          modelConfigured: true,
+          modelName: "deepseek-chat",
+          modelProvider: "deepseek",
+          updatedAt: "2026-06-15T00:00:00.000Z"
+        }}
+        initialPage="settings"
+        initialSettingsSection="model"
+      />
+    );
+
+    expect(markup).toContain("Model settings");
+    expect(markup).toContain("Configured models");
+    expect(markup).toContain("DeepSeek Chat");
+    expect(markup).toContain("Claude Code");
+    expect(markup).toContain("+ Add model");
+    expect(markup).not.toContain("Local bridge");
+    expect(markup).not.toContain("Agent Binding");
+    expect(markup).not.toContain("settings-agent-proxy-panel");
+    expect(markup).not.toContain("forgecli bridge bind --server");
+    expect(markup).not.toContain("Language");
+  });
+
+  it("renders unified add model modal for both Local CLI and Model API", () => {
+    const cliMarkup = renderToStaticMarkup(
+      <App
+        initialModelEditorKind="local-cli"
+        initialPage="settings"
+        initialSettingsSection="model"
+      />
+    );
+    const apiMarkup = renderToStaticMarkup(
+      <App
+        initialModelEditorKind="model-api"
+        initialPage="settings"
+        initialSettingsSection="model"
+      />
+    );
+
+    expect(cliMarkup).toContain("settings-local-cli");
+    expect(cliMarkup).toContain("Local CLI (No Key)");
+    expect(cliMarkup).toContain("Model API (API Key)");
+    expect(cliMarkup).not.toContain("settings-model-api-panel");
+    expect(apiMarkup).toContain("settings-model-api-panel");
+    expect(apiMarkup).toContain("Save configuration");
+    expect(apiMarkup).toContain("Test connection");
+    expect(apiMarkup).not.toContain("Local bridge");
+  });
+
+  it("shows API key storage helper and configured status for saved model API configs", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialExecutionSettings={{
+          defaultExecutorType: "model-api",
+          modelBaseUrl: "https://api.deepseek.com",
+          modelConfigured: true,
+          modelName: "deepseek-chat",
+          modelProvider: "deepseek",
+          updatedAt: "2026-06-15T00:00:00.000Z"
+        }}
+        initialModelEditorKind="model-api"
+        initialPage="settings"
+        initialSettingsSection="model"
+      />
+    );
+
+    expect(markup).toContain("DeepSeek");
+    expect(markup).toContain("API Key saved");
+    expect(markup).toContain('class="settings-title-helper"');
+    expect(markup).not.toContain('class="form-helper">API keys are stored');
+  });
+
+  it("renders selectable mainstream model providers in model settings add modal", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialModelEditorKind="model-api"
+        initialPage="settings"
+        initialSettingsSection="model"
+      />
+    );
+
+    expect(markup).toContain("OpenAI");
+    expect(markup).toContain("Anthropic");
+    expect(markup).toContain("Google Gemini");
+    expect(markup).toContain("DeepSeek");
+    expect(markup).not.toContain("<select value=\"openai-compatible\" disabled");
+  });
+
+  it("updates model defaults when the selected provider changes", () => {
+    expect(getModelSettingsForProviderChange("anthropic")).toEqual({
+      modelBaseUrl: "https://api.anthropic.com/v1",
+      modelName: "claude-sonnet-4-20250514",
+      modelProvider: "anthropic"
+    });
+  });
+
+  it("keeps the model configuration warning visible after saved Requirements reload", () => {
+    expect(
+      shouldShowModelConfigurationStatus({
+        modelConfigured: false,
+        requirementCount: 1
+      })
+    ).toBe(true);
+    expect(
+      shouldShowModelConfigurationStatus({
+        modelConfigured: true,
+        requirementCount: 1
+      })
+    ).toBe(false);
+    expect(
+      shouldShowModelConfigurationStatus({
+        modelConfigured: false,
+        requirementCount: 0
+      })
+    ).toBe(false);
+  });
+});

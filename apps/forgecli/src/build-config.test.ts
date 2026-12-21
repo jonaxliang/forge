@@ -17,7 +17,7 @@ describe("forgecli build configuration", () => {
     const rootPackage = readJson(resolve(repositoryRoot, "package.json"));
 
     expect(rootPackage.scripts?.["build:forgecli"]).toBe(
-      "pnpm --filter @forge/forgecli build"
+      "pnpm --filter @forge/forgecli... build"
     );
   });
 

@@ -1,0 +1,167 @@
+/* 5. Requirement Composer, Clarification, Decomposition & Action Menus */
+
+.composer-form label {
+  color: var(--forge-ink-secondary);
+}
+
+.composer-form input,
+.composer-form select,
+.composer-form textarea {
+  border-color: var(--forge-border-default);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+}
+
+.composer-form input::placeholder,
+.composer-form textarea::placeholder {
+  color: var(--forge-ink-subtle);
+}
+
+.composer-form input:hover:not(:disabled),
+.composer-form select:hover:not(:disabled),
+.composer-form textarea:hover:not(:disabled) {
+  border-color: var(--forge-border-strong);
+}
+
+.composer-form input:focus-visible,
+.composer-form select:focus-visible,
+.composer-form textarea:focus-visible {
+  border-color: var(--forge-accent);
+  background: var(--forge-surface-base);
+}
+
+.workbench-drawer,
+.quick-actions-panel {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-panel);
+  background: var(--forge-surface-base);
+  color: var(--forge-ink-primary);
+  box-shadow: var(--forge-shadow-card);
+}
+
+.quick-action {
+  border: 1px solid var(--forge-border-default);
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-primary);
+  box-shadow: var(--forge-specular-top);
+}
+
+.quick-action:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-surface-hover);
+  color: var(--forge-ink-heading);
+  box-shadow: var(--forge-shadow-card);
+}
+
+.quick-action strong {
+  color: var(--forge-ink-heading);
+}
+
+.quick-action span {
+  color: var(--forge-ink-muted);
+}
+
+.quick-action-mark {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+}
+
+.requirement-actions-menu summary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--forge-accent-ring);
+}
+
+.requirement-actions-menu[open] summary {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-surface-hover);
+  color: var(--forge-ink-heading);
+}
+
+.requirement-actions-menu-panel {
+  border: 1px solid var(--forge-border-strong);
+  border-radius: var(--forge-radius-card);
+  background: rgba(24, 26, 34, 0.98);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.54);
+}
+
+.decomposition-running-panel,
+.clarification-question-panel,
+.requirement-action-summary {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+}
+
+.decomposition-running-panel strong {
+  color: var(--forge-ink-heading);
+}
+
+.decomposition-running-panel p,
+.decomposition-running-panel span,
+.requirement-action-summary span {
+  color: var(--forge-ink-muted);
+}
+
+.decomposition-editor {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-panel);
+  background: var(--forge-surface-inset);
+}
+
+.decomposition-editor-header {
+  border-bottom: 1px solid var(--forge-border-subtle);
+}
+
+.decomposition-editor-header strong {
+  color: var(--forge-ink-heading);
+}
+
+.decomposition-editor-header span {
+  color: var(--forge-ink-muted);
+}
+
+.decomposition-summary-field,
+.decomposition-item-editor label {
+  color: var(--forge-ink-secondary);
+}
+
+.decomposition-summary-field textarea,
+.decomposition-item-editor input,
+.decomposition-item-editor select,
+.decomposition-item-body-field textarea {
+  border-color: var(--forge-border-default);
+  background: var(--forge-surface-base);
+  color: var(--forge-ink-primary);
+}
+
+.decomposition-item-editor {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background:
+    linear-gradient(90deg, rgba(255, 107, 26, 0.08) 0, rgba(255, 107, 26, 0.08) 52px, transparent 52px),
+    var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
+}
+
+.decomposition-item-editor::before {
+  background: rgba(255, 107, 26, 0.32);
+}
+
+.decomposition-item-editor::after {
+  border: 3px solid var(--forge-surface-raised);
+  background: var(--forge-accent);
+  box-shadow: 0 0 0 1px var(--forge-accent-border);
+}
+
+.decomposition-item-editor legend {
+  border: 1px solid var(--forge-accent-border);
+  background: var(--forge-surface-inset);
+  color: #ffb085;
+}
+
+.decomposition-item-dependency-field .form-helper {
+  color: var(--forge-ink-muted);
+}

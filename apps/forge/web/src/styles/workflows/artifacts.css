@@ -1,0 +1,175 @@
+/* 8. Artifacts Page & Markdown Preview Modal (/artifacts) */
+
+.project-artifacts-section {
+  border-top-color: var(--forge-border-subtle);
+  border-bottom-color: var(--forge-border-subtle);
+  background: var(--forge-surface-base);
+}
+
+.project-artifact-row {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
+  padding: 12px 14px;
+  transition:
+    border-color var(--forge-duration-fast) var(--forge-ease),
+    background var(--forge-duration-fast) var(--forge-ease);
+}
+
+.project-artifact-row:hover {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-hover);
+}
+
+.project-artifact-meta {
+  color: var(--forge-ink-muted);
+}
+
+.artifact-file-button {
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-primary);
+  box-shadow: none;
+}
+
+.artifact-file-button:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: var(--forge-ink-heading);
+  box-shadow: none;
+  transform: none;
+}
+
+.artifact-file-button:active:not(:disabled) {
+  background: rgba(255, 107, 26, 0.24);
+}
+
+.artifact-file-extension {
+  border: 1px solid var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+}
+
+.artifact-file-name {
+  color: var(--forge-ink-heading);
+  font-weight: 650;
+}
+
+.project-artifact-format {
+  border: 1px solid var(--forge-info-border);
+  background: var(--forge-info-bg);
+  color: var(--forge-info-fg);
+  font-weight: 650;
+}
+
+.artifact-preview-backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.artifact-preview-meta {
+  border-bottom: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-muted);
+}
+
+.artifact-preview-body {
+  background: var(--forge-surface-base);
+  color: var(--forge-ink-primary);
+}
+
+.artifact-preview-body pre,
+.artifact-preview-raw pre {
+  color: var(--forge-ink-secondary);
+  font-family: var(--forge-font-mono);
+}
+
+.markdown-preview {
+  color: var(--forge-ink-secondary);
+}
+
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3,
+.markdown-preview h4,
+.markdown-preview strong {
+  color: var(--forge-ink-heading);
+}
+
+.markdown-preview h2 {
+  border-top: 1px solid var(--forge-border-subtle);
+}
+
+.markdown-preview p,
+.markdown-preview li {
+  color: var(--forge-ink-secondary);
+}
+
+.markdown-preview code {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+  color: #ffb085;
+}
+
+.markdown-preview a {
+  color: var(--forge-info-fg);
+}
+
+.markdown-preview pre {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+}
+
+.markdown-preview pre code {
+  border: 0;
+  background: transparent;
+  color: var(--forge-ink-primary);
+}
+
+.markdown-preview blockquote {
+  border-left: 3px solid var(--forge-accent-border);
+  border-radius: 0 8px 8px 0;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--forge-ink-secondary);
+}
+
+.markdown-preview hr {
+  background: var(--forge-border-subtle);
+}
+
+.markdown-task-list input {
+  accent-color: var(--forge-accent);
+}
+
+.markdown-table-wrap {
+  border: 1px solid var(--forge-border-default);
+}
+
+.markdown-preview th,
+.markdown-preview td {
+  border-bottom: 1px solid var(--forge-border-subtle);
+  color: var(--forge-ink-secondary);
+}
+
+.markdown-preview th {
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-heading);
+}
+
+.artifact-preview-raw {
+  border-top: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+}
+
+.artifact-preview-raw summary {
+  color: var(--forge-ink-secondary);
+}
+
+.artifact-preview-raw pre {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}

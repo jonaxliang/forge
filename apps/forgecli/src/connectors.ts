@@ -1,8 +1,53 @@
+import { buildLocalCliInvocation, localCliPresets, type LocalCliInvocation } from "@forge/core";
 import { spawn } from "node:child_process";
+import { accessSync, constants } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, join } from "node:path";
 import type { ForgeCliAgent } from "./state.js";
+
+export const cliPresetSpecs = localCliPresets
+  .filter((preset) => preset.id !== "custom")
+  .map(({ id, name, binary, candidatePaths }) => ({
+    id, label: name, binary, candidatePaths
+  }));
+
+export function discoverLocalCliPresets(env: NodeJS.ProcessEnv = process.env) {
+  const home = env.HOME?.trim() || homedir();
+  const pathDirs = (env.PATH ?? "")
+    .split(delimiter)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  return cliPresetSpecs.map((spec) => {
+    const candidates = [
+      ...spec.candidatePaths.map((entry) =>
+        entry.startsWith("~/") ? join(home, entry.slice(2)) : entry
+      ),
+      ...pathDirs.map((dir) => join(dir, spec.binary))
+    ];
+    let resolvedPath: string | null = null;
+
+    for (const candidate of candidates) {
+      try {
+        accessSync(candidate, constants.X_OK);
+        resolvedPath = candidate;
+        break;
+      } catch {
+        continue;
+      }
+    }
+
+    return {
+      ...spec,
+      installed: Boolean(resolvedPath),
+      resolvedPath
+    };
+  });
+}
 
 export type BridgeJobPayload = {
   id: string;
+  prompt?: string;
   nodeRun?: unknown;
   task?: unknown;
   workspace?: {
@@ -30,18 +75,42 @@ export async function executeAgent(
 }
 
 export async function executeCliAgent(
-  agent: Pick<ForgeCliAgent, "command" | "connector" | "name">,
+  agent: Pick<
+    ForgeCliAgent,
+    "command" | "connector" | "model" | "name" | "permissionMode" | "preset"
+  >,
   payload: BridgeJobPayload
 ): Promise<AgentExecutionResult> {
-  const command = splitCommand(agent.command);
+  const cwd = resolveJobWorktreePath(payload);
 
-  if (command.length === 0) {
+  if (agent.preset) {
+    const preset = cliPresetSpecs.find((spec) => spec.id === agent.preset);
+    if (!preset) {
+      throw new Error(`Unsupported CLI preset: ${agent.preset}`);
+    }
+    return runCliInvocation(buildLocalCliInvocation({
+      presetId: preset.id,
+      binaryPath: agent.command,
+      prompt: buildPromptFromBridgePayload(payload),
+      model: agent.model,
+      permissionMode: agent.permissionMode,
+      cwd
+    }));
+  }
+
+  const [command, ...args] = splitCommand(agent.command);
+  if (!command) {
     throw new Error(`Agent ${agent.name} has an empty command`);
   }
 
+  return runCliInvocation({ command, args, cwd, stdin: `${JSON.stringify(payload)}\n` });
+}
+
+function runCliInvocation({
+  command, args, cwd, stdin
+}: LocalCliInvocation): Promise<AgentExecutionResult> {
   return new Promise((resolve, reject) => {
-    const cwd = resolveJobWorktreePath(payload);
-    const child = spawn(command[0], command.slice(1), {
+    const child = spawn(command, args, {
       ...(cwd ? { cwd } : {}),
       stdio: ["pipe", "pipe", "pipe"]
     });
@@ -60,8 +129,18 @@ export async function executeCliAgent(
         stdout: stdout.join("")
       });
     });
-    child.stdin.end(`${JSON.stringify(payload)}\n`);
+
+    child.stdin.end(stdin ?? undefined);
   });
+}
+
+function buildPromptFromBridgePayload(payload: BridgeJobPayload): string {
+  const promptField = payload.prompt;
+  if (typeof promptField === "string" && promptField.trim()) {
+    return promptField.trim();
+  }
+
+  return `Execute this Forge workflow job and output only the deliverable:\n\n${JSON.stringify(payload, null, 2)}`;
 }
 
 function resolveJobWorktreePath(payload: BridgeJobPayload) {

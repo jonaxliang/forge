@@ -1,0 +1,239 @@
+/* 6. Task Card Run Groups, Node Run Rows, Dependency & Acceptance Panels */
+
+.task-run-controls,
+.run-history,
+.run-group-folded-note {
+  border-top-color: var(--forge-border-subtle);
+}
+
+.run-group-folded-note {
+  color: var(--forge-ink-muted);
+}
+
+.run-group {
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+  box-shadow: inset 3px 0 0 var(--forge-accent);
+  padding: 12px;
+}
+
+.run-group-history {
+  border-color: var(--forge-border-subtle);
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: inset 3px 0 0 var(--forge-ink-subtle);
+}
+
+.run-group-title span,
+.run-group-timestamp {
+  color: var(--forge-ink-muted);
+}
+
+.run-group-title strong {
+  color: var(--forge-ink-heading);
+}
+
+.run-group-scope {
+  border: 1px solid var(--forge-neutral-border);
+  background: var(--forge-neutral-bg);
+  color: var(--forge-ink-secondary);
+}
+
+.run-group-latest .run-group-scope {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb085;
+}
+
+.node-run-list {
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-surface-base);
+}
+
+.node-run-row {
+  border-bottom: 1px solid var(--forge-border-subtle);
+  color: var(--forge-ink-secondary);
+}
+
+.node-run-status {
+  color: var(--forge-ink-primary);
+  font-weight: 650;
+}
+
+.status-dot,
+.status-neutral {
+  background: var(--forge-ink-subtle);
+}
+
+.status-success {
+  background: var(--forge-success-fg);
+}
+
+.status-info {
+  background: var(--forge-info-fg);
+}
+
+.status-warning {
+  background: var(--forge-warning-fg);
+}
+
+.status-danger {
+  background: var(--forge-danger-fg);
+}
+
+.task-dependency-note {
+  border: 1px solid var(--forge-warning-border);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-warning-bg);
+  color: var(--forge-warning-fg) !important;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.task-acceptance-panel {
+  border: 1px solid var(--forge-success-border);
+  border-radius: var(--forge-radius-card);
+  background: rgba(48, 209, 88, 0.08);
+}
+
+.task-acceptance-heading span {
+  color: var(--forge-success-fg);
+}
+
+.task-acceptance-heading strong {
+  color: var(--forge-ink-heading);
+}
+
+.task-acceptance-output {
+  color: var(--forge-ink-secondary);
+}
+
+.task-review button {
+  box-shadow: var(--forge-specular-top);
+}
+
+.task-review button:not(:disabled):hover {
+  border-color: var(--forge-border-strong);
+  box-shadow: var(--forge-specular-top);
+  transform: none;
+}
+
+/* 7. Workflow Run Detail Modal */
+
+.workflow-run-detail-header {
+  border-bottom: 1px solid var(--forge-border-subtle);
+  background: rgba(28, 30, 39, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.workflow-run-detail-summary {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-inset);
+}
+
+.workflow-run-detail-summary span {
+  color: var(--forge-ink-muted);
+}
+
+.workflow-run-detail-summary strong {
+  color: var(--forge-ink-heading);
+}
+
+.workflow-run-detail-node {
+  border: 1px solid var(--forge-border-default);
+  background: var(--forge-surface-raised);
+}
+
+.workflow-run-detail-node-active {
+  border-color: var(--forge-accent-border);
+  background: linear-gradient(180deg, rgba(255, 107, 26, 0.08) 0%, var(--forge-surface-raised) 100%);
+  box-shadow: inset 3px 0 0 var(--forge-accent);
+}
+
+.workflow-run-detail-node-index {
+  border: 1px solid var(--forge-border-default);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-secondary);
+}
+
+.workflow-run-detail-node-header h3 {
+  color: var(--forge-ink-heading);
+}
+
+.workflow-run-detail-grid section,
+.workflow-run-detail-definition section,
+.workflow-run-detail-trace {
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-surface-inset);
+}
+
+.workflow-run-detail-node h4 {
+  color: var(--forge-ink-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.workflow-run-detail-node p,
+.workflow-run-detail-node li,
+.workflow-run-detail-node dd {
+  color: var(--forge-ink-primary);
+}
+
+.workflow-run-detail-trace dt {
+  color: var(--forge-ink-subtle);
+}
+
+.workflow-run-detail-trace p {
+  color: var(--forge-ink-muted);
+}
+
+.workflow-run-detail-trace-block {
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-base);
+}
+
+.workflow-run-detail-trace-block strong {
+  color: var(--forge-ink-secondary);
+}
+
+.workflow-run-detail-trace-block pre {
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.26);
+  color: var(--forge-ink-primary);
+  padding: 10px;
+}
+
+.workflow-run-detail-trace-error {
+  border-color: var(--forge-danger-border);
+  background: rgba(255, 69, 58, 0.1);
+}
+
+.workflow-run-detail-trace-error strong {
+  color: var(--forge-danger-fg);
+}
+
+.workflow-run-detail-trace-error pre {
+  border-color: var(--forge-danger-border);
+  background: rgba(0, 0, 0, 0.32);
+  color: #ffb4ae;
+}
+
+.workflow-run-detail-retry-panel {
+  border: 1px solid var(--forge-accent-border);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-accent-soft);
+}
+
+.workflow-run-detail-retry-panel strong {
+  color: #ffb085;
+}
+
+.workflow-run-detail-retry-panel p {
+  color: var(--forge-ink-secondary);
+}

@@ -1,0 +1,48 @@
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep list rows and control hit areas stationary during a press. */
+  :where(button:enabled, summary, .forge-list-item.is-interactive):active {
+    animation: forgePress 100ms ease-out forwards;
+  }
+
+  .forge-segmented__item.is-active::after {
+    animation: forgeIndicatorIn var(--forge-duration-base) var(--forge-ease);
+  }
+
+  .composer-pickers .workspace-icon:last-child {
+    transition: transform var(--forge-duration-fast) var(--forge-ease);
+  }
+
+  /* Workflow Mode also mounts content outside the page header. */
+  .studio-shell > :is(.progress-ribbon, .studio-workspace),
+  .modal-backdrop:not([data-motion-scope]) > :is(.model-config-modal, .project-create-dialog),
+  .git-changes-panel {
+    animation: forgeSurfaceIn var(--forge-duration-base) var(--forge-ease);
+  }
+
+  .git-changes-panel {
+    --forge-enter-offset: 6px 0;
+  }
+
+  .codex-composer-card > :is(.strategy-picker, .codex-model-section, .task-strategy, .detected-verify-strip, .codex-advanced-row),
+  .codex-workspace-editor-stack,
+  .agent-team,
+  .workspace-picker-list,
+  .model-config-cli-fields,
+  .model-config-api-fields,
+  .workflow-run-detail-retry-panel,
+  details[open] > :not(summary) {
+    animation: forgeSurfaceIn var(--forge-duration-fast) var(--forge-ease);
+  }
+}
+
+@keyframes forgeSurfaceIn {
+  from { opacity: 0.55; translate: var(--forge-enter-offset, 0 4px); }
+}
+
+@keyframes forgePress {
+  to { filter: brightness(0.84); }
+}
+
+@keyframes forgeIndicatorIn {
+  from { opacity: 0; scale: 0.4 1; }
+}

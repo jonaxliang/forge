@@ -1,0 +1,471 @@
+import { userError } from "../../shared/user-error";
+import { useEffect, useMemo, useState } from "react";
+import {
+  acceptTask, cancelTaskWorkflowRun, deleteDirectTask, getProjectGitStatus,
+  listTaskWorkflowRuns, runDirectTask, submitTaskFeedback,
+  type DetectedLocalCli, type ExecutionSettings, type Project, type ProjectGitStatus,
+  type Task, type WorkflowRunWithNodes
+} from "@forge/sdk";
+import { ForgeAlert } from "@forge/ui";
+import { useViewTransition } from "../../shared/components/Motion";
+import { TaskReview } from "./TaskReview";
+import { GitChangesPanel } from "../workspace";
+import { TaskThreadHeader } from "./TaskThreadHeader";
+import { TaskModelSwitcher, useTaskModelSwitcher } from "./TaskModelSwitcher";
+import { TaskWorkspaceBar } from "./TaskWorkspaceBar";
+import { TaskFollowUp } from "./TaskFollowUp";
+import { useTaskModels } from "./task-models";
+import { TaskList, useTaskList } from "./TaskList";
+import { readLocal, saveLocal, useDraft } from "./task-drafts";
+import { TaskConversation } from "./TaskConversation";
+import { TaskComposer, useTaskComposerDraft, type TaskNotice } from "./TaskComposer";
+
+type TaskModeWorkspaceProps = {
+  locale: "zh" | "en";
+  project: Project | null;
+  tasks: Task[];
+  reconnectVersion?: number;
+  workflowRunsByTaskId: Record<string, WorkflowRunWithNodes[]>;
+  localClis: DetectedLocalCli[];
+  executionSettings: ExecutionSettings | null;
+  onTaskCreated: (task: Task) => void;
+  onTaskUpdated: (task: Task) => void;
+  onTaskDeleted: (taskId: string) => void;
+  onWorkflowRunsUpdated: (
+    taskId: string,
+    runs: WorkflowRunWithNodes[]
+  ) => void;
+  onOpenSettings: () => void;
+  onCreateProject: () => void;
+  onProjectUpdated?: (project: Project) => void;
+};
+
+export function TaskModeWorkspace({
+  locale,
+  project,
+  tasks,
+  reconnectVersion,
+  workflowRunsByTaskId,
+  localClis,
+  executionSettings,
+  onTaskCreated,
+  onTaskUpdated,
+  onTaskDeleted,
+  onWorkflowRunsUpdated,
+  onOpenSettings,
+  onCreateProject,
+  onProjectUpdated
+}: TaskModeWorkspaceProps) {
+  const isZh = locale === "zh";
+
+
+  // View state: "new" (Codex-style centered new task composer) vs selected task thread
+  const scope = "forge:tasks:" + project?.id;
+  const [initialThread] = useState(() => {
+    const query = typeof window === "undefined" ? null : new URLSearchParams(window.location?.search);
+    const linkedProject = query?.get("project");
+    if (linkedProject && (linkedProject === project?.id || linkedProject === project?.shortId)) {
+      const thread = query?.get("task");
+      if (thread) return tasks.find(task => task.taskNumber?.toString() === thread)?.id ?? thread;
+    }
+    return readLocal<string>(scope + ":thread", "");
+  });
+  const [isComposingNew, setIsComposingNew] = useState(
+    () => initialThread ? initialThread === "new" : tasks.length === 0
+  );
+  const [selectedTaskId, setSelectedTaskId] = useState<string>(() => {
+    if (initialThread) return initialThread;
+    if (tasks.length === 0) {
+      return "";
+    }
+    return (
+      [...tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+        ?.id ?? ""
+    );
+  });
+
+  const [followUpFeedback, setFollowUpFeedback] = useDraft(scope + ":feedback:" + selectedTaskId);
+
+  const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
+  const [notice, setNotice] = useState<TaskNotice>(null);
+
+  // Workspace directory & Git Changes state
+  const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null);
+  const [isLoadingGitStatus, setIsLoadingGitStatus] = useState(false);
+  const [isGitPanelOpen, setIsGitPanelOpen] = useState(false);
+  const [isEditingWorkspacePath, setIsEditingWorkspacePath] = useState(false);
+
+  const models = useTaskModels(executionSettings, localClis, isZh);
+  const { modelChoices } = models;
+  const draft = useTaskComposerDraft(project, scope, modelChoices, executionSettings, localClis.length);
+
+  const list = useTaskList(tasks);
+  const { sortedTasks, filteredTasks, readyInitTasks } = list;
+
+  useEffect(() => {
+    if (isComposingNew || !sortedTasks.length) {
+      return;
+    }
+    if (selectedTaskId && sortedTasks.some((t) => t.id === selectedTaskId)) {
+      return;
+    }
+    const linked = sortedTasks.find(task => task.taskNumber?.toString() === selectedTaskId);
+    const fallback = linked?.id ?? filteredTasks[0]?.id ?? sortedTasks[0]?.id ?? "";
+    if (fallback) {
+      setSelectedTaskId(fallback);
+    } else {
+      setIsComposingNew(true);
+    }
+  }, [filteredTasks, isComposingNew, selectedTaskId, sortedTasks]);
+
+  const selectedTask = isComposingNew
+    ? null
+    : sortedTasks.find((task) => task.id === selectedTaskId) ?? null;
+  const taskViewRef = useViewTransition<HTMLDivElement>(selectedTask?.id);
+
+  useEffect(() => {
+    if (!selectedTask?.id) return;
+    let cancelled = false;
+    void listTaskWorkflowRuns(selectedTask.id)
+      .then((runs) => {
+        if (!cancelled && runs.length > 0) {
+          onWorkflowRunsUpdated(selectedTask.id, runs);
+        }
+      })
+      .catch(() => {
+        // ignore offline test errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTask?.id, reconnectVersion]);
+
+  useEffect(() => {
+    if (!project || (!isComposingNew && !selectedTask) || typeof window === "undefined") return;
+    const thread = isComposingNew ? "new" : selectedTaskId;
+    saveLocal(scope + ":thread", thread);
+    const url = new URL(window.location.href);
+    url.searchParams.set("project", project.shortId ?? project.id);
+    url.searchParams.set("task", selectedTask?.taskNumber?.toString() ?? thread);
+    window.history.replaceState(window.history.state, "", url);
+  }, [scope, project?.id, project?.shortId, selectedTask?.id, selectedTask?.taskNumber, isComposingNew, selectedTaskId]);
+
+  const selectedRuns = useMemo(() => {
+    if (!selectedTask) {
+      return [];
+    }
+    const runs = workflowRunsByTaskId[selectedTask.id] ?? [];
+    return [...runs].sort((left, right) =>
+      left.workflowRun.createdAt.localeCompare(right.workflowRun.createdAt)
+    );
+  }, [selectedTask, workflowRunsByTaskId]);
+  const latestRun = selectedRuns.at(-1) ?? null;
+
+  const refreshGitStatus = (projectId: string) => {
+    setIsLoadingGitStatus(true);
+    void getProjectGitStatus(projectId)
+      .then((status) => {
+        setGitStatus(status);
+      })
+      .catch(() => {
+        // ignore offline / SSR test environments
+      })
+      .finally(() => {
+        setIsLoadingGitStatus(false);
+      });
+  };
+
+  useEffect(() => {
+    if (!project?.id) {
+      setGitStatus(null);
+      return;
+    }
+    refreshGitStatus(project.id);
+  }, [project?.id, project?.workspacePath, selectedTask?.status, latestRun?.workflowRun.status]);
+
+  function setTaskBusy(taskId: string, busy: boolean) {
+    setBusyTaskIds((prev) => {
+      const next = new Set(prev);
+      if (busy) next.add(taskId);
+      else next.delete(taskId);
+      return next;
+    });
+  }
+
+  const editor = useTaskModelSwitcher({
+    selectedTask, models, locale, setTaskBusy, onTaskUpdated, setNotice
+  });
+
+  if (!project) {
+    return (
+      <section className="codex-empty-shell">
+        <div className="codex-empty-card">
+          <p className="studio-label">
+            {isZh ? "TASK MODE · 任务工作台" : "TASK MODE"}
+          </p>
+          <h2>
+            {isZh
+              ? "先创建一个项目，再开始派发任务"
+              : "Create a Project to start dispatching tasks"}
+          </h2>
+          <p>
+            {isZh
+              ? "像 Codex 桌面端一样点击新建任务，自由指定单个本机 CLI / 模型执行，或勾选多个模型进行接力协作与并行对比。"
+              : "Click New Task to dispatch work to a single Local CLI / Model API, or combine multiple models in sequential handoff or parallel comparison."}
+          </p>
+          <button onClick={onCreateProject} type="button">
+            {isZh ? "创建第一个项目" : "Create First Project"}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  function handleOpenNewTaskCanvas() {
+    setIsComposingNew(true);
+    setNotice(null);
+    setTimeout(() => {
+      draft.promptInputRef.current?.focus();
+    }, 0);
+  }
+
+  function handleSelectTaskThread(taskId: string) {
+    setIsComposingNew(false);
+    setSelectedTaskId(taskId);
+    setNotice(null);
+  }
+
+  async function handleRunTask(task: Task, feedback?: string, consume = false) {
+    setTaskBusy(task.id, true);
+    setNotice(null);
+    try {
+      const started = consume
+        ? await submitTaskFeedback(task.id, { consumePending: true })
+        : feedback
+          ? await submitTaskFeedback(task.id, { feedback: feedback.trim() })
+          : await runDirectTask(task.id);
+      onTaskUpdated(started.task);
+      if (!("queued" in started)) {
+        onWorkflowRunsUpdated(task.id, [{
+          nodeRuns: started.nodeRuns,
+          workflowRun: started.workflowRun
+        }]);
+      }
+      if (feedback && feedback === followUpFeedback) {
+        setFollowUpFeedback("");
+      }
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: userError(error, locale, isZh ? "启动任务失败" : "Failed to run task")
+      });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
+  async function handleRunAllReady() {
+    for (const task of readyInitTasks) {
+      void handleRunTask(task);
+    }
+  }
+
+  async function handleAcceptTask(task: Task) {
+    setTaskBusy(task.id, true);
+    try {
+      const accepted = await acceptTask(task.id);
+      onTaskUpdated(accepted);
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: userError(error, locale, isZh ? "验收任务失败" : "Failed to accept task")
+      });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
+  async function handleCancelRun(task: Task, workflowRunId: string) {
+    setTaskBusy(task.id, true);
+    try {
+      const cancelled = await cancelTaskWorkflowRun(task.id, workflowRunId);
+      onTaskUpdated(cancelled.task);
+      onWorkflowRunsUpdated(task.id, [{
+        nodeRuns: cancelled.nodeRuns,
+        workflowRun: cancelled.workflowRun
+      }]);
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: userError(error, locale, isZh ? "取消运行失败" : "Failed to cancel run")
+      });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
+  async function handleDeleteTask(task: Task) {
+    setTaskBusy(task.id, true);
+    try {
+      await deleteDirectTask(task.id);
+      onTaskDeleted(task.id);
+      if (selectedTaskId === task.id) {
+        setSelectedTaskId("");
+      }
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: userError(error, locale, isZh ? "删除任务失败" : "Failed to delete task")
+      });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
+  return (
+    <div className="codex-workspace" data-testid="task-mode-workspace">
+      <TaskList
+        isZh={isZh}
+        list={list}
+        isComposingNew={isComposingNew}
+        selectedTask={selectedTask}
+        onNew={handleOpenNewTaskCanvas}
+        onSelect={handleSelectTaskThread}
+        onRunAll={handleRunAllReady}
+      />
+
+      {/* Right Main Stage: Workspace & Git Context Bar + Composer / Active Task Thread + Git Diff Panel */}
+      <section
+        className={`codex-stage${isGitPanelOpen ? " has-git-panel" : ""}`}
+        aria-label={
+          isComposingNew
+            ? isZh
+              ? "新建任务画布"
+              : "New Task Composer"
+            : isZh
+              ? "任务执行详情"
+              : "Task Execution Thread"
+        }
+      >
+        <TaskWorkspaceBar
+          locale={locale}
+          project={project}
+          gitStatus={gitStatus}
+          isEditingWorkspacePath={isEditingWorkspacePath}
+          setIsEditingWorkspacePath={setIsEditingWorkspacePath}
+          isGitPanelOpen={isGitPanelOpen}
+          setIsGitPanelOpen={setIsGitPanelOpen}
+          refreshGitStatus={refreshGitStatus}
+          onProjectUpdated={onProjectUpdated}
+          setNotice={setNotice}
+        />
+
+        <div className="codex-stage-split">
+          <div className="codex-stage-primary" ref={taskViewRef}>
+            {isComposingNew || !selectedTask ? (
+              <TaskComposer
+                draft={draft}
+                models={models}
+                project={project}
+                locale={locale}
+                gitStatus={gitStatus}
+                notice={notice}
+                setNotice={setNotice}
+                onOpenSettings={onOpenSettings}
+                onEditWorkspacePath={() => setIsEditingWorkspacePath(true)}
+                onProjectUpdated={onProjectUpdated}
+                onCreated={(task) => {
+                  onTaskCreated(task);
+                  handleSelectTaskThread(task.id);
+                }}
+                onStarted={(task, run) => {
+                  onTaskUpdated(task);
+                  onWorkflowRunsUpdated(task.id, [run]);
+                }}
+              />
+            ) : (
+              /* Active Task Chat Window */
+              <div
+                className={`codex-thread-view${
+                  selectedTask.status === "running" ? " is-running" : ""
+                }`}
+              >
+                <div className="codex-thread-ambient" aria-hidden="true" />
+                <TaskThreadHeader
+                  key={selectedTask.id}
+                  selectedTask={selectedTask}
+                  busy={busyTaskIds.has(selectedTask.id)}
+                  isZh={isZh}
+                  openTaskModelDialog={editor.openTaskModelDialog}
+                  handleAcceptTask={handleAcceptTask}
+                  handleRunTask={handleRunTask}
+                  handleDeleteTask={handleDeleteTask}
+                />
+                <TaskModelSwitcher
+                  editor={editor}
+                  selectedTask={selectedTask}
+                  busy={busyTaskIds.has(selectedTask.id)}
+                  onOpenSettings={onOpenSettings}
+                />
+
+                {notice ? (
+                  <ForgeAlert
+                    dismissLabel={isZh ? "关闭提示" : "Dismiss"}
+                    onDismiss={() => setNotice(null)}
+                    tone={notice.tone}
+                  >
+                    {notice.text}
+                  </ForgeAlert>
+                ) : null}
+
+                <TaskConversation
+                  scope={scope}
+                  locale={locale}
+                  selectedTask={selectedTask}
+                  selectedRuns={selectedRuns}
+                  isBusy={busyTaskIds.has(selectedTask.id)}
+                  onRetry={handleRunTask}
+                >
+                  <TaskReview key={selectedTask.id + latestRun?.workflowRun.id} task={selectedTask} run={latestRun} isZh={isZh}
+                    projectShortId={project?.shortId}
+                    parentNumber={tasks.find(task => task.id === selectedTask.execution?.parentId)?.taskNumber}
+                    onFork={fork => { onTaskCreated(fork); handleSelectTaskThread(fork.id); }}
+                    onUpdate={updated => { onTaskUpdated(updated); refreshGitStatus(project.id); }} onContinue={feedback => void handleRunTask(selectedTask, feedback)}
+                    onConsume={() => void handleRunTask(selectedTask, undefined, true)} />
+                </TaskConversation>
+
+                <TaskFollowUp
+                  selectedTask={selectedTask}
+                  latestRun={latestRun}
+                  busy={busyTaskIds.has(selectedTask.id)}
+                  isZh={isZh}
+                  isEditingTaskModels={editor.isEditingTaskModels}
+                  followUpFeedback={followUpFeedback}
+                  setFollowUpFeedback={setFollowUpFeedback}
+                  openTaskModelDialog={editor.openTaskModelDialog}
+                  handleRunTask={handleRunTask}
+                  handleCancelRun={handleCancelRun}
+                />
+              </div>
+            )}
+          </div>
+          {isGitPanelOpen ? (
+            <GitChangesPanel
+              activeTaskTitle={
+                selectedTask?.title ?? (draft.title || null)
+              }
+              gitStatus={gitStatus}
+              isLoading={isLoadingGitStatus}
+              locale={locale}
+              onClose={() => setIsGitPanelOpen(false)}
+              onEditWorkspacePath={() => setIsEditingWorkspacePath(true)}
+              onRefresh={() => refreshGitStatus(project.id)}
+              onStatusUpdated={(nextStatus) => setGitStatus(nextStatus)}
+              projectId={project.id}
+            />
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}

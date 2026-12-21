@@ -5,7 +5,7 @@
 
 ## 总体判断
 
-Forge 第一版采用 Web Server + Local Agent Bridge 架构，不做桌面 App 优先。Forge 是 Web 控制平面，Local Agent Bridge 是本地常驻 daemon，`forgecli` 是本地命令行客户端，用于启动 daemon、绑定 Forge Server、注册本地 agent 并查看状态。
+Forge Server 统一托管 Web 控制台与 API，负责任务编排和执行。用户在控制台选择模型 API 或服务端本机的 Agent CLI。独立工具 `forgecli` 管理自己的本地 Agent 注册表。
 
 ## 核心技术栈
 
@@ -23,18 +23,18 @@ Schema: Zod
 ORM: Drizzle
 Database: SQLite
 Realtime: SSE first
-CLI/Bridge: Node.js daemon, binary name forgecli
-Testing: Vitest; Playwright dependency reserved for E2E coverage
+CLI: Node.js, binary name forgecli
+Testing: Vitest + Playwright (Chromium)
 ```
 
 ## Monorepo 结构
 
 ```text
 apps/forge
-  Forge 主体，包含 Hono API Server 和 React + Vite Web 控制台源码。Server 负责 HTTP API、SSE、workflow orchestration、DB persistence、bridge job queue，并在生产态托管 Web 控制台。
+  Forge 主体，包含 Hono API Server 和 React + Vite Web 控制台源码。Server 负责 HTTP API、SSE、工作流编排、持久化和本机执行，并在生产态托管 Web 控制台。
 
 apps/forgecli
-  `forgecli` 命令行工具，负责启动和管理 Local Agent Bridge daemon，并提供本地诊断命令。
+  提供本地 Agent 发现、注册、列表和诊断命令。
 
 packages/core
   纯领域逻辑：`.wf` 类型、Zod schema、DAG planning、Node Status 状态机、Exit Criteria 类型、Artifact domain 类型。
@@ -43,33 +43,41 @@ packages/db
   SQLite、Drizzle schema、migration 和 repository 实现。
 
 packages/sdk
-  Agent Connector SDK、Workflow File loader、Artifact Publisher extension point。
+  TypeScript 客户端，封装 HTTP 请求与 SSE 事件类型。
 
 packages/ui
   清爽、专业、低噪音的共享 UI 组件。
 ```
 
-## Web Server 与 Bridge 模型
+## 代码目录与依赖方向
+
+| 目录 | 职责 |
+| --- | --- |
+| `apps/forge/src/app.ts`、`server/`、`config/` | 组装服务、依赖和运行配置 |
+| `apps/forge/src/routes/` | 注册 HTTP 路由，调用业务模块 |
+| `apps/forge/src/orchestration/`、`execution/`、`workspace/` | 分别负责流程编排、执行和工作区操作，避免反向引用路由 |
+| `apps/forge/src/realtime/`、`integrations/` | SSE 和外部集成 |
+| `apps/forge/web/src/app/`、`features/`、`shared/` | 导航与偏好、业务功能、跨功能组件和工具，由 App.tsx 组装 |
+| `apps/forge/web/src/i18n/`、`styles/` | 双语文案和按层叠顺序加载的样式 |
+| `packages/core/src/` | 按 workflow、agent、artifact 和 scheduling 组织纯领域逻辑 |
+| `packages/db/src/` | schema、migrations、repositories 和 mappers 分开维护 |
+| `packages/sdk/src/` | api 提供请求方法，types 定义接口与实时事件 |
+
+跨包引用使用公开入口。单元测试与实现放在一起，跨模块测试集中在 `apps/forge/tests/integration/`。
+
+## 执行与恢复
 
 ```text
-Browser
-  -> Forge Server
-    -> DB
-    -> Workflow Engine
-    -> SSE events
-    -> Bridge job queue
-
-forgecli
-  -> starts Local Agent Bridge daemon
-
-Local Agent Bridge daemon
-  -> outbound connect to Forge Server
-  -> register / heartbeat / subscribe jobs
-  -> execute local agent via MCP or CLI
-  -> send node events / logs / artifact refs back
+浏览器 → Forge Server（HTTP + SSE，端口 3001）
+           ├── SQLite
+           └── 任务工作流编排 → 模型 API / 本机 Agent CLI
 ```
 
-Forge Server 不反连用户本机。Bridge 主动连接 Server，避免内网穿透、本机端口暴露和复杂网络配置。
+任务执行状态在服务端持久化。启动恢复与页面读取分离。每次节点执行单独控制超时和进度写入，重试开始后忽略上一次的迟到输出。只有当前仍在运行的任务工作流可以取消。
+
+Workflow Run 与初始 Node Run 集合在同一个 SQLite 事务内创建，提交后才发布创建事件。服务重启时，Workflow Mode 核对持久化的节点和依赖，继续调度符合条件的节点，保留人工评审暂停，并为已完成的运行补写终态。节点集合或依赖与定义不一致时，运行标记为失败。已经成功的节点不会重跑，中断时仍在执行的节点可能再次调用外部工具。直接执行的 Task 仍按中断失败处理，需要检查工作区后再重试。
+
+远端 Bridge 属于跨机器部署规划。按 [ADR 0009](adr/0009-local-bridge-outbound-connection.md)，Bridge 应主动连接 Forge Server，服务端不得反连用户机器。
 
 ## `.wf` 工作流文件
 
@@ -112,7 +120,7 @@ nodes:
 
 ## 数据库策略
 
-当前版本只实现 SQLite。项目记录、工作流定义、节点输出、本地桥接输出和执行配置
+当前版本只实现 SQLite。项目记录、工作流定义、节点输出和执行配置
 都由 Forge Server 保存到同一个 SQLite 数据库。Postgres、MySQL 和云端产物存储
 尚未实现，也不在当前 UI 中作为可选后端展示。
 
@@ -126,55 +134,30 @@ nodes:
 
 ## 实时通信
 
-Web 前端使用 SSE 接收服务端事件：
+Web 控制台通过 `GET /api/events` 订阅任务、需求、任务工作流和节点执行的更新。完整事件类型见 [SDK RealtimeEvent](../packages/sdk/src/types/realtime.ts)。HTTP 操作与 SSE 事件可能以不同顺序到达，客户端按记录 ID 合并。
+
+SSE 重新连接后，控制台重新请求 Task、Requirement、拆解结果、当前 Project 的运行摘要和已打开的运行详情。客户端使用时间戳与请求开始时的快照合并数据，保留请求期间的编辑和新事件。服务端不保存 SSE 重放队列。
+
+任务工作流的控制请求包括
 
 ```text
-node.status.changed
-log.chunk
-artifact.created
-exit.reviewed
-human.review.waiting
-run.completed
+POST /api/tasks/:id/workflow-runs
+POST /api/tasks/:taskId/workflow-runs/:workflowRunId/cancel
+POST /api/tasks/:taskId/workflow-runs/:workflowRunId/node-runs/:nodeRunId/retry
+POST /api/tasks/:taskId/workflow-runs/:workflowRunId/node-runs/:nodeRunId/review
 ```
 
-用户操作走 HTTP API：
+## Agent Connector 与 `forgecli`
 
-```text
-POST /api/runs/:id/start
-POST /api/node-runs/:id/rerun
-POST /api/node-runs/:id/approve
-POST /api/node-runs/:id/request-changes
-```
-
-## Agent Connector
-
-第一版 connector 策略：
-
-```text
-MCP Connector: 优先路径，适配 Codex 等 MCP server
-CLI Connector: 兜底路径，适配可通过命令调用的本地 agent
-HTTP/SSE Connector: 后续支持本地或远端常驻 bridge
-A2A Connector: 未来支持 richer agent-to-agent interoperability
-```
-
-## `forgecli`
-
-CLI 命令建议：
+在 Web 控制台配置模型和本机 CLI。命令行工具支持本地登记 CLI 和 MCP 连接参数，登记操作不会同步到 Forge Server，也不会启动常驻进程。
 
 ```bash
-forgecli bridge start
-forgecli bridge stop
-forgecli bridge status
-forgecli bridge bind --server http://localhost:3001
-
-forgecli agent list
-forgecli agent add codex --connector mcp --command "codex mcp-server"
-
-forgecli doctor
-forgecli logs
+pnpm build:forgecli
+apps/forgecli/dist/index.js doctor
+apps/forgecli/dist/index.js agent discover
+apps/forgecli/dist/index.js agent add codex --preset codex
+apps/forgecli/dist/index.js agent list
 ```
-
-MVP 必须支持 macOS 和 Linux，Windows 尽量兼容但不阻塞首版。
 
 ## UI 原则
 
@@ -190,15 +173,14 @@ packages/core:
   Vitest 覆盖 .wf parser、DAG、状态机、retry、exit criteria 类型。
 
 apps/forge:
-  Vitest + Hono test client 覆盖 API、workflow orchestration、SSE event 生成、bridge job queue。
-  Vitest + Testing Library 覆盖关键 Web 组件行为。
+  Vitest + Hono test client 覆盖 API、编排、SSE 事件生成和本机执行。
+  Vitest 覆盖关键 Web 组件行为。
 
 apps/forgecli:
-  Vitest + execa 覆盖 forgecli 参数解析、配置写入、bridge 状态命令。
+  Vitest 覆盖命令参数、本地配置写入、文档示例和 CLI 调用。
 
 E2E:
-  当前没有维护中的 Playwright E2E 套件；加入后应覆盖 Project、Requirement、
-  Task、Workflow Run 和 SSE 的关键路径。
+  apps/forge/tests/e2e 使用 Playwright 和内存仓库，验证 Task 的创建和删除通过 SSE 同步到两个模式。
 ```
 
 ## 当前已确认决策
@@ -210,7 +192,6 @@ E2E:
 - `.wf` YAML-like 文件作为 workflow 核心定义。
 - Workflow engine 放在 `packages/core`，保持纯逻辑。
 - Web 实时用 SSE first。
-- Local Agent Bridge 主动连接 Server。
-- `forgecli` 管理常驻 daemon。
+- Forge Server 调用模型 API 或本机 Agent CLI，`forgecli` 独立管理本地注册表。
 - UI 使用仓库内组件和 CSS。
-- 当前测试采用 Vitest；Playwright E2E 覆盖仍待补充。
+- Vitest 覆盖单元与集成测试，Playwright 验证浏览器中的实时同步。

@@ -1,148 +1,60 @@
-# AGENTS.md
+# Forge agent guide
 
-This file is the working agreement for AI agents in this repository. Follow it together with the user's latest request and the existing project docs.
+Forge is the AI work orchestration control plane. Harness is the execution plane.
+Use the [README](README.md) for shipped behavior, [architecture](ARCHITECTURE.md)
+for dependencies and [terminology](docs/terminology.md) for product copy.
+The planning flow is Requirement → Decomposition Result → Task → Workflow Run
+→ Node Run → Artifact. Preserve Workflow Node, Exit Criteria and Artifact Version
+as distinct concepts. See the [docs index](docs/README.md) for design proposals.
 
-## Four Operating Principles
+## Find the owner
 
-These principles are adapted from the widely used Karpathy-style `CLAUDE.md` guidance.
+Read the listed local instructions before editing the corresponding area, even
+when starting from the repository root. Apply them together with this guide.
 
-### 1. Think Before Coding
+| Change | Entry point | Additional guidance |
+| --- | --- | --- |
+| React Web | apps/forge/web/src/features | [Web](apps/forge/web/AGENTS.md) |
+| Shared UI | packages/ui/src | [Web](apps/forge/web/AGENTS.md) and [UI spec](docs/forge-ui-spec.md) |
+| HTTP, execution, SSE | apps/forge/src/app.ts | [Server](apps/forge/src/AGENTS.md) |
+| Workflow engine | packages/core/src/workflow | [Core](packages/core/AGENTS.md) |
+| Schema, persistence | packages/db/src | [Database](packages/db/AGENTS.md) |
+| API client | packages/sdk/src/api and types | [Server contract](apps/forge/src/AGENTS.md) |
+| Agent discovery | apps/forgecli/src | Test parsing, configuration writes and diagnostics |
 
-- Read the relevant code and docs before changing files.
-- State important assumptions when the request is ambiguous.
-- If there are multiple plausible interpretations, surface the tradeoff instead of silently choosing the riskiest one.
-- Push back when a simpler or more local solution would satisfy the goal better.
+## Working rules
 
-### 2. Simplicity First
+- Read callers, tests and existing changes first. State important assumptions and define how to verify the result.
+- Prefer small changes using existing helpers. Avoid speculative abstractions, incidental cleanup and unrelated formatting.
+- Use public workspace exports and Zod at structured boundaries. Respect [ESLint dependency rules](eslint.config.js).
+- Use NodeNext ESM with relative `.js` imports in server, CLI and workspace packages.
+- Use pnpm and Turborepo. See [contributing](CONTRIBUTING.md) for setup and checks.
+- Start the integrated server with `pnpm start` or `pnpm --filter @forge/forge dev` for watch mode.
+  Web and API share http://localhost:3001. Never direct users to a separate Vite port.
 
-- Prefer the smallest implementation that satisfies the requirement.
-- Do not add speculative abstractions, framework churn, or "future-proof" layers unless the existing code clearly needs them.
-- Reuse local patterns, helpers, package boundaries, and terminology before inventing new ones.
-- Keep code, tests, and docs understandable to the next agent or maintainer.
+## Data and workspace safety
 
-### 3. Surgical Changes
-
-- Touch only the files needed for the current task.
-- Do not reformat, rename, refactor, or "clean up" adjacent code unless it is necessary for the requested change.
-- Clean up only issues introduced by your own edits, such as unused imports or broken tests.
-- If you notice unrelated problems, mention them rather than fixing them opportunistically.
-- Never revert or overwrite user changes unless the user explicitly asks.
-
-### 4. Goal-Driven Execution
-
-- Convert each task into concrete success criteria before implementing.
-- For code changes, verify with the narrowest relevant tests first, then broader checks when risk justifies it.
-- Do not stop at a partial patch when local verification or follow-through is still feasible.
-- If verification cannot be run, explain exactly what was skipped and why.
-
-## Repository Context
-
-Forge is a TypeScript monorepo for an AI work orchestration control plane. It connects requirements, workflow templates, skills, local or remote agent execution, artifacts, and human review into a traceable workflow system.
-
-Current stack and layout:
-
-- Package manager: `pnpm`
-- Monorepo runner: Turborepo
-- Language: TypeScript, ESM
-- Web app: `apps/web`, React + Vite
-- API server: `apps/server`, Hono
-- CLI: `apps/cli`, `forgecli`
-- Shared domain logic: `packages/core`
-- Database package: `packages/db`
-- SDK package: `packages/sdk`
-- Shared UI: `packages/ui`
-
-Common commands:
-
-```bash
-pnpm test
-pnpm typecheck
-pnpm build
-pnpm lint
-pnpm start
-pnpm --filter @forge/forge dev
-```
-
-Forge should always expose a single browser/API port. When the user asks to
-start or restart Forge, use the integrated server via `pnpm start` for normal
-use or `pnpm --filter @forge/forge dev` for development watch mode. In both
-cases the browser URL is `http://localhost:3001`; do not direct users to a
-separate Vite port.
-
-## Domain Language
-
-Use the vocabulary in `docs/forge-prd.md` and do not replace it with near-synonyms.
-
-- Forge is the AI work orchestration control plane. Do not describe it as an IDE, coding environment, or agent runtime.
-- Harness is the execution plane that connects Forge to local or remote agents.
-- Project organizes Requirements, Task Drafts, Tasks, Workflow Files, Workflow Templates, Agent Bindings, Skills, Artifacts, and settings.
-- Requirement is the user's goal description before execution planning.
-- Task Draft is a generated candidate task before board approval.
-- Task is the issue-like executable work unit tracked by Forge.
-- Workflow File uses the `.wf` suffix and defines workflow templates.
-- Workflow Node is a template step. Avoid calling it merely a step or stage in product copy.
-- Exit Criteria define whether a node can advance.
-- Workflow Run and Node Run are runtime instances.
-- Artifact and Artifact Version are persistent, versioned outputs.
-- Agent Binding connects an agent to Forge; Agent Connector adapts protocols such as MCP, CLI, HTTP/SSE, or A2A.
-- Cat Factory View is the default Control Room interaction metaphor, while preserving professional status, log, artifact, approval, retry, and blocked-state controls.
-
-## Architecture Constraints
-
-- Keep workflow engine and domain rules in `packages/core` as pure logic where possible.
-- Use Zod schemas for structured validation and typed boundaries.
-- Use Drizzle for database work when persistence is implemented.
-- Avoid business logic that depends directly on one SQL dialect.
-- Prefer application-generated text IDs and shared timestamp helpers when those patterns exist.
-- Forge Server must not depend on reverse-connecting into the user's machine; the Bridge connects outbound to the server.
-- Realtime updates are SSE-first. User actions should go through HTTP APIs.
-- `.wf` MVP behavior should stay DAG-based with node-local retries; do not introduce arbitrary loops, `goto`, or runtime node generation unless explicitly requested.
-
-## Frontend Constraints
-
-- The web UI should feel like a quiet, professional operations tool: dense enough to scan, low noise, and built for repeated use.
-- Use existing project UI patterns before adding new visual systems.
-- Prefer Tailwind, Radix-style primitives, shadcn-style source components, and lucide icons when the project has them available.
-- Do not build marketing-style landing pages unless explicitly requested.
-- Keep Cat Factory View expressive but still operational: status, logs, artifacts, approvals, retries, and blocked reasons must remain clear.
-- Use stable dimensions for boards, toolbars, controls, and repeated items so UI state changes do not shift layout.
-
-## Web Design Standards
-
-Forge Web should read as product software rather than a promotional AI website: calm, precise, spacious enough to scan, and visually restrained.
-
-- Use a neutral light workspace by default: off-white page background, white or near-white panels, charcoal text, cool gray borders, and one teal Forge accent. Avoid purple/blue AI gradients, neon glow, decorative blobs, and theme switching between sections.
-- Treat color semantically. Teal is for primary actions, focus, selected states, and active status. Success, warning, and danger colors are reserved for real state, not decoration.
-- Prefer an 8px control radius, 10px record/card radius, 14px panel radius, and 18px shell/modal radius. Do not mix unrelated radius systems in the same screen.
-- Keep page composition operational. The first viewport should expose the active Project, next action, current status, and the path to generated work. Do not hide workflow controls behind marketing hero copy.
-- Use quiet hierarchy: compact headings, medium-weight labels, tabular or mono styling only for IDs/counts/log-like values, and no oversized hero typography inside app surfaces.
-- Prefer hairline borders, subtle inset surfaces, and low-opacity shadows. Cards should group repeated records or modal content; avoid cards inside cards when a divider or grid gap is enough.
-- Use labels above inputs, visible helper text when needed, and no placeholder-as-label patterns. Focus rings must be obvious and meet contrast expectations.
-- Buttons must have one-line labels, clear contrast, stable dimensions, hover and active feedback, and disabled states. Use icon buttons only when a recognizable icon exists and the action has an accessible label.
-- Boards, ribbons, task columns, toolbars, and repeated rows must use stable grid tracks and min heights so loading, empty, hover, and status changes do not shift layout.
-- Empty states should be concise and actionable. Avoid cute filler copy, fake precision, decorative status dots, and generic "AI magic" language.
-- Motion should be minimal and purposeful: hover/press transitions and small state changes only unless a workflow transition needs more. Respect `prefers-reduced-motion`.
-- Mobile layouts must collapse explicitly to one column, preserve action order, and keep forms and task controls usable at 320px width.
-- Before finishing frontend work, inspect the page in a browser and check for clipped text, overlapping controls, low-contrast labels, unstable layout, and broken empty states.
-
-## Coding Workflow
-
+- Never delete, wipe or overwrite the live database at `apps/forge/.forge/forge.sqlite`.
 - Use `rg` or `rg --files` for searching whenever possible.
 - Before editing a file, inspect the surrounding code, exports, callers, and tests that define the local pattern.
 - Use `apply_patch` for manual edits.
-- For local manual or browser testing that needs a Project, reuse `【TEST】Main_Test` unless the test explicitly requires a new Project. Any new test Project must use the `【TEST】` name prefix. Do not treat existing non-`【TEST】` Projects as disposable test data.
-- Do not use destructive git commands such as `git reset --hard` or `git checkout --` unless explicitly requested.
+- For local automated, manual, or browser testing against a live Forge instance that needs a Project, always reuse `TEST-测试项目` (if it does not exist on the current machine, create `TEST-测试项目` by default and reuse it). All Projects starting with `TEST-` are treated as test Projects:
+  - When testing Local CLI execution, file writes, or Git worktree behaviors under `TEST-测试项目`, bind `workspacePath` to an isolated temporary directory (such as `/tmp/forge-test-workspace`) rather than real user repositories.
+  - Any additional `TEST-*` Project created specifically to test Project lifecycle must be deleted after the test completes; records inside `TEST-测试项目` may be retained for inspection or cleaned up as needed.
+  - Never modify, pollute, or treat non-`TEST-` Projects as disposable test data.
+- For live verification on `http://localhost:3001`, remember the single-port server serves bundled web assets. Check for active `running` Tasks or Workflow Runs before restarting: if idle, you may rebuild (`pnpm --filter @forge/forge build`) and restart `:3001` (e.g. with `FORGE_AUTO_KILL_PORT=1`) to verify changes end-to-end; if any Task or Workflow Run is currently running, ask the user before restarting.
+- Never run `git commit` or `git push` unless the user explicitly asks. Do not use destructive git commands such as `git reset --hard` or `git checkout --` unless explicitly requested.
+- Never expose, print, or commit real `model_api_key` secrets, auth tokens, or `.forge/` runtime data.
 - Treat dirty or untracked files as user-owned unless you created them in the current task.
 - Keep comments sparse and useful. Do not narrate obvious code.
 - Default to ASCII in new files unless the file or product copy clearly requires Chinese or other Unicode text.
 
-## Testing Expectations
+## Verify and report
 
-- For `packages/core`, prefer Vitest coverage for `.wf` parsing, DAG planning, node status transitions, retry behavior, and Exit Criteria types.
-- For `apps/server`, use Vitest and Hono test client patterns for API, orchestration, SSE event generation, and bridge queue behavior.
-- For `apps/web`, use component tests for important UI behavior and Playwright for end-to-end flows when available.
-- For `apps/cli`, test argument parsing, config writes, bridge status commands, and diagnostics.
-- Before claiming completion, run the most relevant available checks. At minimum, explain any checks that were not run.
+- Colocate Vitest unit tests. Put cross-module tests under `apps/forge/tests/integration/{server,web}`.
+- Start with the affected tests. Broaden to `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` as warranted.
+- For browser coverage in `apps/forge/tests/e2e`, run `pnpm --filter @forge/forge... build` before `pnpm --filter @forge/forge test:e2e`.
+- Report checks run, skipped checks and reasons, plus remaining risks.
 
 ## Communication
 

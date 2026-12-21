@@ -1,11 +1,12 @@
 import {
   createSqliteDecompositionResultRepository,
   createSqliteExecutionSettingsRepository,
-  createSqliteBridgeRepository,
   createSqliteProjectRepository,
+  createSqlitePublisherRepository,
   createSqliteRequirementRepository,
   createSqliteSkillRepository,
   createSqliteTaskRepository,
+  createSqliteTriggerRepository,
   createSqliteWorkflowRunRepository,
   createSqliteWorkflowFileRepository
 } from "@forge/db";
@@ -13,11 +14,13 @@ import { serve } from "@hono/node-server";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
-import { loadForgeConfig } from "./forge-config.js";
-import { resolveReleaseAssetsRoot } from "./release-assets.js";
-import { resolveForgeServerSecurity } from "./server-security.js";
-import { resolveForgeSqlitePath } from "./sqlite-path.js";
-import { resolveWebAssetsRoot } from "./web-assets.js";
+import { recoverInterruptedTasks } from "./orchestration/recovery.js";
+import { loadForgeConfig } from "./config/forge-config.js";
+import { ensurePortAvailable } from "./server/port-guard.js";
+import { resolveReleaseAssetsRoot } from "./server/release-assets.js";
+import { resolveForgeServerSecurity } from "./server/server-security.js";
+import { resolveForgeSqlitePath } from "./config/sqlite-path.js";
+import { resolveWebAssetsRoot } from "./server/web-assets.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const serverSecurity = resolveForgeServerSecurity({
@@ -34,23 +37,40 @@ const forgeConfig = loadForgeConfig({
 });
 const releaseAssetsRoot = getReleaseAssetsRoot();
 const webAssetsRoot = getWebAssetsRoot();
+const taskRepository = createSqliteTaskRepository(sqlitePath);
+const workflowRunRepository = createSqliteWorkflowRunRepository(sqlitePath);
 const app = createApp({
   apiToken: serverSecurity.authToken,
-  bridgeRepository: createSqliteBridgeRepository(sqlitePath),
   decompositionResultRepository:
     createSqliteDecompositionResultRepository(sqlitePath),
+  enableCronScheduler: true,
   executionSettingsRepository: createSqliteExecutionSettingsRepository(sqlitePath),
   projectRepository: createSqliteProjectRepository(sqlitePath),
+  publisherRepository: createSqlitePublisherRepository(sqlitePath),
   requirementRepository: createSqliteRequirementRepository(sqlitePath),
   skillRepository: createSqliteSkillRepository(sqlitePath),
   skillStorageRoot: forgeConfig.skillsRoot,
-  taskRepository: createSqliteTaskRepository(sqlitePath),
+  taskRepository,
+  triggerRepository: createSqliteTriggerRepository(sqlitePath),
   releaseAssetsRoot,
   requireApiToken: serverSecurity.requireApiToken,
-  workflowRunRepository: createSqliteWorkflowRunRepository(sqlitePath),
+  workflowRunRepository,
   workflowFileRepository: createSqliteWorkflowFileRepository(sqlitePath),
   webAssetsRoot
 });
+
+const portResult = await ensurePortAvailable({
+  host: serverSecurity.host,
+  port
+});
+
+if (!portResult.ready) {
+  process.exit(1);
+}
+
+// Only recover after the previous server has released its port.
+await recoverInterruptedTasks(taskRepository, workflowRunRepository);
+await app.recoverWorkflows();
 
 serve({
   fetch: app.fetch,

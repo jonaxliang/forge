@@ -1,0 +1,165 @@
+/* --- Responsive Breakpoints (1024px / 960px / 720px / 320px) --- */
+
+@media (max-width: 1024px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-sidebar nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 1240px) {
+  .studio-nav {
+    grid-template-columns: auto 1fr auto auto;
+  }
+
+  .mode-segmented-control {
+    grid-area: 2 / 1 / 3 / 3;
+    justify-self: start;
+  }
+
+  .studio-nav .page-nav {
+    grid-area: 2 / 3 / 3 / 5;
+  }
+}
+
+@media (max-width: 960px) {
+  .orca-composer-row-top label {
+    grid-row: auto;
+  }
+  .orca-split-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .orca-composer-row-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 780px) {
+  .studio-nav {
+    position: static;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .studio-nav .project-switcher {
+    grid-area: 1 / 2;
+    width: 100%;
+  }
+
+  .studio-nav .brand-lockup {
+    grid-area: 1 / 1;
+  }
+
+  .studio-nav .project-switcher select {
+    padding: 0 20px 0 6px;
+  }
+
+  .studio-nav .project-create-button,
+  .studio-nav .project-manage-button {
+    width: 30px;
+    min-width: 30px;
+  }
+
+  .orca-agent-select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  #task-board {
+    scroll-margin-top: 12px;
+  }
+
+  .studio-nav .project-switcher-control {
+    display: flex;
+    width: 100%;
+  }
+
+  .studio-nav .executor-status-chip {
+    grid-area: 2 / 1 / 3 / 4;
+    justify-self: start;
+    min-height: 28px;
+  }
+
+  .executor-status-chip span:last-child {
+    max-width: 70vw;
+  }
+
+  .mode-segmented-control,
+  .studio-nav .page-nav {
+    grid-area: auto / 1 / auto / -1;
+    width: 100%;
+  }
+
+  .studio-nav .page-nav {
+    grid-row: 4;
+    justify-content: space-between;
+  }
+
+  .studio-nav .page-nav .nav-button {
+    padding: 0 5px;
+    font-size: 12px;
+    flex: 1 1 auto;
+  }
+
+  .page-nav .workspace-icon {
+    display: none;
+  }
+
+  .mode-segment-btn {
+    flex: 1;
+    padding: 0 4px;
+  }
+
+  .studio-nav .settings-icon-button {
+    grid-area: 1 / 3;
+  }
+
+  .workbench-panel.workbench-ready,
+  .workspace-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .studio-shell .progress-ribbon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-shell .progress-item {
+    padding: 8px;
+    gap: 5px;
+    min-height: 48px;
+    white-space: normal;
+  }
+
+  .progress-item .workspace-icon:last-child {
+    display: none;
+  }
+
+  .orca-composer,
+  .workspace-main .work-section {
+    padding: 12px;
+  }
+
+  .compact-record-meta-grid {
+    min-width: 0;
+    flex-basis: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .progress-ribbon .progress-item {
+    border-right: none;
+    border-bottom: 1px solid var(--forge-border-subtle);
+  }
+
+  .orca-followup-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

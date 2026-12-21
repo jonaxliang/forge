@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import { createCliStreamAccumulator } from "../index.js";
+
+describe("CLI stream parser", () => {
+  it("displays only reported CLI token counts and costs", () => {
+    for (const id of ["claude", "codex"] as const) {
+      const acc = createCliStreamAccumulator(id, true);
+      acc.pushChunk(JSON.stringify({
+        type: id === "claude" ? "result" : "turn.completed",
+        usage: { input_tokens: 42, output_tokens: 9 },
+        total_cost_usd: id === "claude" ? 0.25 : undefined
+      }) + "\n");
+      expect(acc.getTrace()[0]?.usage).toEqual({ total: 51 });
+      expect(acc.flush().trace[0]?.title).toBe("Tokens · ↑ 42 · ↓ 9" + (id === "claude" ? " · $0.2500" : ""));
+    }
+  });
+
+  it("parses Claude stream-json and Codex --json events into output, trace, and sessionId", () => {
+    const claudeAcc = createCliStreamAccumulator("claude", true);
+    claudeAcc.pushChunk(
+      `${JSON.stringify({ type: "system", subtype: "init", session_id: "sess_c1" })}\n`
+    );
+    claudeAcc.pushChunk(
+      `${JSON.stringify({
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "tu_1",
+              name: "Bash",
+              input: { command: "pnpm test" }
+            }
+          ]
+        }
+      })}\n`
+    );
+    claudeAcc.pushChunk(
+      `${JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "tu_1",
+              content: "All tests passed"
+            }
+          ]
+        }
+      })}\n`
+    );
+    claudeAcc.pushChunk(
+      `${JSON.stringify({
+        type: "stream_event",
+        event: {
+          type: "content_block_delta",
+          delta: { type: "text_delta", text: "Done!" }
+        }
+      })}\n`
+    );
+    const claudeFinal = claudeAcc.flush();
+    expect(claudeFinal.sessionId).toBe("sess_c1");
+    expect(claudeFinal.output).toBe("Done!");
+    expect(claudeFinal.trace).toHaveLength(1);
+    expect(claudeFinal.trace[0]).toMatchObject({
+      id: "tu_1",
+      kind: "command",
+      status: "succeeded",
+      output: "All tests passed"
+    });
+
+    const codexAcc = createCliStreamAccumulator("codex", true);
+    codexAcc.pushChunk(
+      `${JSON.stringify({ type: "thread.started", thread_id: "thr_codex_9" })}\n`
+    );
+    codexAcc.pushChunk(
+      `${JSON.stringify({
+        type: "item.started",
+        item: { id: "cmd_1", type: "command_execution", command: "git status" }
+      })}\n`
+    );
+    codexAcc.pushChunk(
+      `${JSON.stringify({
+        type: "item.completed",
+        item: {
+          id: "cmd_1",
+          type: "command_execution",
+          command: "git status",
+          exit_code: 0,
+          aggregated_output: "On branch main"
+        }
+      })}\n`
+    );
+    codexAcc.pushChunk(
+      `${JSON.stringify({
+        type: "item.completed",
+        item: { id: "msg_1", type: "agent_message", text: "Fixed the issue." }
+      })}\n`
+    );
+    const codexFinal = codexAcc.flush();
+    expect(codexFinal.sessionId).toBe("thr_codex_9");
+    expect(codexFinal.output).toBe("Fixed the issue.");
+    expect(codexFinal.trace[0]).toMatchObject({
+      id: "cmd_1",
+      kind: "command",
+      status: "succeeded",
+      output: "On branch main"
+    });
+  });
+});
