@@ -264,13 +264,13 @@ export function workflowActions(
     }
   }
 
-  async function handleRunAllTaskWorkflows() {
+  async function handleRunAllTaskWorkflows(scopedTasks = visibleTaskBoardTasks) {
     if (taskWorkflowFiles.length === 0) {
       setTaskBoardStatus({ kind: "status", key: "importTaskWorkflowFirst" });
       return;
     }
 
-    const runAllTasks = visibleTaskBoardTasks.filter(
+    const runAllTasks = scopedTasks.filter(
       (task) => canStartTaskWorkflow(task)
     );
 
@@ -284,12 +284,12 @@ export function workflowActions(
 
     try {
       let latestWorkflowRunsByTaskId = workflowRunsByTaskId;
-      const orderedTaskIds = getTaskRunOrder(visibleTaskBoardTasks).filter((taskId) =>
+      const orderedTaskIds = getTaskRunOrder(scopedTasks).filter((taskId) =>
         runAllTasks.some((task) => task.id === taskId)
       );
 
       for (const taskId of orderedTaskIds) {
-        const task = visibleTaskBoardTasks.find((candidate) => candidate.id === taskId);
+        const task = scopedTasks.find((candidate) => candidate.id === taskId);
 
         if (!task) {
           continue;

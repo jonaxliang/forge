@@ -2,9 +2,26 @@ import type { Messages } from "./messages";
 
 export const en: Messages = {
   locale: "en",
+  taskViews: {
+    automations: "Automations", newAutomation: "New automation", runHistory: "Run history",
+    moreSettings: "More settings",
+    taskSettings: "Task settings",
+    preview: "Local preview and checks",
+    defaultsHint: "Includes models, collaboration and strategy. Excludes the task title.",
+    apply: "Apply",
+    cancel: "Cancel",
+    invalidPreview: "Enter an HTTP or HTTPS URL on localhost, 127.0.0.1 or [::1].",
+    attention: "Needs attention", running: "Running", history: "History",
+    team: "Team", overview: "Overview", synthesis: "Synthesis", outputs: "Agent results"
+  },
+  validation: {
+    required: "Fill in this field.",
+    url: "Enter a valid URL.",
+    number: "Enter a number.",
+    range: "Enter a value between {min} and {max}."
+  },
   analytics: {
     title: "Data & analytics",
-    integrations: "Triggers & Publishers",
     project: "Project",
     all: "All projects",
     period: "Date range",
@@ -96,7 +113,9 @@ export const en: Messages = {
     modelNavigationLabel: "Model settings sections",
     basicSectionTitle: "Basic settings",
     basicSectionDescription:
-      "Set the workspace language and defaults used when creating Projects.",
+      "Rename the current Project, choose a language and review storage details.",
+    languageHelp: "Changes apply immediately in this browser only.",
+    automation: "Project automation",
     skillSectionTitle: "Skill library",
     skillSectionDescription:
       "Upload reusable Skill definitions that Workflow Nodes can reference.",
@@ -192,7 +211,7 @@ export const en: Messages = {
     saveProjectName: "Save Project name",
     storageBackendLabel: "Storage backend",
     storageBackendDescription:
-      "SQLite is the only implemented backend. Project records and Task Workflow output are stored by the Forge Server.",
+      "Forge Server stores Project records and Workflow output.",
     executionEyebrow: "Execution capability",
     executionTitle: "Local CLI and Model API",
     executionDescription:
@@ -380,6 +399,15 @@ export const en: Messages = {
     taskBoardHeading: "Run the generated Tasks.",
     taskBoardBody:
       "Tasks can represent a document output, code change, research packet, or any Artifact-producing AI work.",
+    requirementView: "Requirements",
+    taskDetails: "Task details",
+    runRequirementTasks: "Run tasks for this requirement",
+    inspectFailedTask: "Inspect failed task",
+    inspectPendingTask: "Review pending task",
+    inspectRunningTask: "View progress",
+    waitingDependencies: "Waiting for dependencies",
+    finishedTasks: "Completed",
+    requirementGoal: "Goal",
     taskBoardLabel: "Task Board",
     taskBoardFilterAll: "All",
     taskBoardRequirementFilterLabel: "Requirement",

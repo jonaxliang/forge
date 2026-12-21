@@ -1,3 +1,4 @@
+export type * from "./automations.js";
 export type * from "./projects.js";
 export type * from "./workflows.js";
 export type * from "./tasks.js";

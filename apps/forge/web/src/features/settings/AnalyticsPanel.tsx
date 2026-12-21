@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getAnalytics, type AnalyticsData, type Project } from "@forge/sdk";
-import { ForgeAlert, ForgeButton, ForgeField, SegmentedControl, SurfacePanel } from "@forge/ui";
+import { ForgeAlert, ForgeButton, ForgeField, ForgeSelect, SegmentedControl, SurfacePanel } from "@forge/ui";
 import { getMessages, type Locale } from "../../i18n";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { summarize } from "./analytics";
@@ -33,7 +33,7 @@ export function AnalyticsPanel({ projects, locale }: { projects: Project[]; loca
   const peak = Math.max(1, ...daily.map(day => tokens ? day.tokens ?? 0 : Math.max(day.requirements, day.tasks)));
   const number = (n: number | null) => n === null ? t.missing : n.toLocaleString(locale);
   const date = (d: Date) => d.toLocaleDateString(locale, { month: "numeric", day: "numeric" });
-  const rate = totals.tasks ? (totals.completed / totals.tasks).toLocaleString(locale, {
+  const percent = (value: number, total: number) => total ? (value / total).toLocaleString(locale, {
     style: "percent", maximumFractionDigits: 1
   }) : "—";
   const selected = daily[hover ?? -1] ?? daily[daily.length - 1]!;
@@ -42,17 +42,17 @@ export function AnalyticsPanel({ projects, locale }: { projects: Project[]; loca
     ["tokens", t.tokens, number(totals.tokens)],
     ["requirements", t.requirements, number(totals.requirements)],
     ["checklist", t.tasks, number(totals.tasks)],
-    ["done", t.rate, rate]
+    ["done", t.rate, percent(totals.completed, totals.tasks)]
   ] as const;
 
   return <section id="settings-analytics" className="analytics" aria-label={t.title}>
     <header>
       <h3>{t.title}</h3>
       <ForgeField label={t.project} htmlFor="analytics-project">
-        <select id="analytics-project" value={project} onChange={e => setProject(e.target.value)}>
+        <ForgeSelect id="analytics-project" value={project} onChange={e => setProject(e.target.value)}>
           <option value="">{t.all}</option>
           {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </ForgeSelect>
       </ForgeField>
       <ForgeField label={t.period}>
         <SegmentedControl aria-label={t.period} value={days} onChange={setDays}
@@ -105,7 +105,8 @@ export function AnalyticsPanel({ projects, locale }: { projects: Project[]; loca
           {!statuses.size && <p>—</p>}
           {[...statuses].sort((a, b) => b[1] - a[1]).map(([status, count]) =>
             <div className="analytics-row" key={status} data-status={status}>
-              <span>{messages.taskStatus[status]}</span><b>{count}</b>
+              <span>{messages.taskStatus[status]}</span>
+              <b><small>{percent(count, totals.tasks)}</small>{number(count)}</b>
               <div><i style={{ width: count / totals.tasks * 100 + "%" }} /></div>
             </div>)}
         </SurfacePanel>
@@ -114,13 +115,21 @@ export function AnalyticsPanel({ projects, locale }: { projects: Project[]; loca
         <SurfacePanel>
           <h4><WorkspaceIcon name="folder" />{t.ranking}</h4>
           <div className="analytics-table"><table>
-            <thead><tr>{[t.project, t.requirements, t.tasks, t.completed, t.usage].map(label =>
+            <thead><tr>{[t.project, t.requirements, t.tasks, t.completed, t.rate, t.usage].map(label =>
               <th key={label}>{label}</th>)}</tr></thead>
             <tbody>{summary.projects.map(([id, row]) => <tr key={id ?? ""}>
               <th scope="row">{id && names.get(id) || t.unassigned}</th>
               <td data-label={t.requirements}>{row.requirements}</td>
               <td data-label={t.tasks}>{row.tasks}</td>
               <td data-label={t.completed}>{row.completed}</td>
+              <td data-label={t.rate}>
+                <span className="analytics-completion">
+                  {percent(row.completed, row.tasks)}
+                  {row.tasks > 0 && <span aria-hidden="true">
+                    <i style={{ width: row.completed / row.tasks * 100 + "%" }} />
+                  </span>}
+                </span>
+              </td>
               <td data-label={t.usage}>{number(row.tokens)}</td>
             </tr>)}</tbody>
           </table></div>
@@ -129,7 +138,8 @@ export function AnalyticsPanel({ projects, locale }: { projects: Project[]; loca
           <h4><WorkspaceIcon name="artifacts" />{t.models}</h4>
           {!models.length && <p>{t.noUsage}</p>}
           {models.map(([model, count]) => <div className="analytics-row" key={model ?? ""}>
-            <span>{model || t.unknown}</span><b>{number(count)}</b>
+            <span>{model || t.unknown}</span>
+            <b>{!!totals.tokens && <small>{percent(count, totals.tokens)}</small>}{number(count)}</b>
             <div><i style={{ width: count / (totals.tokens || 1) * 100 + "%" }} /></div>
           </div>)}
         </SurfacePanel>

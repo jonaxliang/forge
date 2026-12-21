@@ -1,4 +1,6 @@
+import { ForgeButton, ForgeForm, ForgeInput, ForgeNumberInput, ForgeSelect } from "@forge/ui";
 import { userError } from "../../shared/user-error";
+import { ModelLogo } from "../../shared/components/ModelLogo";
 import { useState, type FormEvent } from "react";
 import {
   testLocalCli,
@@ -154,8 +156,8 @@ export function LocalCliSettingsPanel({
               : "Auto-detects installed local CLIs (Claude Code, Codex, OpenCode, Antigravity, Gemini, Cursor) for zero-API-key decomposition, node execution, and evaluation."}
           </p>
         </div>
-        <button
-          className="button-secondary"
+        <ForgeButton
+          variant="secondary"
           disabled={detecting}
           onClick={() => void onRefreshLocalClis()}
           type="button"
@@ -167,14 +169,14 @@ export function LocalCliSettingsPanel({
             : isZh
               ? "重新检测本机 CLI"
               : "Scan Local CLIs"}
-        </button>
+        </ForgeButton>
       </div>
 
       <div className="local-cli-grid" role="radiogroup" aria-label="Local CLI Presets">
         {localClis.map((cli) => {
           const isSelected = activePresetId === cli.id;
           return (
-            <button
+            <ForgeButton variant="custom"
               aria-checked={isSelected}
               className={`local-cli-card${isSelected ? " is-selected" : ""}${
                 !cli.installed ? " is-missing" : ""
@@ -185,7 +187,7 @@ export function LocalCliSettingsPanel({
               type="button"
             >
               <div className="local-cli-card-top">
-                <strong>{cli.name}</strong>
+                <strong><ModelLogo brand={cli.id} />{cli.name}</strong>
                 <span
                   className={`loop-pill ${
                     cli.id === "custom"
@@ -215,16 +217,16 @@ export function LocalCliSettingsPanel({
               {cli.version ? (
                 <span className="local-cli-version">{cli.version}</span>
               ) : null}
-            </button>
+            </ForgeButton>
           );
         })}
       </div>
 
-      <form className="local-cli-config-form" onSubmit={handleSubmit}>
+      <ForgeForm className="local-cli-config-form" onSubmit={handleSubmit}>
         <div className="settings-grid">
           <label>
             {isZh ? "权限模式" : "Permission mode"}
-            <select
+            <ForgeSelect
               onChange={(event) =>
                 onChangePermissionMode(event.target.value as LocalCliPermissionMode)
               }
@@ -238,11 +240,11 @@ export function LocalCliSettingsPanel({
               <option value="default">
                 {isZh ? "遵循 CLI 默认安全策略" : "CLI default permissions"}
               </option>
-            </select>
+            </ForgeSelect>
           </label>
           <label>
             {isZh ? "可选模型覆盖" : "Optional model override"}
-            <input
+            <ForgeInput
               onChange={(event) => onChangeCliModel(event.target.value)}
               placeholder={isZh ? "留空则使用 CLI 默认模型" : "Leave empty for CLI default"}
               type="text"
@@ -257,7 +259,7 @@ export function LocalCliSettingsPanel({
               : isZh
                 ? "可执行文件路径覆盖（可选）"
                 : "Binary path override (optional)"}
-            <input
+            <ForgeInput
               onChange={(event) => onChangeCommandOverride(event.target.value)}
               placeholder={
                 activePresetId === "custom"
@@ -272,7 +274,7 @@ export function LocalCliSettingsPanel({
           </label>
           <label>
             {isZh ? "附加参数（可选）" : "Extra CLI args (optional)"}
-            <input
+            <ForgeInput
               onChange={(event) => onChangeExtraArgs(event.target.value)}
               placeholder="--effort high"
               type="text"
@@ -281,25 +283,23 @@ export function LocalCliSettingsPanel({
           </label>
           <label>
             {isZh ? "单节点超时熔断（秒）" : "Node timeout guardrail (seconds)"}
-            <input
+            <ForgeNumberInput
               max={86400}
               min={10}
               onChange={(event) =>
                 onChangeNodeTimeoutSeconds(Number(event.target.value) || 600)
               }
-              type="number"
               value={nodeTimeoutSeconds}
             />
           </label>
           <label>
             {isZh ? "工作流总时长上限（秒）" : "Workflow max duration (seconds)"}
-            <input
+            <ForgeNumberInput
               max={86400}
               min={30}
               onChange={(event) =>
                 onChangeMaxWorkflowDurationSeconds(Number(event.target.value) || 3600)
               }
-              type="number"
               value={maxWorkflowDurationSeconds}
             />
           </label>
@@ -312,8 +312,8 @@ export function LocalCliSettingsPanel({
         ) : null}
 
         <div className="settings-actions settings-actions-end">
-          <button
-            className="button-secondary"
+          <ForgeButton
+            variant="secondary"
             disabled={testing || saving}
             onClick={() => void handleTestCli()}
             type="button"
@@ -325,15 +325,15 @@ export function LocalCliSettingsPanel({
               : isZh
                 ? "测试本机 CLI"
                 : "Test Local CLI"}
-          </button>
-          <button
-            className="button-secondary"
+          </ForgeButton>
+          <ForgeButton
+            variant="secondary"
             disabled={saving}
             type="submit"
           >
             {isZh ? "仅保存配置" : "Save CLI Settings"}
-          </button>
-          <button
+          </ForgeButton>
+          <ForgeButton variant="ember"
             disabled={saving}
             onClick={() => void handleSaveAndUseAsDefault()}
             type="button"
@@ -345,9 +345,9 @@ export function LocalCliSettingsPanel({
               : isZh
                 ? "保存并设为默认执行器"
                 : "Save & Use as Default"}
-          </button>
+          </ForgeButton>
         </div>
-      </form>
+      </ForgeForm>
     </section>
   );
 }

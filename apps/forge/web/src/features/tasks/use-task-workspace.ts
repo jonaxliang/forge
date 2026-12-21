@@ -29,6 +29,7 @@ export function useTaskWorkspace({
     deletedIds: new Set<string>()
   });
 
+  const [automationVersion, refreshAutomations] = useReducer((version: number) => version + 1, 0);
   const [reconnectVersion, reconnect] = useReducer((version: number) => version + 1, 0);
   const latestTasks = useRef(tasks);
   useEffect(() => { latestTasks.current = tasks; }, [tasks]);
@@ -71,6 +72,7 @@ export function useTaskWorkspace({
     }
 
     const eventSource = new EventSource("/api/events");
+    eventSource.addEventListener("automation.updated", refreshAutomations);
     let interrupted = false;
     eventSource.addEventListener("error", () => { interrupted = true; });
     eventSource.addEventListener("open", () => {
@@ -95,6 +97,12 @@ export function useTaskWorkspace({
         ) as RealtimeEvent;
 
         if (event.type === "requirement.updated") {
+          if (event.requirement.triggerSource === "automation") {
+            setRequirements(current => current.some(r => r.id === event.requirement.id)
+              ? current.map(r => r.id === event.requirement.id && r.updatedAt <= event.requirement.updatedAt ? event.requirement : r)
+              : [...current, event.requirement]);
+            return;
+          }
           setRequirements((currentRequirements) =>
             currentRequirements.map((req) =>
               req.id === event.requirement.id && req.updatedAt <= event.requirement.updatedAt
@@ -145,6 +153,7 @@ export function useTaskWorkspace({
     return () => { cancelled = true; };
   }, [detailTaskId, reconnectVersion]);
   return {
+    automationVersion,
     tasks, workflowRunsByTaskId, dispatchTasks, mergeExecution,
     refreshTasks, reconnectVersion, waitForTaskWorkflowRunCompletion
   };

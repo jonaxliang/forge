@@ -31,6 +31,20 @@ export {
   type ExecutorProtocolKind
 } from "./executor-badge.js";
 export { ForgeHint } from "./hint.js";
+export { ForgeFeedbackLayer } from "./feedback-layer.js";
+export {
+  ForgeCheckbox,
+  ForgeDetails,
+  ForgeFileInput,
+  ForgeForm,
+  ForgeInput,
+  ForgeNumberInput,
+  ForgeProgress,
+  ForgeSearch,
+  ForgeSelect,
+  ForgeSummary,
+  ForgeTextarea
+} from "./form-controls.js";
 export {
   DiagnosticCallout,
   ExecutionReceipt,

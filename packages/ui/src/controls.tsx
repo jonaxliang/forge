@@ -1,6 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
-export type ForgeButtonVariant = "ember" | "secondary" | "ghost" | "danger";
+export type ForgeButtonVariant = "ember" | "secondary" | "ghost" | "danger" | "custom";
 export type ForgeButtonSize = "xs" | "sm" | "md";
 
 export type ForgeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -12,8 +12,24 @@ export type ForgeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 export const ForgeButton = forwardRef<HTMLButtonElement, ForgeButtonProps>(
-  function ForgeButton(
-    {
+  function ForgeButton(props, ref) {
+    // Composite controls own their layout and need their original direct children.
+    if (props.variant === "custom") {
+      const { variant, size, active, leadingIcon, trailingIcon, children, ...button } = props;
+      return (
+        <button
+          {...button}
+          ref={ref}
+          type={button.type ?? "button"}
+          data-forge-button={variant}
+          data-size={size}
+          data-active={active}
+        >
+          {leadingIcon}{children}{trailingIcon}
+        </button>
+      );
+    }
+    const {
       variant = "secondary",
       size = "md",
       active = false,
@@ -23,9 +39,7 @@ export const ForgeButton = forwardRef<HTMLButtonElement, ForgeButtonProps>(
       type = "button",
       children,
       ...rest
-    },
-    ref
-  ) {
+    } = props;
     const legacyHook = variant === "secondary" ? "button-secondary " : "";
     const classes = [
       `${legacyHook}forge-btn`,
@@ -44,7 +58,9 @@ export const ForgeButton = forwardRef<HTMLButtonElement, ForgeButtonProps>(
             {leadingIcon}
           </span>
         ) : null}
-        <span className="forge-btn__label">{children}</span>
+        {typeof children === "string" && !leadingIcon && !trailingIcon
+          ? children
+          : <span className="forge-btn__label">{children}</span>}
         {trailingIcon ? (
           <span aria-hidden="true" className="forge-btn__icon">
             {trailingIcon}

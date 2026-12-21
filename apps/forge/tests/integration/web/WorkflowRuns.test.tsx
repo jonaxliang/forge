@@ -7,6 +7,7 @@ describe("Workflow Runs", () => {
     const timestamp = "2026-06-14T00:00:00.000Z";
     const markup = renderToStaticMarkup(
       <App
+        initialTaskDetailId="tsk_a"
         initialProjects={[
           {
             artifactStorageMode: "local-only",
@@ -88,6 +89,7 @@ describe("Workflow Runs", () => {
     const timestamp = "2026-06-14T00:00:00.000Z";
     const markup = renderToStaticMarkup(
       <App
+        initialTaskDetailId="tsk_a"
         initialProjects={[
           {
             artifactStorageMode: "local-only",
@@ -186,6 +188,9 @@ describe("Workflow Runs", () => {
       />
     );
 
+    expect(markup).toContain("View details");
+    expect(markup).toContain("run-group-summary");
+    expect(markup).toContain("run-group-timestamp");
     expect(markup).toContain("Latest run");
     expect(markup).toContain("History");
     expect(markup).toContain("latest-succeeded-node");
@@ -199,6 +204,7 @@ describe("Workflow Runs", () => {
     const timestamp = "2026-06-14T00:00:00.000Z";
     const markup = renderToStaticMarkup(
       <App
+        initialTaskDetailId="tsk_a"
         initialProjects={[
           {
             artifactStorageMode: "local-only",
@@ -450,9 +456,8 @@ describe("Workflow Runs", () => {
     );
 
     expect(markup).not.toContain('class="task-current-node"');
-    expect(markup).toContain("View details");
-    expect(markup).toContain("run-group-summary");
-    expect(markup).toContain("run-group-timestamp");
+    expect(markup).not.toContain("run-group-summary");
+    expect(markup).not.toContain("run-group-timestamp");
     expect(markup).toContain("Workflow Run details");
     expect(markup).toContain("Current node 1 / 2");
     expect(markup).toContain("clarify-trip");

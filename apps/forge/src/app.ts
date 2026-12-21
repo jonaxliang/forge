@@ -1,3 +1,5 @@
+import { createAutomations } from "./orchestration/automations.js";
+import { registerAutomationRoutes } from "./routes/automations.js";
 import { createHealthPayload } from "@forge/core";
 import { Hono } from "hono";
 import { registerTaskReadRoutes } from "./routes/task-reads.js";
@@ -46,6 +48,7 @@ export function createApp(options: AppDependencies = {}) {
   const scheduler = createTriggerScheduler(loop);
   const { recoverWorkflows } = createRecovery(resolved);
 
+  const automations = createAutomations(resolved);
   if (options.enableCronScheduler) {
     const cronTimer = setInterval(() => {
       void scheduler.runDueCronTriggers();
@@ -67,6 +70,7 @@ export function createApp(options: AppDependencies = {}) {
 
   api.get("/health", (c) => c.json(createHealthPayload()));
 
+  registerAutomationRoutes(api, resolved, automations);
   registerSettingsRoutes(api, services);
   registerIntegrationRoutes(api, { ...services, ...scheduler });
   registerProjectRoutes(api, services);
@@ -83,8 +87,16 @@ export function createApp(options: AppDependencies = {}) {
   app.all("/api/*", (c) => c.json({ error: "API route not found" }, 404));
   registerWebRoutes(app, requireApiToken, normalizedApiToken, releaseAssetsRoot, webAssetsRoot);
 
+  async function recover() {
+    await recoverWorkflows();
+    if (options.enableCronScheduler) {
+      services.automations.recover();
+      automations.tick();
+      setInterval(() => automations.tick(), 30000).unref();
+    }
+  }
   let recovery: Promise<void> | undefined;
   return Object.assign(app, {
-    recoverWorkflows: () => recovery ??= recoverWorkflows()
+    recoverWorkflows: () => recovery ??= recover()
   });
 }

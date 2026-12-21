@@ -6,7 +6,7 @@ import {
   type DetectedLocalCli, type ExecutionSettings, type Project, type ProjectGitStatus,
   type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
-import { ForgeAlert } from "@forge/ui";
+import { ForgeAlert, ForgeButton } from "@forge/ui";
 import { useViewTransition } from "../../shared/components/Motion";
 import { TaskReview } from "./TaskReview";
 import { GitChangesPanel } from "../workspace";
@@ -15,12 +15,15 @@ import { TaskModelSwitcher, useTaskModelSwitcher } from "./TaskModelSwitcher";
 import { TaskWorkspaceBar } from "./TaskWorkspaceBar";
 import { TaskFollowUp } from "./TaskFollowUp";
 import { useTaskModels } from "./task-models";
+import { Automations } from "./Automations";
 import { TaskList, useTaskList } from "./TaskList";
 import { readLocal, saveLocal, useDraft } from "./task-drafts";
 import { TaskConversation } from "./TaskConversation";
 import { TaskComposer, useTaskComposerDraft, type TaskNotice } from "./TaskComposer";
 
 type TaskModeWorkspaceProps = {
+  automationVersion?: number;
+  templates?: { id: string; name: string }[];
   locale: "zh" | "en";
   project: Project | null;
   tasks: Task[];
@@ -41,6 +44,8 @@ type TaskModeWorkspaceProps = {
 };
 
 export function TaskModeWorkspace({
+  automationVersion = 0,
+  templates = [],
   locale,
   project,
   tasks,
@@ -213,9 +218,9 @@ export function TaskModeWorkspace({
               ? "像 Codex 桌面端一样点击新建任务，自由指定单个本机 CLI / 模型执行，或勾选多个模型进行接力协作与并行对比。"
               : "Click New Task to dispatch work to a single Local CLI / Model API, or combine multiple models in sequential handoff or parallel comparison."}
           </p>
-          <button onClick={onCreateProject} type="button">
+          <ForgeButton variant="ember" onClick={onCreateProject} type="button">
             {isZh ? "创建第一个项目" : "Create First Project"}
-          </button>
+          </ForgeButton>
         </div>
       </section>
     );
@@ -325,6 +330,8 @@ export function TaskModeWorkspace({
   return (
     <div className="codex-workspace" data-testid="task-mode-workspace">
       <TaskList
+        automations={<Automations project={project} locale={locale} templates={templates}
+          version={automationVersion + (reconnectVersion ?? 0)} models={modelChoices} />}
         isZh={isZh}
         list={list}
         isComposingNew={isComposingNew}

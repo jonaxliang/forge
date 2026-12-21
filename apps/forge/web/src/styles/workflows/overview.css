@@ -1,0 +1,211 @@
+.workflow-split {
+  display: grid;
+  grid-template-columns: clamp(230px, 28%, 360px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.workflow-focus,
+.workflow-requirements,
+.workflow-choices,
+.workflow-task-list,
+.workflow-goal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+}
+
+.workflow-requirements {
+  padding-inline-end: 16px;
+  border-inline-end: 1px solid var(--forge-border-subtle);
+}
+
+.workflow-choices {
+  grid-auto-rows: max-content;
+  gap: 2px;
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: 3px;
+}
+
+.workflow-heading,
+.workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.workflow-split :is(h2, h3, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.workflow-focus h2 { font-size: 21px; line-height: 1.35; }
+.workflow-focus h3 { font-size: 15px; }
+.workflow-requirements h2 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--forge-ink-muted);
+  padding-inline-start: 12px;
+}
+
+.workflow-goal p {
+  color: var(--forge-ink-secondary);
+  font-size: 14px;
+  white-space: pre-wrap;
+  max-height: 9em;
+  overflow: auto;
+  line-height: 1.6;
+}
+
+.workflow-actions {
+  justify-content: flex-start;
+  padding-block: 4px 18px;
+  border-bottom: 1px solid var(--forge-border-subtle);
+}
+
+.workflow-more { margin-inline-start: auto; }
+.workflow-more summary { cursor: pointer; color: var(--forge-ink-muted); font-size: 13px; }
+.workflow-more .workflow-actions { border: 0; padding-bottom: 0; }
+
+.workflow-overview :is(.workflow-choice, .workflow-task-row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 10px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 10px 12px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+  border-radius: var(--forge-radius-control);
+  color: var(--forge-ink-primary);
+  background: transparent;
+  box-shadow: none;
+}
+
+.workflow-overview :is(.workflow-choice, .workflow-task-row):hover {
+  background: var(--forge-surface-hover);
+}
+
+.workflow-overview .workflow-choice[aria-pressed="true"] {
+  background: var(--forge-accent-soft);
+  box-shadow: inset 3px 0 var(--forge-accent);
+}
+
+.workflow-choice strong {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+.workflow-choice[aria-pressed="true"] strong { font-weight: 600; }
+.workflow-choice span,
+.workflow-overview small,
+.workflow-focus .workflow-heading > span {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--forge-ink-muted);
+}
+
+.workflow-choice [data-status="failed"] { color: color-mix(in srgb, var(--forge-danger-fg) 68%, white); }
+.workflow-choice [data-status="running"] { color: var(--forge-info-fg); }
+.workflow-task-summary { justify-content: flex-start; }
+.workflow-task-summary .forge-btn { margin-inline-start: auto; }
+
+.workflow-focus progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--forge-accent);
+}
+
+.workflow-task-list {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 10px;
+}
+.workflow-task-list .workflow-task-row {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  justify-items: start;
+  padding: 12px 6px;
+  border: 0;
+  border-radius: 0;
+}
+
+.workflow-task-list .workflow-task-row + .workflow-task-row {
+  border-top: 1px solid var(--forge-border-subtle);
+}
+
+.workflow-task-list .workflow-task-copy strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.workflow-task-row small { display: block; }
+.workflow-overview .task-column { min-height: 0; min-width: 0; }
+.workflow-overview .task-board { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+.workflow-overview .task-column .workflow-task-row {
+  grid-template-columns: minmax(0, 1fr);
+  border-color: var(--forge-border-subtle);
+}
+.workflow-overview .task-column .workflow-task-row:not(:hover) { background: var(--forge-surface-base); }
+
+.task-column .workflow-task-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  line-height: 1.45;
+}
+
+.task-column .workflow-task-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--forge-ink-heading);
+}
+
+.workflow-overview .workflow-task-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--forge-ink-muted);
+}
+
+.workflow-overview .task-board-filter { max-width: 100%; flex-wrap: wrap; }
+.workflow-overview .task-board-filter label { min-width: 0; max-width: 100%; }
+
+.forge-dialog-backdrop:has(.workflow-task-drawer) {
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.forge-dialog.workflow-task-drawer {
+  width: min(520px, 100%);
+  max-height: 100dvh;
+  height: 100dvh;
+  border-radius: var(--forge-radius-panel) 0 0 var(--forge-radius-panel);
+  overflow-wrap: anywhere;
+}
+
+.workflow-task-drawer :is(.run-group-header, .task-card-header) { flex-wrap: wrap; }
+.workflow-task-drawer .task-run-controls { grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 760px) {
+  .workflow-split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .workflow-requirements { padding-inline-end: 0; border-inline-end: 0; }
+  .workflow-choices { max-height: 26dvh; }
+  .workflow-more { margin-inline-start: 0; }
+  .workflow-overview .forge-segmented { max-width: 100%; }
+  .workflow-actions .forge-btn { white-space: normal; height: auto; min-height: 36px; }
+}

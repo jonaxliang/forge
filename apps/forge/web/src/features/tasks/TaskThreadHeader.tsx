@@ -81,7 +81,7 @@ export function TaskThreadHeader({
             running={selectedTask.status === "running"}
             showChevron
             size="sm"
-            title={isZh ? "切换执行模型" : "Switch task models"}
+            data-forge-hint={isZh ? "切换执行模型" : "Switch task models"}
           />
         </div>
       </div>
@@ -126,7 +126,7 @@ export function TaskThreadHeader({
           </IconButton>
           {isMoreMenuOpen ? (
             <div className="codex-more-popover" role="menu">
-              <button
+              <ForgeButton variant="custom"
                 disabled={
                   selectedTask.status === "running" ||
                   busy
@@ -139,9 +139,9 @@ export function TaskThreadHeader({
                 type="button"
               >
                 {isZh ? "切换模型…" : "Switch models…"}
-              </button>
+              </ForgeButton>
               {selectedTask.status !== "running" ? (
-                <button
+                <ForgeButton variant="custom"
                   disabled={busy}
                   onClick={() => {
                     setIsMoreMenuOpen(false);
@@ -151,10 +151,10 @@ export function TaskThreadHeader({
                   type="button"
                 >
                   {isZh ? "重新运行" : "Re-run"}
-                </button>
+                </ForgeButton>
               ) : null}
               {selectedTask.mode === "direct" ? (
-                <button
+                <ForgeButton variant="custom"
                   className="is-danger"
                   disabled={busy}
                   onClick={() => {
@@ -165,7 +165,7 @@ export function TaskThreadHeader({
                   type="button"
                 >
                   {isZh ? "删除对话" : "Delete"}
-                </button>
+                </ForgeButton>
               ) : null}
             </div>
           ) : null}

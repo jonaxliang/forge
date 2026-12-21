@@ -1,5 +1,7 @@
+import { AnchoredPanel } from "../../shared/components/AnchoredPanel";
+import { ForgeButton, ForgeCheckbox, ForgeForm, ForgeInput, ForgeSelect } from "@forge/ui";
 import { userError } from "../../shared/user-error";
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   checkoutProjectGitBranch,
   commitProjectGitChanges,
@@ -170,6 +172,7 @@ export function GitChangesPanel({
   >(null);
   const [isReverting, setIsReverting] = useState(false);
 
+  const branchTrigger = useRef<HTMLButtonElement>(null);
   const [isBranchBarOpen, setIsBranchBarOpen] = useState(false);
   const [newBranchName, setNewBranchName] = useState("");
   const [isSwitchingBranch, setIsSwitchingBranch] = useState(false);
@@ -275,6 +278,8 @@ export function GitChangesPanel({
         create: false
       });
       onStatusUpdated(nextStatus);
+      setIsBranchBarOpen(false);
+      branchTrigger.current?.focus();
     } catch (err) {
       setError(userError(err, locale, isZh ? "切换分支失败" : "Failed to switch branch"));
     } finally {
@@ -298,6 +303,7 @@ export function GitChangesPanel({
       onStatusUpdated(nextStatus);
       setNewBranchName("");
       setIsBranchBarOpen(false);
+      branchTrigger.current?.focus();
     } catch (err) {
       setError(userError(err, locale, isZh ? "创建分支失败" : "Failed to create branch"));
     } finally {
@@ -387,8 +393,8 @@ export function GitChangesPanel({
         <div className="git-changes-title-group">
           <strong>{isZh ? "代码变更" : "Changes"}</strong>
           {gitStatus?.isGitRepo ? (
-            <button
-              aria-expanded={isBranchBarOpen}
+            <ForgeButton variant="custom"
+              ref={branchTrigger} aria-haspopup="dialog" aria-expanded={isBranchBarOpen}
               className={`git-branch-pill is-interactive${
                 isBranchBarOpen ? " is-active" : ""
               }`}
@@ -400,7 +406,7 @@ export function GitChangesPanel({
                   setNewBranchName(buildSuggestedBranchName(activeTaskTitle));
                 }
               }}
-              title={
+              data-forge-hint={
                 isZh
                   ? "点击切换或新建 Git 分支"
                   : "Click to switch or create a Git branch"
@@ -409,7 +415,7 @@ export function GitChangesPanel({
             >
               <span>{gitStatus.branch || "HEAD"}</span>
               <span aria-hidden="true">▾</span>
-            </button>
+            </ForgeButton>
           ) : null}
           {gitStatus?.isGitRepo && files.length > 0 ? (
             <span className="git-stat-totals">
@@ -420,16 +426,16 @@ export function GitChangesPanel({
         </div>
         <div className="git-changes-header-actions">
           {gitStatus?.isGitRepo && files.length > 0 ? (
-            <button
+            <ForgeButton variant="custom"
               className="button-secondary git-mini-btn is-danger"
               disabled={isReverting || isCommitting}
               onClick={() => setConfirmRevertTarget("ALL")}
               type="button"
             >
               {isZh ? "全部回滚" : "Revert all"}
-            </button>
+            </ForgeButton>
           ) : null}
-          <button
+          <ForgeButton variant="custom"
             className="button-secondary git-mini-btn"
             disabled={isLoading}
             onClick={onRefresh}
@@ -442,63 +448,66 @@ export function GitChangesPanel({
               : isZh
                 ? "刷新"
                 : "Refresh"}
-          </button>
-          <button
+          </ForgeButton>
+          <ForgeButton variant="custom"
             aria-label={isZh ? "收起变更面板" : "Close changes panel"}
             className="button-secondary git-mini-btn"
             onClick={onClose}
             type="button"
           >
             {isZh ? "收起" : "Close"}
-          </button>
+          </ForgeButton>
         </div>
       </header>
 
       {isBranchBarOpen && gitStatus?.isGitRepo ? (
-        <div className="git-branch-manager" data-testid="git-branch-manager">
-          {branches.length > 1 ? (
-            <label className="git-branch-select-row">
-              <span>{isZh ? "切换分支" : "Switch"}</span>
-              <select
-                aria-label={isZh ? "切换本地分支" : "Switch local branch"}
+        <AnchoredPanel anchor={branchTrigger} label={isZh ? "管理分支" : "Manage branches"}
+          onClose={() => setIsBranchBarOpen(false)}>
+          <div className="git-branch-manager" data-testid="git-branch-manager">
+            {branches.length > 1 ? (
+              <label className="git-branch-select-row">
+                <span>{isZh ? "切换分支" : "Switch"}</span>
+                <ForgeSelect
+                  aria-label={isZh ? "切换本地分支" : "Switch local branch"}
+                  disabled={isSwitchingBranch}
+                  onChange={(event) =>
+                    void handleSwitchExistingBranch(event.target.value)
+                  }
+                  value={gitStatus.branch ?? ""}
+                >
+                  {branches.map((branchName) => (
+                    <option key={branchName} value={branchName}>
+                      {branchName}
+                    </option>
+                  ))}
+                </ForgeSelect>
+              </label>
+            ) : null}
+            <ForgeForm className="git-branch-create-row" onSubmit={handleCreateBranch}>
+              <ForgeInput
+                aria-label={isZh ? "新分支名称" : "New branch name"}
                 disabled={isSwitchingBranch}
-                onChange={(event) =>
-                  void handleSwitchExistingBranch(event.target.value)
-                }
-                value={gitStatus.branch ?? ""}
+                onChange={(event) => setNewBranchName(event.target.value)}
+                placeholder={isZh ? "feat/new-branch" : "feat/new-branch"}
+                type="text"
+                value={newBranchName}
+              />
+              <ForgeButton variant="custom"
+                className="git-mini-btn"
+                disabled={isSwitchingBranch || !newBranchName.trim()}
+                type="submit"
               >
-                {branches.map((branchName) => (
-                  <option key={branchName} value={branchName}>
-                    {branchName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <form className="git-branch-create-row" onSubmit={handleCreateBranch}>
-            <input
-              aria-label={isZh ? "新分支名称" : "New branch name"}
-              disabled={isSwitchingBranch}
-              onChange={(event) => setNewBranchName(event.target.value)}
-              placeholder={isZh ? "feat/new-branch" : "feat/new-branch"}
-              type="text"
-              value={newBranchName}
-            />
-            <button
-              className="git-mini-btn"
-              disabled={isSwitchingBranch || !newBranchName.trim()}
-              type="submit"
-            >
-              {isSwitchingBranch
-                ? isZh
-                  ? "切换中…"
-                  : "Switching…"
-                : isZh
-                  ? "新建并切换"
-                  : "Create & switch"}
-            </button>
-          </form>
-        </div>
+                {isSwitchingBranch
+                  ? isZh
+                    ? "切换中…"
+                    : "Switching…"
+                  : isZh
+                    ? "新建并切换"
+                    : "Create & switch"}
+              </ForgeButton>
+            </ForgeForm>
+          </div>
+        </AnchoredPanel>
       ) : null}
 
       {confirmRevertTarget ? (
@@ -513,7 +522,7 @@ export function GitChangesPanel({
                 : `Revert changes in "${confirmRevertTarget}"? This cannot be undone.`}
           </p>
           <div className="git-revert-confirm-actions">
-            <button
+            <ForgeButton variant="custom"
               className="project-manager-confirm-danger-btn"
               disabled={isReverting}
               onClick={() => void handleConfirmRevert()}
@@ -526,15 +535,15 @@ export function GitChangesPanel({
                 : isZh
                   ? "确认回滚"
                   : "Confirm revert"}
-            </button>
-            <button
-              className="button-secondary"
+            </ForgeButton>
+            <ForgeButton
+              variant="secondary"
               disabled={isReverting}
               onClick={() => setConfirmRevertTarget(null)}
               type="button"
             >
               {isZh ? "取消" : "Cancel"}
-            </button>
+            </ForgeButton>
           </div>
         </div>
       ) : null}
@@ -559,13 +568,13 @@ export function GitChangesPanel({
               ? "当前项目尚未配置本地工作目录，配置后可自动查看 Git 分支与改动 Diff。"
               : "Set a local workspace directory for this Project to inspect Git branch and file diffs."}
           </p>
-          <button
-            className="button-secondary"
+          <ForgeButton
+            variant="secondary"
             onClick={onEditWorkspacePath}
             type="button"
           >
             {isZh ? "配置工作目录" : "Set workspace directory"}
-          </button>
+          </ForgeButton>
         </div>
       ) : !gitStatus.exists ? (
         <div className="git-empty-state">
@@ -574,13 +583,13 @@ export function GitChangesPanel({
               ? `目录不存在：${gitStatus.workspacePath}`
               : `Directory does not exist: ${gitStatus.workspacePath}`}
           </p>
-          <button
-            className="button-secondary"
+          <ForgeButton
+            variant="secondary"
             onClick={onEditWorkspacePath}
             type="button"
           >
             {isZh ? "修改目录" : "Change directory"}
-          </button>
+          </ForgeButton>
         </div>
       ) : !gitStatus.isGitRepo ? (
         <div className="git-empty-state">
@@ -600,13 +609,13 @@ export function GitChangesPanel({
         </div>
       ) : (
         <div className="git-changes-split">
-          <form
+          <ForgeForm
             className="git-commit-composer"
             data-testid="git-commit-composer"
             onSubmit={handleCommitFormSubmit}
           >
             <div className="git-commit-input-row">
-              <input
+              <ForgeInput
                 aria-label={isZh ? "Git 提交说明" : "Git commit message"}
                 className="git-commit-input"
                 disabled={isCommitting}
@@ -620,11 +629,11 @@ export function GitChangesPanel({
                 type="text"
                 value={commitMessage}
               />
-              <button
+              <ForgeButton variant="custom"
                 className="button-secondary git-mini-btn"
                 disabled={isCommitting}
                 onClick={handleDraftCommitMessage}
-                title={
+                data-forge-hint={
                   isZh
                     ? "根据当前任务与改动范围自动生成提交说明"
                     : "Draft conventional commit message"
@@ -632,10 +641,10 @@ export function GitChangesPanel({
                 type="button"
               >
                 {isZh ? "自动拟定" : "Draft"}
-              </button>
+              </ForgeButton>
             </div>
             <div className="git-commit-actions-row">
-              <button
+              <ForgeButton variant="custom"
                 className="codex-link-btn git-select-all-btn"
                 onClick={toggleAllFiles}
                 type="button"
@@ -647,8 +656,8 @@ export function GitChangesPanel({
                   : isZh
                     ? `全选文件 (${selectedCommitFiles.length}/${files.length})`
                     : `Select all (${selectedCommitFiles.length}/${files.length})`}
-              </button>
-              <button
+              </ForgeButton>
+              <ForgeButton variant="custom"
                 className="git-commit-submit-btn git-mini-btn"
                 data-testid="git-commit-submit"
                 disabled={
@@ -665,9 +674,9 @@ export function GitChangesPanel({
                   : isZh
                     ? `提交变更 (${selectedCommitFiles.length})`
                     : `Commit (${selectedCommitFiles.length})`}
-              </button>
+              </ForgeButton>
             </div>
-          </form>
+          </ForgeForm>
 
           <ul
             className="git-file-list"
@@ -681,19 +690,18 @@ export function GitChangesPanel({
                   className={`git-file-row${active ? " is-active" : ""}`}
                   key={file.path}
                 >
-                  <input
+                  <ForgeCheckbox
                     aria-label={
                       isZh ? `勾选提交 ${file.path}` : `Stage ${file.path}`
                     }
                     checked={checked}
                     className="git-file-checkbox"
                     onChange={() => toggleFileCheck(file.path)}
-                    type="checkbox"
                   />
-                  <button
+                  <ForgeButton variant="custom"
                     className="git-file-select-btn"
                     onClick={() => setSelectedFilePath(file.path)}
-                    title={file.path}
+                    data-forge-hint={file.path}
                     type="button"
                   >
                     <span className={`git-status-badge status-${file.status}`}>
@@ -708,18 +716,18 @@ export function GitChangesPanel({
                         <span className="git-del">-{file.deletions}</span>
                       ) : null}
                     </span>
-                  </button>
-                  <button
+                  </ForgeButton>
+                  <ForgeButton variant="custom"
                     aria-label={
                       isZh ? `回滚 ${file.path}` : `Revert ${file.path}`
                     }
                     className="git-file-revert-btn"
                     onClick={() => setConfirmRevertTarget(file.path)}
-                    title={isZh ? "撤销此文件改动" : "Revert file"}
+                    data-forge-hint={isZh ? "撤销此文件改动" : "Revert file"}
                     type="button"
                   >
                     ↺
-                  </button>
+                  </ForgeButton>
                 </li>
               );
             })}

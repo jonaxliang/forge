@@ -136,15 +136,17 @@
   overflow-wrap: anywhere;
 }
 
-.analytics-row div {
+.analytics-row small { color: var(--forge-ink-secondary); font-weight: 400; margin-inline-end: 10px; }
+.analytics-completion { display: inline-grid; gap: 4px; min-width: 6ch; }
+.analytics-completion > span, .analytics-row div {
   grid-column: 1 / -1;
   background: var(--forge-surface-hover);
   border-radius: 5px;
   overflow: hidden;
 }
 
-.analytics-row i { display: block; height: 5px; border-radius: inherit; background: var(--forge-ink-muted); }
-.analytics-row[data-status="completed"] i { background: var(--forge-success-fg); }
+.analytics-completion i, .analytics-row i { display: block; height: 5px; border-radius: inherit; background: var(--forge-ink-muted); }
+.analytics-completion i, .analytics-row[data-status="completed"] i { background: var(--forge-success-fg); }
 .analytics-row[data-status="running"] i { background: var(--forge-info-fg); }
 .analytics-row[data-status="failed"] i { background: var(--forge-danger-fg); }
 .analytics-row[data-status="pending_acceptance"] i { background: var(--forge-warning-fg); }

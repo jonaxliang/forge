@@ -1,7 +1,7 @@
 import { ModelConfigSettingsPanel } from "../features/settings/ModelConfigSettingsPanel";
 import { ProjectIntegrationsPanel } from "../features/integrations/ProjectIntegrationsPanel";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
-import { ForgeButton } from "@forge/ui";
+import { ForgeButton, ForgeForm, ForgeInput, ForgeSelect } from "@forge/ui";
 import { AnalyticsPanel } from "../features/settings/AnalyticsPanel";
 import { SkillLibrary } from "../features/settings/SkillLibrary";
 import { supportedLocales, type Locale } from "../i18n";
@@ -32,19 +32,16 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
 
   return (
     <section className="settings-page" aria-labelledby="settings-heading">
-      <div className="section-heading">
-        <p className="studio-label">{t.settings.eyebrow}</p>
-        <h2 id="settings-heading">{t.settings.title}</h2>
-        <p>{t.settings.description}</p>
-      </div>
       <div className="settings-layout">
         <aside className="settings-sidebar">
+          <h2 id="settings-heading">{t.settings.title}</h2>
+          <p>{t.settings.eyebrow}</p>
           <nav aria-label={t.settings.navigationLabel}>
             {([
               ["basic", "sliders", t.settings.basicSectionTitle],
               ["model", "artifacts", t.settings.modelSectionTitle],
               ["skills", "books", t.settings.skillSectionTitle],
-              ["integrations", "plug", t.analytics.integrations],
+              ["integrations", "plug", t.settings.automation],
               ["analytics", "analytics", t.analytics.title]
             ] as const).map(([section, icon, label]) => (
               <ForgeButton key={section} variant="ghost" className="settings-nav-item"
@@ -70,13 +67,21 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
                 </h3>
                 <p>{t.settings.basicSectionDescription}</p>
               </div>
-              <form
-                className="settings-project-form"
+              <ForgeForm
+                className="preference-row"
                 onSubmit={handleSaveProjectName}
               >
-                <label>
-                  {t.settings.projectNameLabel}
-                  <input
+                <div className="preference-copy">
+                  <WorkspaceIcon name="folder" />
+                  <label htmlFor="settings-project-name">{t.settings.projectNameLabel}</label>
+                  <p id="project-name-help">
+                    {selectedProjectId ? t.settings.projectNameHelp : t.settings.noProjectNameHelp}
+                  </p>
+                </div>
+                <div className="preference-editor">
+                  <ForgeInput
+                    id="settings-project-name"
+                    aria-describedby="project-name-help"
                     disabled={!selectedProjectId}
                     onChange={(event) =>
                       setEditedProjectName(event.target.value)
@@ -85,49 +90,47 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
                     type="text"
                     value={editedProjectName}
                   />
-                </label>
-                <p className="form-helper">
-                  {selectedProjectId
-                    ? t.settings.projectNameHelp
-                    : t.settings.noProjectNameHelp}
-                </p>
-                <div className="settings-actions settings-actions-end">
-                  <button
-                    className="button-secondary"
-                    onClick={() => setActiveWorkbenchAction("projects")}
-                    type="button"
-                  >
-                    {t.workbench.manageAllProjects}
-                  </button>
-                  <button disabled={!selectedProjectId} type="submit">
-                    {t.settings.saveProjectName}
-                  </button>
+                  <div className="preference-actions">
+                    <ForgeButton onClick={() => setActiveWorkbenchAction("projects")}>
+                      {t.workbench.manageAllProjects}
+                    </ForgeButton>
+                    <ForgeButton variant="ember" disabled={!selectedProjectId} type="submit">
+                      {t.settings.saveProjectName}
+                    </ForgeButton>
+                  </div>
                 </div>
-              </form>
-              <div className="settings-grid">
-                <label>
-                  {t.settings.languageLabel}
-                  <select
-                    data-testid="language-select"
-                    onChange={(event) =>
-                      handleChangeLocale(event.target.value as Locale)
-                    }
-                    value={locale}
-                  >
-                    {supportedLocales.map((language) => (
-                      <option key={language.code} value={language.code}>
-                        {language.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              </ForgeForm>
+              <div className="preference-row">
+                <div className="preference-copy">
+                  <WorkspaceIcon name="globe" />
+                  <label htmlFor="settings-language">{t.settings.languageLabel}</label>
+                  <p>{t.settings.languageHelp}</p>
+                </div>
+                <ForgeSelect
+                  id="settings-language"
+                  data-testid="language-select"
+                  onChange={(event) =>
+                    handleChangeLocale(event.target.value as Locale)
+                  }
+                  value={locale}
+                >
+                  {supportedLocales.map((language) => (
+                    <option key={language.code} value={language.code}>
+                      {language.label}
+                    </option>
+                  ))}
+                </ForgeSelect>
               </div>
               <div
-                className="settings-setup-note"
+                className="preference-row"
                 data-testid="settings-storage-summary"
               >
-                <strong>{t.settings.storageBackendLabel}: SQLite</strong>
-                <span>{t.settings.storageBackendDescription}</span>
+                <div className="preference-copy">
+                  <WorkspaceIcon name="tokens" />
+                  <strong>{t.settings.storageBackendLabel}</strong>
+                  <p>{t.settings.storageBackendDescription}</p>
+                </div>
+                <code>SQLite</code>
               </div>
             </section>
           ) : null}
@@ -148,7 +151,9 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
           ) : null}
           {activeSettingsSection === "integrations" ? (
             <div id="settings-integrations">
+              <h3>{t.settings.automation}</h3>
               <ProjectIntegrationsPanel
+                key={selectedProjectId}
                 locale={locale}
                 onProjectUpdated={(updatedProject) =>
                   setProjects((currentProjects) =>

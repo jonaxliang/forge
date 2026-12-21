@@ -1,3 +1,4 @@
+import { ForgeButton } from "@forge/ui";
 import { useState } from "react";
 import type { TaskCollaborationMode } from "@forge/sdk";
 
@@ -83,7 +84,7 @@ export function ForgeCatCompanion({
           <div
             className="forge-mini-cat is-left"
             aria-hidden="true"
-            title={isZh ? "协作黑猫伙伴" : "Collaborating Cat"}
+            data-forge-hint={isZh ? "协作黑猫伙伴" : "Collaborating Cat"}
           >
             <BlackCatMark />
           </div>
@@ -98,7 +99,7 @@ export function ForgeCatCompanion({
           />
         ) : null}
 
-        <button
+        <ForgeButton variant="custom"
           aria-label={
             isZh ? "Forge 熔炉黑猫助手（点击互动）" : "Forge Black Cat companion"
           }
@@ -111,7 +112,7 @@ export function ForgeCatCompanion({
         >
           <span className="forge-cat-aura" aria-hidden="true" />
           <BlackCatMark purring={isPurring} />
-        </button>
+        </ForgeButton>
 
         {sideCatCount >= 2 ? (
           <span
@@ -126,7 +127,7 @@ export function ForgeCatCompanion({
           <div
             className="forge-mini-cat is-right"
             aria-hidden="true"
-            title={isZh ? "协作黑猫伙伴" : "Collaborating Cat"}
+            data-forge-hint={isZh ? "协作黑猫伙伴" : "Collaborating Cat"}
           >
             <BlackCatMark />
           </div>

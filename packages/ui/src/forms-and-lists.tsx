@@ -161,6 +161,7 @@ export function ForgeListItem({
   return (
     <div
       aria-current={selected ? "true" : undefined}
+      data-forge-hint={titleTooltip}
       className={`forge-list-item${interactive ? " is-interactive" : ""}${
         selected ? " is-selected" : ""
       }${className ? ` ${className}` : ""}`}
@@ -169,7 +170,7 @@ export function ForgeListItem({
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
     >
-      <div className="forge-list-item__top" title={titleTooltip}>
+      <div className="forge-list-item__top">
         {leading ? (
           <span className="forge-list-item__leading">{leading}</span>
         ) : null}

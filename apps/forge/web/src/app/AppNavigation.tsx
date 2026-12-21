@@ -1,6 +1,8 @@
 import type { DetectedLocalCli, ExecutionSettings, ExecutorType, Project } from "@forge/sdk";
-import { ExecutorBadge, SegmentedControl } from "@forge/ui";
+import { ExecutorBadge, ForgeButton, ForgeSelect, SegmentedControl } from "@forge/ui";
+import { getProviderLabel } from "../features/settings";
 import type { getMessages } from "../i18n";
+import { getModelLogo } from "../shared/components/ModelLogo";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
 import { getPageMode, getPathForPage, type ActivePage } from "./routes";
 
@@ -99,6 +101,16 @@ export function AppNavigation({
           ? "本机 CLI"
           : "Local CLI"
       : executionSettings?.modelName || "Model API";
+  const kind = activeDefaultModelConfig?.kind ?? defaultExecutorType;
+  const provider = activeDefaultModelConfig ? activeDefaultModelConfig.modelProvider : executionSettings?.modelProvider;
+  const preset = activeDefaultModelConfig ? activeDefaultModelConfig.localCliPreset : defaultLocalCliPreset;
+  const logo = getModelLogo(kind === "local-cli" ? preset : provider);
+  const modelName = activeDefaultModelConfig?.modelName;
+  const compactLabel = kind === "local-cli"
+    ? activeExecutorChipLabel.replace(/ CLI$/, "")
+    : modelName && activeExecutorChipLabel === `${getProviderLabel(provider)} · ${modelName}`
+      ? modelName
+      : activeExecutorChipLabel;
   const activeExecutorReady = activeDefaultModelConfig
     ? activeDefaultModelConfig.kind === "local-cli"
       ? activeDefaultModelConfig.localCliPreset === "custom"
@@ -137,21 +149,21 @@ export function AppNavigation({
             {t.workbench.currentProject}
           </span>
           <div className="project-switcher-control">
-            <button
+            <ForgeButton variant="custom"
               aria-label={t.workbench.newProject}
               className="project-create-button"
               onClick={() => onProjectAction("project")}
-              title={t.workbench.newProject}
+              data-forge-hint={t.workbench.newProject}
               type="button"
             >
               <span aria-hidden="true" className="project-create-icon">
                 +
               </span>
-            </button>
-            <select
+            </ForgeButton>
+            <ForgeSelect
               aria-label={t.workbench.currentProject}
               data-testid="project-switcher-select"
-              title={selectedProject?.name}
+              data-forge-hint={selectedProject?.name}
               disabled={projects.length === 0}
               onChange={(event) => onSelectProject(event.target.value)}
               value={selectedProjectId}
@@ -164,17 +176,17 @@ export function AppNavigation({
                   {project.name}
                 </option>
               ))}
-            </select>
-            <button
+            </ForgeSelect>
+            <ForgeButton variant="custom"
               aria-label={t.workbench.manageProjects}
               className="project-manage-button"
               data-testid="project-manage-button"
               onClick={() => onProjectAction("projects")}
-              title={t.workbench.manageProjects}
+              data-forge-hint={t.workbench.manageProjects}
               type="button"
             >
               <ProjectManageIcon />
-            </button>
+            </ForgeButton>
           </div>
         </div>
         <SegmentedControl
@@ -200,23 +212,25 @@ export function AppNavigation({
         />
         <ExecutorBadge
           className="executor-status-chip"
-          kind={activeDefaultModelConfig?.kind ?? defaultExecutorType}
-          label={activeExecutorChipLabel}
+          aria-label={activeExecutorChipLabel}
+          icon={logo}
+          kind={kind}
+          label={logo ? compactLabel : activeExecutorChipLabel}
           onClick={onModelSettings}
           ready={activeExecutorReady}
           size="md"
-          title={locale === "zh" ? "管理模型配置" : "Manage model settings"}
+          data-forge-hint={`${activeExecutorChipLabel} · ${locale === "zh" ? "管理模型配置" : "Manage model settings"}`}
         />
-        <button
+        <ForgeButton variant="custom"
           aria-current={activePage === "settings" ? "page" : undefined}
           aria-label={t.nav.settings}
           className="button-secondary settings-icon-button"
           onClick={() => onNavigate("settings")}
-          title={t.nav.settings}
+          data-forge-hint={t.nav.settings}
           type="button"
         >
           <SettingsGearIcon />
-        </button>
+        </ForgeButton>
       </div>
       {mode === "workflow" && (
         <nav className="workflow-nav" aria-label={t.nav.workflowPages}>

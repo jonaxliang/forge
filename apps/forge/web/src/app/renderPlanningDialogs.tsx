@@ -1,4 +1,4 @@
-import { StatusBadge } from "@forge/ui";
+import { ForgeButton, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea, StatusBadge } from "@forge/ui";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { getRequirementStatusLabel, getRequirementClarificationPrompt } from "../features/requirements/planning";
 import type { Workbench } from "./useWorkbench";
@@ -67,17 +67,17 @@ export function renderPlanningDialogs(
               </h2>
               <p>{activeDecompositionRequirement.title}</p>
             </div>
-            <button
+            <ForgeButton variant="custom"
               className="button-secondary modal-close"
               onClick={() => setDecompositionDialog(null)}
               type="button"
             >
               {t.workspace.cancelRequirementEdit}
-            </button>
+            </ForgeButton>
           </div>
 
           {decompositionDialog.mode === "select" ? (
-            <form
+            <ForgeForm
               className="decomposition-start-form"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -88,7 +88,7 @@ export function renderPlanningDialogs(
             >
               <label>
                 {t.workspace.executorLabel}
-                <select
+                <ForgeSelect
                   onChange={(event) =>
                     setSelectedDecompositionExecutorValue(event.target.value)
                   }
@@ -99,15 +99,15 @@ export function renderPlanningDialogs(
                       {option.label}
                     </option>
                   ))}
-                </select>
+                </ForgeSelect>
               </label>
               <p className="form-helper">
                 {t.workspace.chooseDecompositionExecutorHelp}
               </p>
               <div className="decomposition-dialog-actions">
-                <button type="submit">{t.workspace.startDecomposition}</button>
+                <ForgeButton variant="ember" type="submit">{t.workspace.startDecomposition}</ForgeButton>
               </div>
-            </form>
+            </ForgeForm>
           ) : (
             <div className="decomposition-running-panel">
               <div>
@@ -167,20 +167,20 @@ export function renderPlanningDialogs(
                   : t.workspace.deleteRequirementConfirmBody}
               </p>
             </div>
-            <button
+            <ForgeButton variant="custom"
               className="button-secondary modal-close"
               onClick={() => setPendingRequirementAction(null)}
               type="button"
             >
               {t.workspace.cancelRequirementAction}
-            </button>
+            </ForgeButton>
           </div>
           <div className="requirement-action-summary">
             <strong>{activeRequirementActionRequirement.title}</strong>
             <span>{activeRequirementActionRequirement.body}</span>
           </div>
           <div className="decomposition-dialog-actions">
-            <button
+            <ForgeButton variant="custom"
               className={isReset ? "button-secondary" : "button-danger"}
               onClick={() => {
                 void (isReset
@@ -192,7 +192,7 @@ export function renderPlanningDialogs(
               {isReset
                 ? t.workspace.confirmRequirementReset
                 : t.workspace.deleteRequirementAction}
-            </button>
+            </ForgeButton>
           </div>
         </MotionModalPanel>
       </MotionModalBackdrop>
@@ -236,7 +236,7 @@ export function renderPlanningDialogs(
               </h2>
               <p>{t.workspace.requirementRenameHelp}</p>
             </div>
-            <button
+            <ForgeButton variant="custom"
               className="button-secondary modal-close"
               onClick={() => {
                 setEditedRequirementTitles((currentTitles) => ({
@@ -254,9 +254,9 @@ export function renderPlanningDialogs(
               type="button"
             >
               {t.workspace.cancelRequirementEdit}
-            </button>
+            </ForgeButton>
           </div>
-          <form
+          <ForgeForm
             className="requirement-name-form"
             onSubmit={(event) =>
               handleUpdateRequirement(
@@ -267,7 +267,7 @@ export function renderPlanningDialogs(
           >
             <label>
               {t.workspace.requirementNameLabel}
-              <input
+              <ForgeInput
                 aria-label={`${t.workspace.editRequirement} ${activeRequirementNameDialogRequirement.title}`}
                 minLength={1}
                 onChange={(event) =>
@@ -287,7 +287,7 @@ export function renderPlanningDialogs(
             </label>
             <label>
               {t.workspace.requirementBodyLabel}
-              <textarea
+              <ForgeTextarea
                 aria-label={`${t.workspace.requirementBodyLabel} ${activeRequirementNameDialogRequirement.title}`}
                 minLength={1}
                 onChange={(event) =>
@@ -308,9 +308,9 @@ export function renderPlanningDialogs(
             </label>
             <p className="form-helper">{t.workspace.requirementBodyHelp}</p>
             <div className="decomposition-dialog-actions">
-              <button type="submit">{t.workspace.saveRequirement}</button>
+              <ForgeButton variant="ember" type="submit">{t.workspace.saveRequirement}</ForgeButton>
             </div>
-          </form>
+          </ForgeForm>
         </MotionModalPanel>
       </MotionModalBackdrop>
     );
@@ -343,13 +343,13 @@ export function renderPlanningDialogs(
               </h2>
               <p>{t.workspace.clarificationDialogHelp}</p>
             </div>
-            <button
+            <ForgeButton variant="custom"
               className="button-secondary modal-close"
               onClick={closeClarificationDialog}
               type="button"
             >
               {t.workspace.cancelRequirementEdit}
-            </button>
+            </ForgeButton>
           </div>
           <div className="clarification-question-panel">
             {activeClarificationPrompt.summary ? (
@@ -362,13 +362,13 @@ export function renderPlanningDialogs(
               ))}
             </ul>
           </div>
-          <form
+          <ForgeForm
             className="clarification-answer-form"
             onSubmit={handleSaveClarificationAnswer}
           >
             <label>
               {t.workspace.clarificationAnswerLabel}
-              <textarea
+              <ForgeTextarea
                 minLength={1}
                 onChange={(event) =>
                   setClarificationAnswers((currentAnswers) => ({
@@ -387,11 +387,11 @@ export function renderPlanningDialogs(
               {t.workspace.clarificationAnswerHelp}
             </p>
             <div className="decomposition-dialog-actions">
-              <button type="submit">
+              <ForgeButton variant="ember" type="submit">
                 {t.workspace.saveClarificationAnswer}
-              </button>
+              </ForgeButton>
             </div>
-          </form>
+          </ForgeForm>
         </MotionModalPanel>
       </MotionModalBackdrop>
     );

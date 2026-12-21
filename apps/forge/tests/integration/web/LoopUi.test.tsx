@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { AppNavigation } from "../../../web/src/app/AppNavigation";
+import { getMessages } from "../../../web/src/i18n";
 import { AttentionInboxPanel } from "../../../web/src/features/workflows/AttentionInboxPanel";
 import {
   GitChangesPanel,
@@ -17,6 +19,31 @@ import {
 } from "../../../web/src/features/workspace/WorkspaceDirectoryPicker";
 
 describe("P0 & P2 Web UI components", () => {
+  it("shows the default model logo and short name while keeping the full configuration accessible", () => {
+    const html = renderToStaticMarkup(
+      <AppNavigation
+        t={getMessages("zh")} projects={[]} selectedProjectId="" activePage="tasks"
+        executor={{
+          defaultExecutorType: "local-cli", defaultLocalCliPreset: "claude", localClis: [],
+          executionSettings: {
+            defaultExecutorType: "model-api", defaultModelConfigId: "api",
+            modelConfigured: true, modelProvider: "deepseek", modelName: "deepseek-chat",
+            modelBaseUrl: "", updatedAt: "",
+            modelConfigs: [{
+              id: "api", kind: "model-api", name: "DeepSeek · deepseek-chat",
+              modelProvider: "deepseek", modelName: "deepseek-chat", configured: true,
+              apiKeyConfigured: true, createdAt: "", updatedAt: ""
+            }]
+          }
+        }}
+        onNavigate={vi.fn()} onProjectAction={vi.fn()} onSelectProject={vi.fn()} onModelSettings={vi.fn()}
+      />
+    );
+    expect(html).toContain('/brand/models/deepseek.svg');
+    expect(html).toContain('aria-label="DeepSeek · deepseek-chat"');
+    expect(html).toContain('class="forge-executor-badge__label">deepseek-chat</span>');
+  });
+
   it("renders detected Local CLI presets with installed badges and guardrail inputs", () => {
     const html = renderToStaticMarkup(
       <LocalCliSettingsPanel
@@ -241,9 +268,10 @@ describe("P0 & P2 Web UI components", () => {
     );
 
     expect(html).toContain("/tmp/demo");
-    expect(html).toContain("GitHub Webhook");
-    expect(html).toContain("飞书机器人 Webhook 卡片");
-    expect(html).toContain("GitHub PR");
+    expect(html).toContain("添加来源");
+    expect(html).toContain("添加规则");
+    expect(html).toContain("配置环境");
+    expect(html).not.toContain("integration-create-form");
   });
 
   it("renders Codex-style Task Mode workspace with New Task composer and multi-model collaboration controls", () => {
@@ -311,9 +339,9 @@ describe("P0 & P2 Web UI components", () => {
     expect(emptyHtml).toContain("Claude Code");
     expect(emptyHtml).toContain("更多设置");
     expect(emptyHtml).not.toContain("工程闭环");
-    expect(emptyHtml).toContain("Agent 协作方式");
-    expect(emptyHtml).toContain("接力");
-    expect(emptyHtml).toContain("并行");
+    expect(emptyHtml).toContain('data-testid="agent-picker"');
+    expect(emptyHtml).not.toContain("Agent 协作方式");
+    expect(emptyHtml).not.toContain("codex-model-pills");
     expect(emptyHtml).not.toContain("Codex CLI");
 
     const threadHtml = renderToStaticMarkup(

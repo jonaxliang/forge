@@ -1,6 +1,8 @@
+import { ForgeButton, ForgeInput, ForgeSelect } from "@forge/ui";
 import type { Dispatch, SetStateAction } from "react";
 import type { DetectedLocalCli, LocalCliPermissionMode, ModelProviderKind } from "@forge/sdk";
 import { getProviderLabel, type EditorDraft } from "./model-config";
+import { ModelLogo } from "../../shared/components/ModelLogo";
 import { getModelSettingsForProviderChange, modelProviderOptions } from "./model-settings";
 
 const CONFIGURED_API_KEY_MASK = "••••••••";
@@ -24,8 +26,8 @@ export function LocalCliFields({
         <span className="model-config-sublabel">
           {isZh ? "选择本机 CLI 预设" : "Select Local CLI preset"}
         </span>
-        <button
-          className="button-secondary"
+        <ForgeButton
+          variant="secondary"
           disabled={detectingLocalClis}
           onClick={() => void onRefreshLocalClis()}
           type="button"
@@ -37,7 +39,7 @@ export function LocalCliFields({
             : isZh
               ? "重新检测"
               : "Rescan"}
-        </button>
+        </ForgeButton>
       </div>
       <div
         className="local-cli-grid"
@@ -47,7 +49,7 @@ export function LocalCliFields({
         {effectiveLocalClis.map((cli) => {
           const isSelected = editorDraft.localCliPreset === cli.id;
           return (
-            <button
+            <ForgeButton variant="custom"
               aria-checked={isSelected}
               className={`local-cli-card${isSelected ? " is-selected" : ""}${
                 !cli.installed && cli.id !== "custom"
@@ -72,7 +74,7 @@ export function LocalCliFields({
               type="button"
             >
               <div className="local-cli-card-top">
-                <strong>{cli.name}</strong>
+                <strong><ModelLogo brand={cli.id} />{cli.name}</strong>
                 <span
                   className={`loop-pill ${
                     cli.id === "custom"
@@ -102,7 +104,7 @@ export function LocalCliFields({
               {cli.version ? (
                 <span className="local-cli-version">{cli.version}</span>
               ) : null}
-            </button>
+            </ForgeButton>
           );
         })}
       </div>
@@ -110,7 +112,7 @@ export function LocalCliFields({
       <div className="settings-grid">
         <label>
           {isZh ? "权限模式" : "Permission mode"}
-          <select
+          <ForgeSelect
             onChange={(event) =>
               setEditorDraft((current) =>
                 current
@@ -132,11 +134,11 @@ export function LocalCliFields({
             <option value="default">
               {isZh ? "遵循 CLI 默认安全策略" : "CLI default permissions"}
             </option>
-          </select>
+          </ForgeSelect>
         </label>
         <label>
           {isZh ? "可选模型覆盖" : "Optional model override"}
-          <input
+          <ForgeInput
             onChange={(event) =>
               setEditorDraft((current) =>
                 current
@@ -161,7 +163,7 @@ export function LocalCliFields({
             : isZh
               ? "可执行文件路径覆盖（可选）"
               : "Binary path override (optional)"}
-          <input
+          <ForgeInput
             onChange={(event) =>
               setEditorDraft((current) =>
                 current
@@ -185,7 +187,7 @@ export function LocalCliFields({
         </label>
         <label>
           {isZh ? "附加参数（可选）" : "Extra CLI args (optional)"}
-          <input
+          <ForgeInput
             onChange={(event) =>
               setEditorDraft((current) =>
                 current
@@ -212,7 +214,7 @@ export function ModelApiFields({ editorDraft, setEditorDraft, isZh }: FieldProps
       <div className="settings-grid">
         <label>
           {isZh ? "模型提供方" : "Model provider"}
-          <select
+          <ForgeSelect
             onChange={(event) => {
               const nextProvider = event.target
                 .value as ModelProviderKind;
@@ -239,11 +241,11 @@ export function ModelApiFields({ editorDraft, setEditorDraft, isZh }: FieldProps
                 {option.label}
               </option>
             ))}
-          </select>
+          </ForgeSelect>
         </label>
         <label>
           {isZh ? "模型名称" : "Model name"}
-          <input
+          <ForgeInput
             onChange={(event) => {
               const nextModelName = event.target.value;
               setEditorDraft((current) =>
@@ -266,7 +268,7 @@ export function ModelApiFields({ editorDraft, setEditorDraft, isZh }: FieldProps
         </label>
         <label>
           {isZh ? "模型 Base URL" : "Model base URL"}
-          <input
+          <ForgeInput
             onChange={(event) =>
               setEditorDraft((current) =>
                 current
@@ -282,7 +284,7 @@ export function ModelApiFields({ editorDraft, setEditorDraft, isZh }: FieldProps
         </label>
         <label>
           {isZh ? "API Key" : "API key"}
-          <input
+          <ForgeInput
             autoComplete="off"
             onBlur={() =>
               setEditorDraft((current) =>

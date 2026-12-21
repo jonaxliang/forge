@@ -1,4 +1,5 @@
 import {
+  createSqliteAutomationRepository,
   createSqliteDecompositionResultRepository,
   createSqliteExecutionSettingsRepository,
   createSqliteProjectRepository,
@@ -43,6 +44,7 @@ const app = createApp({
   apiToken: serverSecurity.authToken,
   decompositionResultRepository:
     createSqliteDecompositionResultRepository(sqlitePath),
+  automationRepository: createSqliteAutomationRepository(sqlitePath),
   enableCronScheduler: true,
   executionSettingsRepository: createSqliteExecutionSettingsRepository(sqlitePath),
   projectRepository: createSqliteProjectRepository(sqlitePath),

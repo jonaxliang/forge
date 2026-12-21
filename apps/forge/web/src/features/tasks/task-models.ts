@@ -7,6 +7,7 @@ export type ModelChoice = {
   sublabel: string;
   executorType: ExecutorType;
   localCliPreset?: string | null;
+  modelProvider?: ExecutionSettings["modelProvider"];
   modelConfigId?: string | null;
   ready: boolean;
 };
@@ -63,6 +64,7 @@ export function useTaskModels(
           executorType: "model-api",
           id: `model-config:${config.id}`,
           label: config.name,
+          modelProvider: config.modelProvider,
           modelConfigId: config.id,
           ready: config.configured,
           sublabel: config.configured
@@ -108,6 +110,7 @@ export function useTaskModels(
       choices.push({
         executorType: "model-api",
         id: "model-api",
+        modelProvider: executionSettings?.modelProvider,
         label: executionSettings?.modelName
           ? `Model API · ${executionSettings.modelName}`
           : "Model API",

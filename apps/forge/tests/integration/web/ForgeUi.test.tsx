@@ -4,10 +4,14 @@ import {
   ExecutorBadge,
   ForgeAlert,
   ForgeButton,
+  ForgeCheckbox,
   ForgeDialog,
   ForgeField,
+  ForgeFileInput,
   ForgeList,
   ForgeListItem,
+  ForgeNumberInput,
+  ForgeSelect,
   IconButton,
   MoreHorizontalIcon,
   SegmentedControl
@@ -16,6 +20,29 @@ import { TaskModeWorkspace } from "../../../web/src/features/tasks/TaskModeWorks
 import { TaskReview } from "../../../web/src/features/tasks/TaskReview";
 
 describe("@forge/ui signature components & Task Mode integration", () => {
+  it("preserves form semantics and local layout classes on Forge controls", () => {
+    const html = renderToStaticMarkup(
+      <>
+        <ForgeSelect multiple defaultValue={["b"]}>
+          <option value="a">Alpha</option>
+          <option value="b">Beta</option>
+        </ForgeSelect>
+        <ForgeCheckbox className="git-file-checkbox" defaultChecked />
+        <ForgeNumberInput min={10} max={60} />
+        <ForgeFileInput accept=".wf" />
+      </>
+    );
+    expect(html).toContain('class="forge-select"');
+    expect(html).toContain('multiple=""');
+    expect(html).toContain('value="b" selected=""');
+    expect(html).toContain('class="forge-checkbox git-file-checkbox"');
+    expect(html).toContain('checked=""');
+    expect(html).toContain('min="10" max="60"');
+    expect(html).toContain('type="number"');
+    expect(html).toContain('accept=".wf"');
+    expect(html).toContain('type="file"');
+  });
+
   it("renders square IconButton with non-shrinking MoreHorizontalIcon", () => {
     const html = renderToStaticMarkup(
       <IconButton active aria-label="更多操作" size="sm">

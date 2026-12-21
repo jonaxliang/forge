@@ -234,6 +234,7 @@
 }
 .composer-pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .composer-pickers button {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -259,22 +260,11 @@
   .codex-composer-card .codex-mode-tabs { display: grid; width: 100%; }
   .composer-pickers { gap: 2px; }
   .composer-pickers button { padding: 0 5px; gap: 4px; font-size: 12px; }
-  .codex-composer-card .codex-advanced-row { grid-template-columns: minmax(0,1fr); }
 }
 .codex-composer-card .task-strategy { padding: 0; align-items: end; }
 .task-strategy label { display: grid; flex: 1 1 178px; gap: 7px; }
 .codex-mode-tabs[hidden] { display: none; }
-.strategy-picker { flex-basis: 100%; display: grid; gap: 10px; min-width: 0; }
-.strategy-picker [role=group] {
-  display: grid;
-  grid-template-columns: repeat(5,minmax(0,1fr));
-  padding: 4px;
-  gap: 4px;
-  border: 1px solid #ffffff0e;
-  background: #08080a80;
-  border-radius: 14px;
-}
-.strategy-picker button, .task-strategy button.choose-directory {
+.task-strategy button.choose-directory {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -290,19 +280,11 @@
   font-weight: 540;
   white-space: nowrap;
 }
-.strategy-picker button:hover:not(:disabled), .task-strategy button.choose-directory:hover:not(:disabled) {
+.task-strategy button.choose-directory:hover:not(:disabled) {
   background: #ffffff0a;
   color: #fff;
 }
-.strategy-picker button[aria-pressed=true], .strategy-picker button[aria-pressed=true]:hover:not(:disabled) {
-  color: #ffab77;
-  box-shadow: inset 0 1px #ffffff21, 0 3px 8px #0003;
-  background: linear-gradient(145deg,#ff864037,#ffffff0c);
-  border-color: #ffae7336;
-}
-.strategy-picker .workspace-icon { width: 17px; height: 17px; }
 .task-strategy button.choose-directory { padding: 0; font-size: 12px; color: #ffab77; }
-.task-strategy .save-defaults { margin-left: auto; font-size: 12px; min-height: 34px; }
 .studio-shell .compact-list .compact-record {
   border: none;
   border-top: 1px solid #ffffff14;
@@ -321,17 +303,8 @@
 .studio-shell .compact-record-meta-label { color: #acacb3; }
 .studio-shell .compact-list { gap: 0; }
 .studio-shell .codex-submit-btn:disabled { opacity: .75; }
-@media (max-width: 1200px) {
-  .strategy-picker button { flex-direction: column; font-size: 12px; gap: 5px; }
-}
-@media (max-width: 680px) {
-  .strategy-picker [role=group] { grid-template-columns: minmax(0, 1fr); }
-  .strategy-picker button { flex-direction: row; justify-content: start; padding-left: 14px; gap: 12px; }
-  .task-strategy .save-defaults { margin-left: 0; }
-}
 .task-strategy select { width: 100%; background: #ffffff09; }
 .task-strategy small { flex-basis: 100%; font-size: 12px; }
-.codex-composer-card .codex-model-section { background: none; padding: 14px 0 0; border: 0; border-radius: 0; border-top: 1px solid #ffffff14; gap: 14px; }
 .codex-model-section .codex-model-pill { min-height: 32px; background: #ffffff07; padding-inline: 12px; color: #dbdbdf; }
 .codex-model-section .codex-model-pill.is-selected { color: #ffad7a; border-color: #ff873f77; box-shadow: inset 0 1px #ffffff09; background: #ff6b1a15; }
 .codex-composer-card .codex-composer-footer { padding-top: 15px; border-top: 1px solid #ffffff14; }
@@ -348,8 +321,6 @@
 .task-review button, .task-review summary, .preview-toolbar, .review-stats, .checkpoints > div { display: flex; align-items: center; gap: 7px; }
 .task-review button { white-space: nowrap; }
 .task-review summary { cursor: pointer; }
-.task-review summary::after { content: "⌄"; }
-.task-review details[open] > summary::after { transform: rotate(180deg); }
 .review-stats, .preview-toolbar { flex-wrap: wrap; }
 .review-stats span { color: #c7c7cc; font-size: 12px; padding-right: 10px; border-right: 1px solid #ffffff1a; }
 .checkpoints > div { justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #ffffff12; }
@@ -406,7 +377,7 @@
   .rail-heading, .codex-composer-actions kbd { display: none; }
   .codex-stage .codex-composer-stage { --composer-inset: 12px; }
   .codex-composer-dock .codex-composer-card { padding: var(--composer-inset); gap: 12px; }
-  .task-strategy, .preview-compare, .codex-composer-card .codex-advanced-row { grid-template-columns: minmax(0,1fr); }
+  .task-strategy, .preview-compare { grid-template-columns: minmax(0,1fr); }
   .codex-composer-card .codex-composer-actions { width: 100%; justify-content: flex-end; }
   .codex-composer-actions .codex-submit-btn { white-space: nowrap; max-width: 100%; }
   .attention-inbox-header .studio-label { display: none; }

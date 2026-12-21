@@ -2,9 +2,26 @@ import type { Messages } from "./messages";
 
 export const zh: Messages = {
   locale: "zh",
+  taskViews: {
+    automations: "自动化任务", newAutomation: "新建自动化任务", runHistory: "执行历史",
+    moreSettings: "更多设置",
+    taskSettings: "任务设置",
+    preview: "本地预览与验收",
+    defaultsHint: "包括当前模型、协作方式和执行策略，不含任务标题。",
+    apply: "应用",
+    cancel: "取消",
+    invalidPreview: "请输入 localhost、127.0.0.1 或 [::1] 的 HTTP 或 HTTPS 地址。",
+    attention: "待处理", running: "运行中", history: "历史",
+    team: "协作", overview: "总览", synthesis: "汇总", outputs: "Agent 执行结果"
+  },
+  validation: {
+    required: "请填写此项。",
+    url: "请输入有效的网址。",
+    number: "请输入数字。",
+    range: "请输入 {min} 到 {max} 之间的数值。"
+  },
   analytics: {
     title: "数据与分析",
-    integrations: "触发与发布集成",
     project: "项目",
     all: "全部项目",
     period: "时间范围",
@@ -93,7 +110,9 @@ export const zh: Messages = {
     navigationLabel: "设置分组",
     modelNavigationLabel: "模型设置分组",
     basicSectionTitle: "基本设置",
-    basicSectionDescription: "设置工作区语言，以及创建 项目 时使用的默认项。",
+    basicSectionDescription: "管理当前项目名称、界面语言和数据存储信息。",
+    languageHelp: "切换后立即生效，仅影响当前浏览器。",
+    automation: "项目自动化",
     skillSectionTitle: "Skill 库",
     skillSectionDescription: "上传可复用的 Skill 定义，供 Workflow Node 引用。",
     skillPlaneLabel: "Skill 注册表",
@@ -182,7 +201,7 @@ export const zh: Messages = {
     saveProjectName: "保存项目名称",
     storageBackendLabel: "存储后端",
     storageBackendDescription:
-      "SQLite 是当前唯一实现的后端。项目记录和任务工作流输出由 Forge Server 保存。",
+      "Forge Server 负责保存项目记录和工作流输出。",
     executionEyebrow: "执行能力",
     executionTitle: "本机 CLI 与模型 API",
     executionDescription:
@@ -367,13 +386,22 @@ export const zh: Messages = {
     taskBoardHeading: "开始已生成的任务。",
     taskBoardBody:
       "任务可以代表文档产出、代码变更、研究包，或任何会产出产物的 AI 工作。",
+    requirementView: "需求视图",
+    taskDetails: "任务详情",
+    runRequirementTasks: "运行本需求任务",
+    inspectFailedTask: "查看失败任务",
+    inspectPendingTask: "查看待验收任务",
+    inspectRunningTask: "查看运行进度",
+    waitingDependencies: "等待依赖",
+    finishedTasks: "已完成",
+    requirementGoal: "需求目标",
     taskBoardLabel: "任务看板",
     taskBoardFilterAll: "全部",
     taskBoardRequirementFilterLabel: "需求",
     noTasks: "暂无任务",
     sourceLabel: "来源",
     runWorkflowTemplateLabel: "Task Workflow Template",
-    importTaskWorkflowTemplateFirst: "请先导入 Task Workflow Template",
+    importTaskWorkflowTemplateFirst: "先导入任务工作流模板",
     reviewFinalArtifact: "验收最终产物",
     finalArtifactLabel: "最终产物",
     finalArtifactUnavailable: "尚未捕获最终产物输出。",
@@ -543,7 +571,7 @@ export const zh: Messages = {
     cancelled: "已取消",
     completed: "已完成",
     failed: "执行失败",
-    init: "初始化",
+    init: "待执行",
     pending_acceptance: "待验收",
     running: "执行中"
   },

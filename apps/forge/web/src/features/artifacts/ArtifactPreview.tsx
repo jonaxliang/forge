@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeDetails, ForgeSummary } from "@forge/ui";
 import type { Messages } from "../../i18n/messages";
 import { MotionModalBackdrop, MotionModalPanel } from "../../shared/components/Motion";
 import { renderMarkdownPreview } from "./ArtifactMarkdown";
@@ -24,13 +25,13 @@ export function ArtifactPreview({ artifact, t, onClose }: {
             </h2>
             <p>{artifact.label}</p>
           </div>
-          <button
+          <ForgeButton variant="custom"
             className="button-secondary modal-close"
             onClick={onClose}
             type="button"
           >
             {t.workbench.close}
-          </button>
+          </ForgeButton>
         </div>
         <div className="artifact-preview-meta">
           {artifact.requirementTitle ? (
@@ -56,10 +57,10 @@ export function ArtifactPreview({ artifact, t, onClose }: {
           )}
         </div>
         {artifact.format === "markdown" ? (
-          <details className="artifact-preview-raw">
-            <summary>{t.workspace.artifactPreviewRawLabel}</summary>
+          <ForgeDetails className="artifact-preview-raw">
+            <ForgeSummary>{t.workspace.artifactPreviewRawLabel}</ForgeSummary>
             <pre>{artifact.content}</pre>
-          </details>
+          </ForgeDetails>
         ) : null}
       </MotionModalPanel>
     </MotionModalBackdrop>

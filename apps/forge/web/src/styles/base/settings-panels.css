@@ -179,7 +179,7 @@
   font-size: 14px;
 }
 
-.skill-library-toolbar span {
+.skill-library-toolbar > div:first-child span {
   color: #526174;
   font-size: 13px;
 }

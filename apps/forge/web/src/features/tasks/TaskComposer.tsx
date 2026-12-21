@@ -3,8 +3,16 @@ import {
   type TaskStrategy, type TaskCollaborationMode, type Project, type ProjectGitStatus,
   type ExecutionSettings, type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
-import { ForgeAlert, SegmentedControl, StatusBeacon } from "@forge/ui";
-import { AgentTeam } from "./AgentTeam";
+import {
+  ForgeAlert,
+  ForgeButton,
+  ForgeForm,
+  ForgeTextarea
+} from "@forge/ui";
+import { TaskSettingsDialog } from "./TaskSettingsDialog";
+import { AnchoredPanel } from "../../shared/components/AnchoredPanel";
+import { ComposerModelsDialog } from "./ComposerModelsDialog";
+import { ModelLogo } from "../../shared/components/ModelLogo";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { getMessages } from "../../i18n";
 import { userError } from "../../shared/user-error";
@@ -166,6 +174,7 @@ export function TaskComposer({
   const isZh = locale === "zh";
   const { modelChoices, buildCollaboratorsPayload } = models;
   const { roles, setRoles } = draft;
+  const views = getMessages(locale).taskViews;
   const {
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
     strategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
@@ -174,18 +183,10 @@ export function TaskComposer({
     collaborationMode, setCollaborationMode, selectedModelIds, setSelectedModelIds
   } = draft;
   const [isPromptFocused, setIsPromptFocused] = useState(false);
-  const [panel, setPanel] = useState<"strategy" | "models" | "settings" | null>(null);
+  const [panel, setPanel] = useState<"strategy" | "models" | "pair" | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const activeStrategy = strategies.find(([value]) => value === strategy) ?? strategies[0];
-  const composerRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (!panel) return;
-    function dismiss(event: PointerEvent) {
-      if (!composerRef.current?.contains(event.target as Node)) setPanel(null);
-    }
-    document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [panel]);
+  const strategyRef = useRef<HTMLButtonElement>(null);
 
   const selectedModels = selectedModelIds
     .map((id) => modelChoices.find((choice) => choice.id === id))
@@ -206,57 +207,6 @@ export function TaskComposer({
     : collaborationMode !== "single" && (selectedModels.length < 2 || selectedModels.some(model => !model.ready))
       ? isZh ? "请选择至少两位可用的 Agent" : "Select at least two available agents"
       : null;
-
-  function handleSwitchComposerMode(nextMode: TaskCollaborationMode) {
-    setCollaborationMode(nextMode);
-    if (nextMode !== "sequential" && strategy === "pair") setStrategy("quick");
-    if (nextMode === "single") {
-      setSelectedModelIds((current) =>
-        current.length > 0 ? [current[0]!] : modelChoices[0] ? [modelChoices[0].id] : []
-      );
-      return;
-    }
-
-    // Switching into multi-model collaboration: auto-add a second ready model if available
-    setSelectedModelIds((current) => {
-      if (current.length >= 2) {
-        return current;
-      }
-      const ready = current.filter(id => modelChoices.some(choice => choice.id === id && choice.ready));
-      return [...ready, ...modelChoices.filter(choice => choice.ready && !ready.includes(choice.id))
-        .map(choice => choice.id)].slice(0, 2);
-    });
-  }
-
-  function handleToggleComposerModel(choiceId: string) {
-    if (collaborationMode === "single") {
-      setSelectedModelIds([choiceId]);
-      return;
-    }
-
-    setSelectedModelIds((current) => {
-      if (current.includes(choiceId)) {
-        if (current.length <= 1) {
-          return current;
-        }
-        return current.filter((id) => id !== choiceId);
-      }
-      return [...current, choiceId];
-    });
-  }
-
-  function handleMoveComposerModel(index: number, direction: -1 | 1) {
-    setSelectedModelIds((current) => {
-      const targetIndex = index + direction;
-      if (targetIndex < 0 || targetIndex >= current.length) {
-        return current;
-      }
-      const next = [...current];
-      const [moved] = next.splice(index, 1);
-      next.splice(targetIndex, 0, moved!);
-      return next;
-    });
-  }
 
   async function createTaskInternal(runImmediately: boolean) {
     const trimmedPrompt = prompt.trim();
@@ -357,21 +307,6 @@ export function TaskComposer({
     }
   }
 
-  function handleToggleVerifyCommandChip(command: string) {
-    const trimmed = command.trim();
-    if (!trimmed) {
-      return;
-    }
-    const currentLines = verifyCommandInput
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    const exists = currentLines.includes(trimmed);
-    const nextLines = exists
-      ? currentLines.filter((line) => line !== trimmed)
-      : [...currentLines, trimmed];
-    setVerifyCommandInput(nextLines.join("\n"));
-  }
 
   return (
     <div className="codex-composer-stage">
@@ -390,124 +325,23 @@ export function TaskComposer({
           promptLength={prompt.trim().length}
         />
 
-        <form
+        <ForgeForm
           className={`codex-composer-card${
             isPromptFocused ? " is-focused" : ""
           }${isSubmitting ? " is-submitting" : ""}`}
-          ref={composerRef}
-          onKeyDown={event => {
-            if (panel && event.key === "Escape" && !event.nativeEvent.isComposing) {
-              composerRef.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus();
-              setPanel(null);
-            }
-          }}
           onSubmit={handleComposerSubmit}
         >
-          <div className="agent-mode">
-            <SegmentedControl
-              aria-label={isZh ? "Agent 协作方式" : "Agent collaboration"}
-              size="sm" tone="ember"
-              options={[
-                { label: isZh ? "单 Agent" : "Solo", value: "single" as const },
-                { label: isZh ? "接力" : "Handoff", value: "sequential" as const },
-                { label: isZh ? "并行" : "Parallel", value: "parallel" as const }
-              ]}
-              value={collaborationMode}
-              onChange={mode => {
-                handleSwitchComposerMode(mode);
-                setPanel(mode === "single" ? null : "models");
-              }}
-            />
-            <div className="composer-pickers">
-              <button type="button" aria-expanded={panel === "models"}
-                onClick={() => setPanel(panel === "models" ? null : "models")}>
-                <WorkspaceIcon name="tasks" />
-                <span>{collaborationMode !== "single"
-                  ? (isZh ? `团队 · ${selectedModels.length} 位 Agent` : `Team · ${selectedModels.length} agents`)
-                  : selectedModels[0]?.label ?? (isZh ? "选择模型" : "Select model")}</span>
-                <WorkspaceIcon name="arrow" />
-              </button>
-            </div>
-          </div>
-          {teamError ? <div className="agent-warning">
-            {teamError}
-          </div> : collaborationMode !== "single" && panel !== "models" && (
-            <div className="agent-summary">
-              {selectedModels.map(model => model.label).join(collaborationMode === "parallel" ? " ∥ " : " → ")}
-              {collaborationMode === "parallel" && (isZh ? " → 首位汇总" : " → First agent synthesizes")}
-            </div>
-          )}
-          {panel === "models" && (
-            <div className="codex-model-section">
-              <div className="codex-model-section-header">
-                <strong className="task-input-label">{isZh ? "执行模型" : "Models"}</strong>
-                {modelChoices.filter(choice => choice.ready).length < (collaborationMode === "single" ? 1 : 2) ? (
-                  <button
-                    className="codex-link-btn"
-                    onClick={onOpenSettings}
-                    type="button"
-                  >
-                    {isZh ? "配置模型" : "Configure"}
-                  </button>
-                ) : null}
-              </div>
-
-              <div
-                className="codex-model-pills"
-                role="group"
-                aria-label={isZh ? "选择参与模型" : "Select Models"}
-              >
-                {modelChoices.map((choice) => {
-                  const selectedIndex = selectedModelIds.indexOf(choice.id);
-                  const isSelected = selectedIndex !== -1;
-                  return (
-                    <button
-                      aria-pressed={isSelected}
-                      disabled={!choice.ready && !isSelected && collaborationMode !== "single"}
-                      className={`codex-model-pill${
-                        isSelected ? " is-selected" : ""
-                      }${!choice.ready ? " is-unconfigured" : ""}`}
-                      key={choice.id}
-                      onClick={() => {
-                        handleToggleComposerModel(choice.id);
-                        if (collaborationMode === "single") setPanel(null);
-                      }}
-                      type="button"
-                    >
-                      {isSelected && collaborationMode !== "single" ? (
-                        <span className="codex-order-badge">
-                          {selectedIndex + 1}
-                        </span>
-                      ) : (
-                        <StatusBeacon
-                          size="sm"
-                          tone={choice.ready ? "success" : "neutral"}
-                        />
-                      )}
-                      <span>{choice.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {collaborationMode !== "single" && selectedModels.length > 1 && (
-                <AgentTeam models={selectedModels} mode={collaborationMode} pair={strategy === "pair"}
-                  isZh={isZh} roles={roles} onMove={handleMoveComposerModel}
-                  onRole={(id, role) => setRoles(current => ({ ...current, [id]: role }))} />
-              )}
-            </div>
-          )}
           <div className="codex-composer-input-wrap">
             <label className="task-input-label" htmlFor="codex-task-prompt">
               {isZh ? "任务描述" : "Task prompt"}
             </label>
-            <textarea
+            <ForgeTextarea
               aria-label={isZh ? "任务描述" : "Task prompt"}
               className="codex-prompt-textarea"
               id="codex-task-prompt"
               onBlur={() => setIsPromptFocused(false)}
               onChange={(event) => setPrompt(event.target.value)}
-              onFocus={() => { setIsPromptFocused(true); if (panel !== "models") setPanel(null); }}
+              onFocus={() => { setIsPromptFocused(true); setPanel(null); }}
               onKeyDown={handleComposerKeyDown}
               placeholder={
                 isZh
@@ -522,23 +356,38 @@ export function TaskComposer({
 
           <div className="codex-composer-footer">
             <div className="composer-pickers">
-              <button type="button" aria-expanded={panel === "strategy"}
+              <ForgeButton variant="custom" type="button" aria-haspopup="dialog" disabled={isSubmitting} aria-expanded={panel === "models" || panel === "pair"} data-testid="agent-picker"
+                onClick={event => { event.currentTarget.focus(); setPanel("models"); }}>
+                <ModelLogo brand={collaborationMode === "single"
+                  ? selectedModels[0]?.localCliPreset ?? selectedModels[0]?.modelProvider : undefined}
+                  fallback={<WorkspaceIcon name="tasks" />} />
+                <span>{collaborationMode !== "single"
+                  ? `${collaborationMode === "parallel" ? (isZh ? "并行" : "Parallel") : (isZh ? "接力" : "Handoff")} · ${selectedModels.length}`
+                  : selectedModels[0]?.label ?? (isZh ? "选择模型" : "Select model")}</span>
+                {collaborationMode === "single" && `· ${views.team}`}
+                <WorkspaceIcon name="arrow" />
+              </ForgeButton>
+              <ForgeButton variant="custom" type="button" ref={strategyRef} aria-haspopup="dialog" disabled={isSubmitting} aria-expanded={panel === "strategy"}
                 aria-label={isZh ? `执行策略，${activeStrategy[1]}` : `Strategy, ${activeStrategy[2]}`}
                 onClick={() => setPanel(panel === "strategy" ? null : "strategy")}>
                 <WorkspaceIcon name={strategy} />
                 {activeStrategy[isZh ? 1 : 2]}
                 <WorkspaceIcon name="arrow" />
-              </button>
-              <button type="button" aria-expanded={panel === "settings"}
-                onClick={() => setPanel(panel === "settings" ? null : "settings")}>
-                {isZh ? "更多设置" : "Settings"}
-                <WorkspaceIcon name="arrow" />
-              </button>
+              </ForgeButton>
+              <ForgeButton variant="custom" type="button" aria-haspopup="dialog" disabled={isSubmitting}
+                onClick={event => {
+                  event.currentTarget.focus();
+                  setPanel(null);
+                  setSettingsOpen(true);
+                }}>
+                <WorkspaceIcon name="sliders" />
+                {views.moreSettings}
+              </ForgeButton>
             </div>
             <div className="codex-composer-actions">
               <kbd>⌘ ↵</kbd>
-              <button
-                className="button-secondary"
+              <ForgeButton
+                variant="secondary"
                 disabled={
                   isSubmitting || Boolean(teamError) || (!prompt.trim() && !customTitle.trim())
                 }
@@ -546,8 +395,8 @@ export function TaskComposer({
                 type="button"
               >
                 {isZh ? "加入队列" : "Queue"}
-              </button>
-              <button
+              </ForgeButton>
+              <ForgeButton variant="custom"
                 className="codex-submit-btn"
                 disabled={
                   isSubmitting ||
@@ -561,147 +410,98 @@ export function TaskComposer({
                     ? "启动中..."
                     : "Starting..."
                   : isZh ? "执行" : "Run"}
-              </button>
+              </ForgeButton>
             </div>
           </div>
 
-          {panel === "strategy" && (
-            <div className="strategy-picker">
-              <div role="group" aria-label={isZh ? "执行策略" : "Strategy"}>
-                {strategies.map(([value, cn, en]) => <button key={value} type="button" aria-pressed={strategy === value}
+          {teamError ? <div className="agent-warning">
+            {teamError}
+          </div> : collaborationMode !== "single" && (
+            <div className="agent-summary">
+              {selectedModels.map(model => model.label).join(collaborationMode === "parallel" ? " ∥ " : " → ")}
+              {collaborationMode === "parallel" && (isZh ? " → 首位汇总" : " → First agent synthesizes")}
+            </div>
+          )}        </ForgeForm>
+        {(panel === "models" || panel === "pair") && (
+          <ComposerModelsDialog locale={locale} modelChoices={modelChoices}
+            initial={{ roles, selectedModelIds, strategy: panel === "pair" ? "pair" : strategy,
+              collaborationMode: panel === "pair" ? "sequential" : collaborationMode }}
+            onClose={() => setPanel(null)}
+            onOpenSettings={() => { setPanel(null); onOpenSettings(); }}
+            onApply={next => {
+              setRoles(next.roles);
+              setSelectedModelIds(next.selectedModelIds);
+              setStrategy(next.strategy);
+              setCollaborationMode(next.collaborationMode);
+              setPanel(null);
+            }} />
+        )}
+        {panel === "strategy" && (
+          <AnchoredPanel anchor={strategyRef} label={isZh ? "执行策略" : "Strategy"} onClose={() => setPanel(null)}>
+            <div className="task-strategy-menu">
+              {strategies.map(([value, cn, en]) => (
+                <ForgeButton key={value} variant={strategy === value ? "secondary" : "ghost"}
+                  active={strategy === value} aria-pressed={strategy === value}
                   onClick={() => {
-                    setStrategy(value);
-                    setPanel(null);
+                    strategyRef.current?.focus();
                     if (value === "pair") {
-                      handleSwitchComposerMode("sequential");
-                      setPanel("models");
+                      setPanel("pair");
+                      return;
                     }
-                    else if (strategy === "pair") {
+                    setPanel(null);
+                    setStrategy(value);
+                    if (strategy === "pair") {
                       setCollaborationMode("single");
-                      setSelectedModelIds(current => current.slice(0,1));
+                      setSelectedModelIds(current => current.slice(0, 1));
                     }
                   }}>
                   <WorkspaceIcon name={value} />{isZh ? cn : en}
-                </button>)}
-              </div>
+                </ForgeButton>
+              ))}
             </div>
-          )}
-
-
-          {panel === "settings" && (
-            <>
-              <div className="task-strategy">
-                {needsDirectory && !readOnly && gitStatus?.isGitRepo && <label>
-                  {isZh ? "工作环境" : "Workspace"}
-                  <select value={!isolated ? "current" : snapshot ? "snapshot" : "head"} onChange={event => {
-                    setIsolated(event.target.value !== "current");
-                    setSnapshot(event.target.value === "snapshot");
-                  }}>
-                    <option value="snapshot">{isZh ? "当前快照 · 隔离" : "Snapshot · isolated"}</option>
-                    <option value="head">{isZh ? "干净 HEAD · 隔离" : "HEAD · isolated"}</option>
-                    <option value="current">{isZh ? "直接修改当前目录" : "Edit current directory"}</option>
-                  </select>
-                </label>}
-                <button type="button" className="button-secondary save-defaults" disabled={invalidPair}
-                  onClick={async () => {
-                    const value = { strategy, isolated, snapshot, setupCommand, previewUrl, previewSelector, commands: verifyCommandInput, models: selectedModelIds, mode: collaborationMode };
-                    try {
-                      const saved = await updateProject(project.id, { taskDefaults: value });
-                      onProjectUpdated?.(saved);
-                      setDefaults(value);
-                      setNotice({ tone: "success", text: isZh ? "已保存项目默认配置" : "Project defaults saved" });
-                    } catch (error) {
-                      setNotice({ tone: "danger", text: userError(error, locale) });
-                    }
-                  }}>{isZh ? "保存为项目默认" : "Save project defaults"}</button>
-                {useWorktree && snapshot && <small>{isZh ? "快照包含未提交的修改和未忽略的新文件。" : "Includes uncommitted changes and non-ignored new files."}</small>}
-              </div>
-              {!readOnly && (gitStatus?.suggestedVerifyCommands?.length ?? 0) > 0 ? (
-                <div
-                  className="detected-verify-strip"
-                  data-testid="detected-verify-chips"
-                >
-                  <span className="detected-verify-label">
-                    {isZh ? "验证命令" : "Verify"}
-                  </span>
-                  <div className="detected-verify-pills">
-                    {(gitStatus?.suggestedVerifyCommands ?? []).map((cmd) => {
-                      const activeCommands = verifyCommandInput
-                        .split(/\r?\n/)
-                        .map((line) => line.trim())
-                        .filter(Boolean);
-                      const isActive = activeCommands.includes(cmd);
-                      return (
-                        <button
-                          aria-pressed={isActive}
-                          className={`detected-verify-chip${
-                            isActive ? " is-active" : ""
-                          }`}
-                          key={cmd}
-                          onClick={() => handleToggleVerifyCommandChip(cmd)}
-                          type="button"
-                        >
-                          <span aria-hidden="true">{isActive ? "✓" : "+"}</span>
-                          <code>{cmd}</code>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
-              <div className="codex-advanced-row">
-                <label>
-                  {isZh ? "任务标题（可选）" : "Custom title (optional)"}
-                  <input
-                    aria-label={isZh ? "任务标题" : "Task title"}
-                    onChange={(event) => setCustomTitle(event.target.value)}
-                    placeholder={
-                      isZh
-                        ? "留空则自动提取首行作为标题"
-                        : "Auto-derived from first line if empty"
-                    }
-                    type="text"
-                    value={customTitle}
-                  />
-                </label>
-                <label>
-                  {isZh ? "自动验证命令（可选）" : "Verify command (optional)"}
-                  <textarea rows={2} disabled={readOnly}
-                    aria-label={isZh ? "自动验证命令" : "Verify command"}
-                    className="orca-verify-input"
-                    onChange={(event) =>
-                      setVerifyCommandInput(event.target.value)
-                    }
-                    placeholder={isZh ? "每行一条命令" : "One command per line"}
-                    value={verifyCommandInput}
-                  />
-                </label>
-                {useWorktree && <label>{isZh ? "工作树初始化命令（仅首次）" : "Worktree setup command (once)"}
-                  <input value={setupCommand} onChange={e => setSetupCommand(e.target.value)} placeholder="pnpm install --frozen-lockfile" />
-                </label>}
-                <label>{isZh ? "运行中的本地预览地址" : "Running local preview URL"}
-                  <input type="url" value={previewUrl} onChange={e => { setPreviewUrl(e.target.value); if (!e.target.value) setPreviewSelector(""); }} placeholder="http://localhost:3001/tasks" />
-                  <small>{isZh ? "请让预览服务指向任务目录。执行前后将截取桌面和手机画面。" : "Serve the task directory here for desktop and mobile captures."}</small>
-                </label>
-                {previewUrl && <label>{isZh ? "验收时应可见的元素（CSS）" : "Required visible element (CSS)"}
-                  <input value={previewSelector} onChange={e => setPreviewSelector(e.target.value)} placeholder='[data-testid="task-list"]' />
-                </label>}
-              </div>
-            </>
-          )}
-        </form>
+          </AnchoredPanel>
+        )}
         <div className="task-strategy composer-context">
-          {usesCli && !project.workspacePath && <button type="button" className="choose-directory" onClick={() => onEditWorkspacePath()}>
+          {usesCli && !project.workspacePath && <ForgeButton variant="custom" type="button" className="choose-directory" onClick={() => onEditWorkspacePath()}>
             <WorkspaceIcon name="folder" />{isZh ? "先设置项目工作目录" : "Set the project directory"} <WorkspaceIcon name="arrow" />
-          </button>}
+          </ForgeButton>}
           {strategy === "loop" && <small>{isZh ? "执行后自动验证和评审，未通过时最多重试两次。" : "Verify and review the result, with up to two retries."}</small>}
           {readOnly && <small>{isZh ? "禁用验证命令，仅支持 Codex、Claude 和模型 API" : "No verification commands. Codex, Claude or Model API only."}</small>}
           {strategy === "pair" && <small>{isZh ? "第一位实现，第二位评审" : "First implements, second reviews"}</small>}
           {needsDirectory && !readOnly && gitStatus?.isGitRepo && !isolated && <small>{isZh ? "直接修改当前目录" : "Edit current directory"}</small>}
-          {panel !== "settings" && useWorktree && setupCommand && <small>{isZh ? "初始化" : "Setup"} · {setupCommand}</small>}
-          {panel !== "settings" && !readOnly && verifyCommandInput.trim() && <small>{isZh ? "自动验证" : "Verify"} · {verifyCommandInput}</small>}
+          {useWorktree && setupCommand && <small>{isZh ? "初始化" : "Setup"} · {setupCommand}</small>}
+          {!readOnly && verifyCommandInput.trim() && <small>{isZh ? "自动验证" : "Verify"} · {verifyCommandInput}</small>}
         </div>
       </div>
+
+      {settingsOpen && (
+        <TaskSettingsDialog
+          locale={locale}
+          gitStatus={gitStatus}
+          usesCli={usesCli}
+          readOnly={readOnly}
+          invalidPair={invalidPair}
+          initial={{ customTitle, isolated, snapshot, setupCommand, previewUrl, previewSelector, commands: verifyCommandInput }}
+          onClose={() => setSettingsOpen(false)}
+          onApply={async ({ customTitle, ...settings }, saveDefaults) => {
+            if (saveDefaults) {
+              const value = { ...settings, strategy, models: selectedModelIds, mode: collaborationMode };
+              const saved = await updateProject(project.id, { taskDefaults: value });
+              onProjectUpdated?.(saved);
+              setDefaults(value);
+              setNotice({ tone: "success", text: isZh ? "已保存项目默认配置" : "Project defaults saved" });
+            }
+            setCustomTitle(customTitle);
+            setIsolated(settings.isolated);
+            setSnapshot(settings.snapshot);
+            setSetupCommand(settings.setupCommand);
+            setPreviewUrl(settings.previewUrl);
+            setPreviewSelector(settings.previewSelector);
+            setVerifyCommandInput(settings.commands);
+            setSettingsOpen(false);
+          }}
+        />
+      )}
 
       {notice ? (
         <ForgeAlert

@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeCheckbox, ForgeForm, ForgeInput } from "@forge/ui";
 import type { DetectedLocalCli } from "@forge/sdk";
 import { getCliPresetLabel, getProviderLabel } from "./model-config";
 import type { useModelEditor } from "./use-model-editor";
@@ -47,17 +48,17 @@ export function ModelConfigEditor({
                 : "Connect a model via an installed Local CLI or a Model API endpoint."}
             </p>
           </div>
-          <button
-            className="button-secondary"
+          <ForgeButton
+            variant="secondary"
             disabled={Boolean(editorBusy)}
             onClick={closeEditor}
             type="button"
           >
             {isZh ? "关闭" : "Close"}
-          </button>
+          </ForgeButton>
         </div>
 
-        <form
+        <ForgeForm
           className="model-config-editor-form"
           onSubmit={handleSubmitEditor}
         >
@@ -68,7 +69,7 @@ export function ModelConfigEditor({
               role="radiogroup"
               aria-label={isZh ? "模型连接方式" : "Model connection type"}
             >
-              <button
+              <ForgeButton variant="custom"
                 aria-checked={editorDraft.kind === "local-cli"}
                 className={`model-config-kind-option${
                   editorDraft.kind === "local-cli" ? " is-selected" : ""
@@ -100,8 +101,8 @@ export function ModelConfigEditor({
                     ? "使用本机已登录的 Claude Code、Codex、OpenCode、Antigravity 等"
                     : "Use installed Claude Code, Codex, OpenCode, Antigravity, Gemini, or custom CLI"}
                 </span>
-              </button>
-              <button
+              </ForgeButton>
+              <ForgeButton variant="custom"
                 aria-checked={editorDraft.kind === "model-api"}
                 className={`model-config-kind-option${
                   editorDraft.kind === "model-api" ? " is-selected" : ""
@@ -130,7 +131,7 @@ export function ModelConfigEditor({
                     ? "配置 DeepSeek、OpenAI、Anthropic、Gemini、Ollama 或自定义兼容接口"
                     : "Connect DeepSeek, OpenAI, Anthropic, Gemini, Ollama, or OpenAI-compatible APIs"}
                 </span>
-              </button>
+              </ForgeButton>
             </div>
           ) : (
             <div className="model-config-editing-kind">
@@ -154,7 +155,7 @@ export function ModelConfigEditor({
           <div className="model-config-name-row">
             <label>
               {isZh ? "配置名称" : "Configuration name"}
-              <input
+              <ForgeInput
                 onChange={(event) =>
                   setEditorDraft((current) =>
                     current
@@ -192,7 +193,7 @@ export function ModelConfigEditor({
           )}
 
           <label className="model-config-default-checkbox">
-            <input
+            <ForgeCheckbox
               checked={editorDraft.setAsDefault}
               onChange={(event) =>
                 setEditorDraft((current) =>
@@ -201,7 +202,6 @@ export function ModelConfigEditor({
                     : current
                 )
               }
-              type="checkbox"
             />
             <span>
               {isZh
@@ -217,8 +217,8 @@ export function ModelConfigEditor({
           ) : null}
 
           <div className="settings-actions model-config-modal-actions">
-            <button
-              className="button-secondary"
+            <ForgeButton
+              variant="secondary"
               disabled={Boolean(editorBusy)}
               onClick={() => void handleTestEditorDraft()}
               type="button"
@@ -230,17 +230,17 @@ export function ModelConfigEditor({
                 : isZh
                   ? "测试连接"
                   : "Test connection"}
-            </button>
+            </ForgeButton>
             <div className="settings-action-buttons">
-              <button
-                className="button-secondary"
+              <ForgeButton
+                variant="secondary"
                 disabled={Boolean(editorBusy)}
                 onClick={closeEditor}
                 type="button"
               >
                 {isZh ? "取消" : "Cancel"}
-              </button>
-              <button disabled={Boolean(editorBusy)} type="submit">
+              </ForgeButton>
+              <ForgeButton variant="ember" disabled={Boolean(editorBusy)} type="submit">
                 {editorBusy === "saving"
                   ? isZh
                     ? "保存中..."
@@ -248,10 +248,10 @@ export function ModelConfigEditor({
                   : isZh
                     ? "保存配置"
                     : "Save configuration"}
-              </button>
+              </ForgeButton>
             </div>
           </div>
-        </form>
+        </ForgeForm>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 export type TriggerKind = "webhook" | "github" | "feishu" | "cron";
 export type PublisherKind = "webhook" | "feishu-webhook" | "github-pr";
 export type PublisherEvent =
+  | "automation.notification"
   | "task.completed"
   | "requirement.completed"
   | "node.reviewing"

@@ -5,8 +5,9 @@ import { serve } from "@hono/node-server";
 import { chromium } from "playwright";
 import { createApp } from "../../dist/app.js";
 
-async function setupWorkspace(t, clis = [], launchOptions) {
+async function setupWorkspace(t, clis = [], launchOptions, localCliExecutor) {
   const app = createApp({
+    localCliExecutor,
     localCliDetector: async () => clis.map(id => ({
       id, name: id, installed: true, binary: id, resolvedPath: "/mock/" + id,
       description: id, docsHint: id, supportsAutoApprove: true, supportsModelFlag: true
@@ -35,7 +36,7 @@ async function setupWorkspace(t, clis = [], launchOptions) {
     const events = page.waitForResponse(response => response.url() === baseURL + "/api/events");
     await page.goto(path);
     assert.equal((await events).status(), 200);
-    await page.locator(`select[title="${project.name}"]`).waitFor();
+    await page.locator(`select[data-forge-hint="${project.name}"]`).waitFor();
     return page;
   }
 
@@ -60,6 +61,243 @@ async function assertStableHover(target) {
     .map(animation => animation.finished)));
   assert.deepEqual(await target.boundingBox(), before, target.toString());
 }
+
+test("project automation separates scheduled intake from outbound actions", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t);
+  const imported = await context.request.post("/api/workflow-files/import", {
+    data: { source: `name: "Weekly review"
+scope: task
+version: "1.1"
+nodes:
+  - id: review
+    type: code
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Output is non-empty
+` }
+  });
+  assert.equal(imported.status(), 201);
+  const page = await open("/settings", 1400);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Project automation").click();
+  await button("Add source").click();
+  const source = page.getByRole("dialog", { name: "Add source" });
+  await source.locator('option[value="github"]').waitFor({ state: "attached" });
+  await source.getByLabel("Rule name").fill("Weekly summary");
+  await source.getByRole("combobox", { name: "Source" }).selectOption("cron");
+  await source.getByRole("textbox", { name: /Requirement instructions/ }).fill("Summarize changes");
+  assert.equal(await source.getByRole("checkbox").isChecked(), false);
+  await button("Save source").click();
+  await button("Run now").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/real Requirement/).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  const { triggers } = await (await context.request.get(`/api/projects/${project.id}/triggers`)).json();
+  assert.equal(triggers[0].requirementBodyTemplate, "Summarize changes");
+  assert.equal(triggers[0].lastTriggeredAt, null);
+  await page.setViewportSize({ width: 320, height: 850 });
+  await button("Add rule").click();
+  const rule = page.getByRole("dialog", { name: "Add rule" });
+  await rule.locator('option[value="feishu-webhook"]').waitFor({ state: "attached" });
+  await rule.getByRole("combobox", { name: "Action" }).selectOption("github-pr");
+  await rule.getByText(/Save a Git workspace/).waitFor();
+  await rule.getByLabel("Rule name").fill("Review alerts");
+  assert.ok(await button("Save rule").isDisabled());
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await rule.getByRole("combobox", { name: "Action" }).selectOption("webhook");
+  await rule.getByLabel("Webhook URL").fill("https://example.invalid/events");
+  await rule.getByRole("checkbox", { name: "Node awaiting review" }).check();
+  await button("Save rule").click();
+  await rule.waitFor({ state: "hidden" });
+  await page.getByRole("article").filter({ hasText: "Weekly summary" })
+    .getByRole("button", { name: "Delete", exact: true }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await button("Run now").waitFor({ state: "detached" });
+  await button("Send test").click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  const { publishers } = await (await context.request.get(`/api/projects/${project.id}/publishers`)).json();
+  assert.equal(publishers[0].lastPublishedAt, null);
+  assert.ok(publishers[0].events.includes("node.reviewing"));
+  assert.deepEqual(errors, []);
+});
+
+test("a scheduled proposal stays out of task history until accepted", async t => {
+  const { open, context, project, errors } = await setupWorkspace(t, ["codex"], undefined, async () => ({
+    stdout: JSON.stringify({ summary: "One new issue", findings: [{ key: "i1", title: "Fix issue", action: "Check report" }] })
+  }));
+  const updated = await context.request.patch("/api/projects/" + project.id, {
+    data: { workspacePath: "/tmp", defaultExecutorType: "local-cli", defaultLocalCliPreset: "codex" }
+  });
+  assert.ok(updated.ok());
+  const page = await open("/tasks", 320);
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Automations" }).click();
+  await dialog.getByText("New automation").click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Watch");
+  await dialog.getByLabel("Recurring goal").fill("Review issues");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByText("Run now", { exact: true }).click();
+  await dialog.getByText("One new issue").waitFor();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.equal(await page.locator(".codex-sidebar").getByText("Fix issue").count(), 0);
+  await dialog.getByRole("button", { name: "Create task", exact: true }).click();
+  await dialog.getByText("Task created").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".codex-sidebar").getByText("Fix issue").first().waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("automation creation, pause, history and dismissal work at both widths", async t => {
+  const { open, errors } = await setupWorkspace(t);
+  const page = await open("/tasks", 1400);
+  const trigger = page.getByRole("button", { name: "Automations" });
+  const dialog = page.getByRole("dialog");
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await assertStableHover(trigger);
+    await trigger.click();
+    await dialog.getByText("New automation").click();
+    await dialog.getByLabel("Name", { exact: true }).fill("Daily report " + width);
+    await dialog.getByLabel("Recurring goal").fill("Suggest a new idea");
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await dialog.getByText("Pause", { exact: true }).click();
+    await dialog.getByText("Resume", { exact: true }).waitFor();
+    await dialog.getByText("Run history · 0").waitFor();
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.ok(await trigger.evaluate(el => el === document.activeElement));
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("task settings keep the composer stable and isolate edits until applied", async t => {
+  const { open, errors, context, project } = await setupWorkspace(t);
+  const page = await open("/tasks", 1400);
+  const trigger = page.getByRole("button", { name: "More settings" });
+  const dialog = page.getByRole("dialog", { name: "Task settings" });
+  const title = dialog.getByLabel("Task title");
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await assertStableHover(trigger);
+    const before = await trigger.boundingBox();
+    await trigger.click();
+    await title.fill("Discard me");
+    assert.deepEqual(await trigger.boundingBox(), before);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.ok(await trigger.evaluate(el => el === document.activeElement));
+    await trigger.click();
+    assert.equal(await title.inputValue(), width === 1400 ? "" : "Keep me");
+    await title.fill("Keep me");
+    await dialog.getByText("Local preview and checks").click();
+    const url = dialog.getByLabel("Local preview URL");
+    await url.fill("https://example.com");
+    await dialog.getByRole("button", { name: "Apply" }).click();
+    await dialog.getByText(/Enter an HTTP/).waitFor();
+    await url.fill("");
+    await dialog.getByRole("button", { name: "Apply" }).click();
+    await dialog.waitFor({ state: "detached" });
+  }
+  await trigger.click();
+  await dialog.getByLabel("Verify command").fill("pnpm test");
+  await dialog.getByLabel("Save project defaults").check();
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const { projects } = await (await context.request.get("/api/projects")).json();
+  const defaults = projects.find(item => item.id === project.id).taskDefaults;
+  assert.equal(defaults.commands, "pnpm test");
+  assert.equal("customTitle" in defaults, false);
+  assert.deepEqual(errors, []);
+});
+
+test("Forge language picker supports keyboard selection and dismissal at both widths", async t => {
+  const { open } = await setupWorkspace(t);
+  const page = await open("/settings", 1400);
+  const language = page.getByTestId("language-select");
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await assertStableHover(language);
+    const previous = await language.inputValue();
+    await language.click();
+    assert.equal(await language.evaluate(el =>
+      getComputedStyle(el, "::picker(select)").appearance
+    ), "base-select");
+    await page.keyboard.press("Escape");
+    assert.equal(await language.inputValue(), previous);
+    assert.ok(await language.evaluate(el => el.matches(":focus:not(:open)")));
+    await language.click();
+    await page.mouse.click(1, 1);
+    assert.ok(await language.evaluate(el => !el.matches(":open")));
+    assert.equal(await language.inputValue(), previous);
+    await language.click();
+    await page.keyboard.press(previous === "en" ? "End" : "Home");
+    await page.keyboard.press("Enter");
+    assert.equal(await language.inputValue(), previous === "en" ? "zh" : "en");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+});
+
+test("Forge select fallback supports keyboard and pointer input without base-select", async t => {
+  const { context, open, errors } = await setupWorkspace(t);
+  await context.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS);
+    CSS.supports = (...args) => args.includes("base-select") ? false : supports(...args);
+  });
+  const page = await open("/settings", 320);
+  const language = page.getByTestId("language-select");
+  const menu = page.locator(".forge-select-menu");
+  await language.click();
+  await menu.waitFor();
+  assert.equal(await language.evaluate(el => el.matches(":open")), false);
+  const box = await menu.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 320);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Escape");
+  assert.equal(await language.inputValue(), "en");
+  assert.equal(await menu.count(), 0);
+  await language.press("Space");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  assert.equal(await language.inputValue(), "zh");
+  await language.click();
+  await menu.getByText("English").click();
+  assert.equal(await language.inputValue(), "en");
+  await language.click();
+  await page.mouse.click(1, 1);
+  assert.equal(await menu.count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test("Forge search, tooltips and validation keep focus at the relevant control", async t => {
+  const { open, errors } = await setupWorkspace(t);
+  const page = await open("/tasks", 1400);
+  const search = page.getByRole("searchbox", { name: "Search tasks" });
+  await search.fill("sample");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  assert.equal(await search.inputValue(), "");
+  assert.ok(await search.evaluate(el => el.matches(":focus")));
+  const create = page.getByRole("button", { name: "New Project", exact: true });
+  await create.hover();
+  await page.getByRole("tooltip", { name: "New Project", exact: true }).waitFor();
+  await create.click();
+  const name = page.getByTestId("project-name-input");
+  await name.fill("");
+  await name.press("Enter");
+  const alert = page.locator('.forge-feedback[role="alert"]');
+  await alert.waitFor();
+  assert.equal(await alert.textContent(), "Fill in this field.");
+  assert.ok(await name.evaluate(el => el.matches(":focus:invalid")));
+  await name.fill("TEST-测试项目");
+  assert.equal(await alert.isVisible(), false);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(errors, []);
+});
 
 test("navigation, task and dialog controls stay in place on hover", async t => {
   const { open } = await setupWorkspace(t);
@@ -94,24 +332,148 @@ test("hovering a scrollable task list keeps the session row in place", async (t)
   }
 });
 
+test("composer matches model logos by provider and CLI preset at both widths", async t => {
+  const { open, context } = await setupWorkspace(t, ["codex", "claude", "opencode", "agy", "cursor", "gemini"]);
+  await context.route("**/api/execution-settings", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.executionSettings.modelConfigs = [{
+      id: "api", name: "My model", kind: "model-api", modelProvider: "deepseek", configured: true
+    }];
+    await route.fulfill({ response, json: body });
+  });
+  const page = await open("/tasks", 1400);
+  await page.locator(".composer-pickers button").first().click();
+  const pills = page.getByRole("group", { name: "Select Models" });
+  await pills.getByRole("button", { name: "My model", exact: true }).waitFor();
+  const logos = pills.locator("img");
+  assert.deepEqual(await logos.evaluateAll(images => images.map(image => image.getAttribute("src"))),
+    ["deepseek", "codex", "claude", "opencode", "antigravity", "cursor", "gemini"]
+      .map(name => `/brand/models/${name}.svg`));
+  await logos.evaluateAll(images => Promise.all(images.map(image => image.decode())));
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    assert.ok(await pills.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+});
+
 test("agent focus follows the agent when reordering and incomplete teams cannot run", async t => {
   const { open, errors } = await setupWorkspace(t, ["claude", "codex"]);
   const page = await open("/tasks", 1400);
   const composer = page.locator(".codex-composer-card");
   await composer.getByLabel("Task prompt").fill("Investigate slow requests");
-  await composer.getByRole("button", { name: "Parallel", exact: true }).click();
-  await composer.getByLabel("Focus for codex").fill("Check latency");
-  await composer.getByRole("button", { name: "Move up codex" }).click();
-  assert.equal(await composer.locator(".agent-member input").first().inputValue(), "Check latency");
-  await composer.getByRole("button", { name: "Handoff" }).click();
-  assert.equal(await composer.getByLabel("Focus for codex").inputValue(), "Check latency");
+  const picker = composer.getByTestId("agent-picker");
+  assert.equal(await picker.getAttribute("aria-expanded"), "false");
+  await picker.click();
+  await page.keyboard.press("Escape");
+  assert.ok(await picker.evaluate(el => el.matches(":focus")));
+  await picker.click();
+  const dialog = page.getByRole("dialog", { name: "Models and collaboration" });
+  const before = await picker.boundingBox();
+  await dialog.getByRole("button", { name: "Parallel", exact: true }).click();
+  await dialog.getByLabel("Focus for codex").fill("Check latency");
+  await dialog.getByRole("button", { name: "Move up codex" }).click();
+  assert.equal(await dialog.locator(".agent-member input").first().inputValue(), "Check latency");
+  await dialog.getByRole("button", { name: "Handoff" }).click();
+  assert.equal(await dialog.getByLabel("Focus for codex").inputValue(), "Check latency");
+  assert.deepEqual(await picker.boundingBox(), before);
   await page.setViewportSize({ width: 320, height: 850 });
-  await composer.getByLabel("Focus for codex").scrollIntoViewIfNeeded();
+  await dialog.getByLabel("Focus for codex").scrollIntoViewIfNeeded();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
-  await composer.locator(".codex-model-pill").filter({ hasText: "claude" }).click();
-  assert.equal(await composer.getByRole("button", { name: "Run", exact: true }).isDisabled(), true);
-  assert.equal(await composer.getByRole("button", { name: "Queue", exact: true }).isDisabled(), true);
+  await dialog.locator(".codex-model-pill").filter({ hasText: "claude" }).click();
+  const apply = dialog.getByRole("button", { name: "Apply" });
+  assert.ok(await apply.isDisabled());
+  await dialog.locator(".codex-model-pill").filter({ hasText: "claude" }).click();
+  await apply.click();
+  await picker.click();
+  assert.equal(await dialog.getByLabel("Focus for codex").inputValue(), "Check latency");
+  await page.keyboard.press("Escape");
   assert.deepEqual(errors, []);
+});
+
+test("threads group by status and agent results can be inspected without losing the overview", async t => {
+  const { context, project, open, errors } = await setupWorkspace(t);
+  const timestamp = "2026-12-18T10:00:00.000Z";
+  const tasks = ["completed", "running", "failed", "pending_acceptance", "cancelled", "init"].map(status => ({
+    id: status, status, projectId: project.id, mode: "direct", title: "Thread " + status,
+    body: "Inspect proposals", requirementId: "direct:" + project.id, sourceItemId: status,
+    createdAt: timestamp, updatedAt: timestamp, executorLabel: "Alpha + Beta", executorType: "model-api",
+    collaborationMode: "parallel", collaborators: ["Alpha", "Beta"].map(label => ({ id: label, label, executorType: "model-api" })),
+    dependsOn: [], deletedAt: null
+  }));
+  const nodeRuns = ["parallel-1", "parallel-2", "synthesize"].map((nodeId, sortOrder) => ({
+    id: "node-" + sortOrder, nodeId, workflowRunId: "run", status: "succeeded", sortOrder,
+    output: ["First proposal", "Second proposal", "Combined result"][sortOrder],
+    dependsOn: [], createdAt: timestamp, updatedAt: timestamp
+  }));
+  const workflowRun = {
+    id: "run", taskId: "completed", workflowFileId: "direct-task", status: "succeeded",
+    createdAt: timestamp, updatedAt: timestamp,
+    executorAssignments: Object.fromEntries(nodeRuns.map(({ nodeId }, i) =>
+      [nodeId, { executorLabel: i === 1 ? "Beta" : "Alpha", executorType: "model-api" }]))
+  };
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks } }));
+  const handoff = {
+    workflowRun: {
+      ...workflowRun, id: "handoff", createdAt: "2026-12-18T11:00:00.000Z",
+      executorAssignments: { "step-1": { executorLabel: "Gamma" }, "step-2": { executorLabel: "Delta" } }
+    },
+    nodeRuns: nodeRuns.slice(0, 2).map((node, i) => ({
+      ...node, id: "step-" + i, nodeId: "step-" + (i + 1), workflowRunId: "handoff",
+      output: i === 0 ? "Draft" : "Reviewed draft"
+    }))
+  };
+  await context.route("**/api/tasks/completed/workflow-runs", route =>
+    route.fulfill({ json: { workflowRuns: [{ workflowRun, nodeRuns }, handoff] } }));
+  const page = await open("/tasks", 1400);
+  const list = page.locator(".codex-thread-list");
+  await list.getByText("Thread completed", { exact: true }).waitFor();
+  assert.deepEqual(await list.locator(".thread-group-heading").allTextContents(),
+    ["Needs attention3", "Running1", "History2"]);
+  await page.getByLabel("Search tasks").fill("completed");
+  assert.equal(await list.locator(".codex-thread-item").count(), 1);
+  await list.getByText("Thread completed", { exact: true }).click();
+  const turns = page.locator(".codex-chat-turn");
+  const results = turns.first().getByRole("group", { name: "Agent results" });
+  const cards = turns.first().locator(".codex-node-card");
+  await results.waitFor();
+  assert.equal(await cards.count(), 3);
+  await results.getByRole("button", { name: /Beta/ }).click();
+  assert.equal(await cards.count(), 1);
+  assert.match(await cards.innerText(), /Second proposal/);
+  assert.equal(await turns.last().locator(".codex-node-card").count(), 2);
+  await turns.last().getByRole("button", { name: /Delta/ }).click();
+  assert.match(await turns.last().locator(".codex-node-card").innerText(), /Reviewed draft/);
+  assert.match(await cards.innerText(), /Second proposal/);
+  await page.setViewportSize({ width: 320, height: 850 });
+  await results.getByRole("button", { name: /Synthesis/ }).click();
+  assert.match(await cards.innerText(), /Combined result/);
+  await results.getByRole("button", { name: "Overview" }).click();
+  assert.equal(await cards.count(), 3);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  assert.deepEqual(errors, []);
+});
+
+test("analytics shows project completion and usage shares at both widths", async t => {
+  const { open, context, project } = await setupWorkspace(t);
+  const at = new Date().toISOString();
+  const projectId = project.id;
+  await context.route("**/api/analytics", route => route.fulfill({ json: {
+    requirements: [{ projectId: null, createdAt: at }],
+    tasks: ["completed", "running"].map(status => ({ projectId, createdAt: at, status })),
+    usage: [{ projectId, at, model: "Alpha", total: 300 }, { projectId, at, model: "Beta", total: 100 }]
+  } }));
+  const page = await open("/settings", 1400);
+  await page.getByRole("button", { name: "Data & analytics" }).click();
+  const panel = page.locator("#settings-analytics");
+  await panel.locator(".analytics-completion").first().waitFor();
+  assert.deepEqual(await panel.locator(".analytics-completion").allTextContents(), ["50%", "—"]);
+  assert.equal(await panel.locator(".analytics-completion i").evaluate(el => el.style.width), "50%");
+  assert.equal(await panel.locator(".analytics-row").filter({ hasText: "Alpha" }).locator("small").innerText(), "75%");
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
 });
 
 test("model configuration keeps a custom name while switching providers and discards cancelled edits", async t => {
@@ -127,6 +489,7 @@ test("model configuration keeps a custom name while switching providers and disc
   await editor.locator("#settings-model-api").waitFor();
   await editor.getByRole("radio", { name: /Local CLI/ }).click();
   await editor.locator("#settings-local-cli").waitFor();
+  await editor.locator('.local-cli-card img[src="/brand/models/codex.svg"]').waitFor();
   assert.equal(await name.inputValue(), "Temporary configuration");
   await editor.getByRole("button", { name: "Cancel" }).click();
   await add.click();
@@ -147,6 +510,7 @@ test("task model switcher and workspace editor leave the follow-up draft intact"
   await page.getByTestId("chat-model-switcher-trigger").click();
   const dialog = page.getByTestId("task-model-switcher-dialog");
   await dialog.waitFor();
+  await dialog.locator('img[src="/brand/models/codex.svg"]').waitFor();
   await page.setViewportSize({ width: 320, height: 850 });
   const labels = dialog.locator(".forge-model-option-card__name");
   await labels.first().waitFor();
@@ -161,8 +525,123 @@ test("task model switcher and workspace editor leave the follow-up draft intact"
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await page.getByTestId("workspace-path-trigger").click();
-  await page.getByTestId("task-workspace-bar").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog", { name: "Choose workspace directory" }).getByRole("button", { name: "Cancel" }).click();
   assert.equal(await message.inputValue(), "Keep this message");
+  assert.deepEqual(errors, []);
+});
+
+test("strategy and branch pickers fit the viewport without shifting their triggers", async t => {
+  const { open, context, errors } = await setupWorkspace(t, ["claude", "codex"]);
+  await context.route("**/git/status", route => route.fulfill({ json: {
+    exists: true, isGitRepo: true, workspacePath: "/tmp/forge-test-workspace",
+    branch: "main", branches: ["main", "feature"], changedFiles: [], totalAdditions: 0, totalDeletions: 0
+  } }));
+  const page = await open("/tasks", 1400);
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    const strategy = page.getByRole("button", { name: "Strategy, Quick" });
+    await assertStableHover(strategy);
+    const before = await strategy.boundingBox();
+    await strategy.click();
+    const options = page.getByRole("dialog", { name: "Strategy" });
+    await options.waitFor();
+    assert.deepEqual(await strategy.boundingBox(), before);
+    assert.ok(await options.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    await options.getByText("Paired review").click();
+    await page.getByRole("dialog", { name: "Models and collaboration" }).waitFor();
+    await page.keyboard.press("Escape");
+    await strategy.waitFor();
+    await page.getByTestId("git-changes-toggle").click();
+    const branch = page.getByTestId("git-branch-trigger");
+    await assertStableHover(branch);
+    const box = await branch.boundingBox();
+    await branch.click();
+    const popover = page.getByRole("dialog", { name: "Manage branches" });
+    await popover.waitFor();
+    assert.deepEqual(await branch.boundingBox(), box);
+    assert.ok(await popover.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+    await page.keyboard.press("Escape");
+    await popover.waitFor({ state: "hidden" });
+    assert.ok(await branch.evaluate(el => el === document.activeElement));
+    await page.reload();
+    await page.getByTestId("agent-picker").waitFor();
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("workflow overview scopes tasks to a requirement and opens details on demand", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t);
+  const now = new Date().toISOString();
+  const base = { projectId: project.id, createdAt: now, updatedAt: now, deletedAt: null };
+  const requirements = [
+    "Sign in with WeChat", "Export reports", "Review a long requirement title that wraps on mobile",
+    "Prepare release notes", "Update documentation"
+  ].map((title, index) => ({
+    ...base, id: "req_" + index, title, body: index ? "Download a CSV file" : "Allow sign-in with a QR code",
+    status: index < 2 ? "tasks_generated" : "open", workflowFileId: "plan", errorMessage: null
+  }));
+  const tasks = ["Design login", "Handle callback", "Write CSV"].map((title, index) => ({
+    ...base, id: "task_" + index, title, body: "Implementation details", mode: "workflow",
+    requirementId: index === 2 ? "req_1" : "req_0", dependsOn: [],
+    executorLabel: "Model API", executorType: "model-api", status: ["completed", "failed", "init"][index]
+  }));
+  await context.route("**/api/requirements", route => route.fulfill({ json: { requirements } }));
+  const workflow = { name: "Implementation", scope: "task", nodes: [
+    { id: "write", type: "writing", dependsOn: [], outputs: ["result.md"], exit: { maxRetries: 1 } }
+  ] };
+  await context.route("**/api/workflow-files", route => route.fulfill({ json: { workflowFiles: [
+    { id: "wf", name: workflow.name, createdAt: now, definition: JSON.stringify(workflow), nodeCount: 1, templateType: "custom" }
+  ] } }));
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks } }));
+  const page = await open("/main", 1400);
+  const focus = page.locator(".workflow-focus");
+  const select = title => page.locator(".workflow-choice").filter({ hasText: title }).click();
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await select("Sign in with WeChat");
+    assert.ok(await page.locator(".workflow-choice").evaluateAll(rows =>
+      rows.every(row => row.scrollHeight <= row.clientHeight)
+    ));
+    await focus.getByText("Allow sign-in with a QR code").waitFor();
+    assert.equal(await focus.locator("progress").getAttribute("value"), "1");
+    assert.equal(await focus.locator(".workflow-task-row").count(), 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    const row = focus.locator(".workflow-task-row").filter({ hasText: "Handle callback" });
+    await assertStableHover(row);
+    await row.click();
+    const dialog = page.getByRole("dialog", { name: "Handle callback" });
+    await dialog.getByText("Implementation details").waitFor();
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await row.evaluate(el => el === document.activeElement));
+    await select("Export reports");
+    await focus.getByText("Write CSV").waitFor();
+    assert.equal(await focus.locator(".workflow-task-row").count(), 1);
+    await page.locator(".workflow-overview .forge-segmented").getByText("Task Board").click();
+    await page.locator(".task-board").waitFor();
+    assert.equal(await page.locator(".workflow-task-row").count(), 3);
+    const card = page.locator(".task-board .workflow-task-row").filter({ hasText: "Handle callback" });
+    assert.equal(await card.locator(".workflow-task-source").innerText(), "Requirement · Sign in with WeChat");
+    assert.ok(await card.evaluate(el => {
+      const title = el.querySelector("strong");
+      const source = el.querySelector(".workflow-task-source");
+      return title.getBoundingClientRect().bottom < source.getBoundingClientRect().top &&
+        parseFloat(getComputedStyle(title).fontSize) > parseFloat(getComputedStyle(source).fontSize);
+    }));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await page.locator(".workflow-overview .forge-segmented").getByText("Requirements").click();
+    await focus.getByText("Write CSV").waitFor();
+  }
+  const starts = [];
+  await context.route("**/api/tasks/*/workflow-runs", route => {
+    if (route.request().method() !== "POST") return route.continue();
+    starts.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 400, json: { error: "Test run intercepted" } });
+  });
+  await focus.getByRole("button", { name: "Run tasks for this requirement" }).click();
+  await page.getByText("Test run intercepted", { exact: false }).first().waitFor();
+  assert.deepEqual(starts, ["/api/tasks/task_2/workflow-runs"]);
   assert.deepEqual(errors, []);
 });
 
@@ -242,7 +721,7 @@ test("workbench pages preserve edits across dialog dismissal and navigation", as
   await tabs.getByRole("link", { name: "Requirements" }).click();
   await page.waitForURL("**/requirements");
   await page.reload();
-  await page.locator(`select[title="TEST-测试项目"]`).waitFor();
+  await page.locator(`select[data-forge-hint="TEST-测试项目"]`).waitFor();
   const workflow = page.getByRole("button", { name: "Workflow Mode", exact: true });
   assert.equal(await workflow.getAttribute("aria-current"), "page");
   assert.equal(await tabs.locator("[aria-current]").innerText(), "Requirements");
@@ -266,6 +745,16 @@ test("workbench pages preserve edits across dialog dismissal and navigation", as
   assert.equal(await tabs.count(), 0);
   await page.getByRole("button", { name: "New Project", exact: true }).click();
   await page.getByRole("dialog", { name: "New Project" }).waitFor();
+  const browse = page.getByRole("button", { name: "Browse", exact: true });
+  await browse.click();
+  const directory = page.getByRole("dialog", { name: "Choose workspace directory" });
+  await directory.getByLabel("Project workspace directory").fill("/tmp/forge-test-workspace");
+  await page.keyboard.press("Escape");
+  await directory.waitFor({ state: "detached" });
+  assert.ok(await browse.evaluate(el => el === document.activeElement));
+  await browse.click();
+  assert.equal(await directory.getByLabel("Project workspace directory").inputValue(), "");
+  await directory.getByRole("button", { name: "Cancel" }).click();
   assert.equal(new URL(page.url()).pathname, "/tasks");
   assert.deepEqual(errors, []);
 });

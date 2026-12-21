@@ -1,3 +1,4 @@
+import { ForgeButton } from "@forge/ui";
 import { Fragment, type ReactNode, useState } from "react";
 
 type MarkdownMessageProps = {
@@ -259,14 +260,14 @@ function CodeBlock({
     <div className="codex-chat-code-block md-code-block">
       <div className="md-code-header">
         <span className="codex-chat-code-lang">{lang || "code"}</span>
-        <button
+        <ForgeButton variant="custom"
           aria-label={isZh ? "复制代码块" : "Copy code block"}
           className={`md-code-copy-btn${copied ? " is-copied" : ""}`}
           onClick={() => void handleCopy()}
           type="button"
         >
           {copied ? (isZh ? "✓ 已复制" : "✓ Copied") : isZh ? "复制" : "Copy"}
-        </button>
+        </ForgeButton>
       </div>
       <pre>
         <code>{content}</code>

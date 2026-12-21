@@ -1,9 +1,10 @@
+import { ForgeButton, ForgeFileInput, ForgeForm, ForgeInput } from "@forge/ui";
 import { deleteSkill, uploadSkill, updateSkillFromSource, type Skill } from "@forge/sdk";
 import { AnimatePresence } from "motion/react";
 import { useState, type Dispatch, type SetStateAction, type FormEvent, type ChangeEvent } from "react";
 import type { Messages } from "../../i18n/messages";
 import { MotionModalBackdrop, MotionModalDivPanel } from "../../shared/components/Motion";
-import { type StatusMessage, errorStatus, StatusMascotMessage } from "../../shared/components/Feedback";
+import { type StatusMessage, errorStatus, isIdleStatus, StatusMascotMessage } from "../../shared/components/Feedback";
 
 type SkillUploadArchive = {
   contentBase64: string;
@@ -178,19 +179,12 @@ export function SkillLibrary({
             <span>{t.settings.skillLibraryDescription}</span>
           </div>
           <div className="skill-library-actions">
-            <button
-              onClick={() => handleOpenSkillUploadDialog("zip")}
-              type="button"
-            >
-              {t.settings.uploadSkillZip}
-            </button>
-            <button
-              className="button-secondary"
-              onClick={() => handleOpenSkillUploadDialog("url")}
-              type="button"
-            >
+            <ForgeButton onClick={() => handleOpenSkillUploadDialog("url")}>
               {t.settings.importSkillFromLink}
-            </button>
+            </ForgeButton>
+            <ForgeButton variant="ember" onClick={() => handleOpenSkillUploadDialog("zip")}>
+              {t.settings.uploadSkillZip}
+            </ForgeButton>
           </div>
         </div>
         <div className="skill-library-layout">
@@ -216,8 +210,8 @@ export function SkillLibrary({
                       ) : null}
                     </div>
                     <div className="skill-record-actions">
-                      <button
-                        className="button-secondary"
+                      <ForgeButton
+                        variant="secondary"
                         onClick={() => {
                           setSelectedSkillId(skill.id);
                           setSelectedSkillFilePath("");
@@ -226,25 +220,25 @@ export function SkillLibrary({
                         type="button"
                       >
                         {t.settings.viewSkill}
-                      </button>
+                      </ForgeButton>
                       {skill.sourceUrl ? (
-                        <button
-                          className="button-secondary"
+                        <ForgeButton
+                          variant="secondary"
                           onClick={() =>
                             handleUpdateSkillFromSource(skill.id)
                           }
                           type="button"
                         >
                           {t.settings.updateSkillFromSource}
-                        </button>
+                        </ForgeButton>
                       ) : null}
-                      <button
-                        className="button-secondary button-danger"
+                      <ForgeButton
+                        variant="danger"
                         onClick={() => handleDeleteSkill(skill.id)}
                         type="button"
                       >
                         {t.settings.deleteSkill}
-                      </button>
+                      </ForgeButton>
                     </div>
                   </article>
                 ))}
@@ -274,15 +268,15 @@ export function SkillLibrary({
                 </h3>
                 <p>{t.settings.skillUploadDescription}</p>
               </div>
-              <button
-                className="button-secondary"
+              <ForgeButton
+                variant="secondary"
                 onClick={() => setIsSkillUploadDialogOpen(false)}
                 type="button"
               >
                 {t.workbench.close}
-              </button>
+              </ForgeButton>
             </div>
-            <form
+            <ForgeForm
               className="settings-subsection settings-capability-panel skill-upload-panel"
               onSubmit={handleSaveSkill}
             >
@@ -292,11 +286,10 @@ export function SkillLibrary({
                     {t.settings.skillFileLabel}
                   </span>
                   <label className="skill-upload-dropzone">
-                    <input
+                    <ForgeFileInput
                       accept=".zip,application/zip,application/x-zip-compressed"
                       className="skill-file-input"
                       onChange={handleSkillFileUpload}
-                      type="file"
                     />
                     <span className="skill-upload-dropzone-copy">
                       <strong>
@@ -332,7 +325,7 @@ export function SkillLibrary({
                 <>
                   <label className="settings-field skill-source-url-field">
                     <span>{t.settings.skillSourceUrlLabel}</span>
-                    <input
+                    <ForgeInput
                       onChange={(event) =>
                         setSkillSourceUrl(event.target.value)
                       }
@@ -354,7 +347,7 @@ export function SkillLibrary({
                 />
               ) : null}
               <div className="settings-actions settings-actions-end">
-                <button
+                <ForgeButton variant="ember"
                   disabled={
                     skillUploadMode === "zip"
                       ? !skillUploadArchive
@@ -365,9 +358,9 @@ export function SkillLibrary({
                   {skillUploadMode === "zip"
                     ? t.settings.confirmSkillUpload
                     : t.settings.importSkillFromLink}
-                </button>
+                </ForgeButton>
               </div>
-            </form>
+            </ForgeForm>
           </MotionModalDivPanel>
         </MotionModalBackdrop>
       ) : null}
@@ -387,8 +380,8 @@ export function SkillLibrary({
                 </h3>
                 <p>{selectedSkill.ref}</p>
               </div>
-              <button
-                className="button-secondary"
+              <ForgeButton
+                variant="secondary"
                 onClick={() => {
                   setIsSkillContentDialogOpen(false);
                   setSelectedSkillFilePath("");
@@ -396,14 +389,14 @@ export function SkillLibrary({
                 type="button"
               >
                 {t.workbench.close}
-              </button>
+              </ForgeButton>
             </div>
             <div className="skill-file-tree-modal-layout">
               <div className="skill-file-tree skill-file-tree-only">
                 <strong>{t.settings.skillFileTreeTitle}</strong>
                 <div className="skill-file-directory">
                   {selectedSkill.files.map((file) => (
-                    <button
+                    <ForgeButton variant="custom"
                       aria-pressed={
                         file.path === selectedSkillPreviewFile?.path
                       }
@@ -412,11 +405,11 @@ export function SkillLibrary({
                       onClick={() =>
                         setSelectedSkillFilePath(file.path)
                       }
-                      title={file.path}
+                      data-forge-hint={file.path}
                       type="button"
                     >
                       {file.path}
-                    </button>
+                    </ForgeButton>
                   ))}
                 </div>
               </div>
@@ -435,11 +428,9 @@ export function SkillLibrary({
         </MotionModalBackdrop>
       ) : null}
       </AnimatePresence>
-      <StatusMascotMessage
-        className="live-note"
-        status={settingsStatus}
-        t={t}
-      />
+      {!isIdleStatus(settingsStatus) && (
+        <StatusMascotMessage className="live-note" status={settingsStatus} t={t} />
+      )}
     </div>
   );
 }

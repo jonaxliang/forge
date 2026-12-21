@@ -1,5 +1,5 @@
 import type { NodeRun, NodeRunTraceItem, WorkflowRunWithNodes } from "@forge/sdk";
-import { StatusBeacon } from "@forge/ui";
+import { ForgeDetails, ForgeSummary, StatusBeacon } from "@forge/ui";
 
 export function readNodeExecutorLabel(
   workflowRun: WorkflowRunWithNodes["workflowRun"],
@@ -141,19 +141,19 @@ export function ExecutionTraceSection({
         : `${trace.length} steps executed`;
 
   return (
-    <details
+    <ForgeDetails
       className={`codex-trace-box${isRunning ? " is-running" : ""}`}
       data-testid="node-execution-trace"
       open={isRunning || failedCount > 0}
     >
-      <summary className="codex-trace-summary">
+      <ForgeSummary className="codex-trace-summary">
         <StatusBeacon
           pulse={Boolean(activeStep)}
           size="sm"
           tone={activeStep ? "info" : failedCount > 0 ? "danger" : "success"}
         />
         <span className="codex-trace-summary-text">{summaryText}</span>
-      </summary>
+      </ForgeSummary>
       <ul className="codex-trace-list">
         {trace.map((item) => (
           <li
@@ -180,14 +180,14 @@ export function ExecutionTraceSection({
               </span>
             </div>
             {item.output ? (
-              <details className="codex-trace-output-details">
-                <summary>{isZh ? "查看输出" : "Output"}</summary>
+              <ForgeDetails className="codex-trace-output-details">
+                <ForgeSummary>{isZh ? "查看输出" : "Output"}</ForgeSummary>
                 <pre>{item.output}</pre>
-              </details>
+              </ForgeDetails>
             ) : null}
           </li>
         ))}
       </ul>
-    </details>
+    </ForgeDetails>
   );
 }

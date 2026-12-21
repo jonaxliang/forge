@@ -295,6 +295,17 @@
   overflow-y: auto;
 }
 
+.thread-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 10px 2px;
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .codex-thread-empty {
   padding: 28px 12px;
   text-align: center;

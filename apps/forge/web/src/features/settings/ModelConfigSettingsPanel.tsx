@@ -1,4 +1,6 @@
+import { ForgeButton, ForgeDetails, ForgeForm, ForgeNumberInput, ForgeSummary } from "@forge/ui";
 import { userError } from "../../shared/user-error";
+import { ModelLogo } from "../../shared/components/ModelLogo";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   createModelConfig, deleteModelConfig, setDefaultModelConfig, testModelConfig,
@@ -275,21 +277,17 @@ export function ModelConfigSettingsPanel({
       >
         <div className="forge-panel-header-row model-config-header-row">
           <div className="section-heading">
-            <p className="studio-label">
-              {isZh ? "执行能力" : "Execution capability"}
-            </p>
             <h3 id="settings-model-heading">
               {isZh ? "模型配置" : "Model settings"}
             </h3>
             <p>
               {isZh
-                ? "统一管理已配置的模型。本机 CLI（免 Key）与模型 API（API Key）均为模型配置，可随时新增、测试或切换默认模型。"
-                : "Manage all configured models in one place. Both Local CLIs and API Key endpoints are unified model configurations."}
+                ? "连接本机 CLI 或模型 API，测试连接并选择默认模型。"
+                : "Connect a Local CLI or Model API, test it and choose a default model."}
             </p>
           </div>
           <div className="model-config-header-actions">
-            <button
-              className="button-secondary"
+            <ForgeButton
               disabled={detectingLocalClis}
               onClick={() => void onRefreshLocalClis()}
               type="button"
@@ -301,10 +299,11 @@ export function ModelConfigSettingsPanel({
                 : isZh
                   ? "检测本机 CLI"
                   : "Scan Local CLIs"}
-            </button>
-            <button onClick={() => openNewEditor("local-cli")} type="button">
+            </ForgeButton>
+            <ForgeButton variant="ember"
+              onClick={() => openNewEditor(filter === "model-api" ? "model-api" : "local-cli")}>
               {isZh ? "+ 新增模型配置" : "+ Add model"}
-            </button>
+            </ForgeButton>
           </div>
         </div>
 
@@ -328,7 +327,7 @@ export function ModelConfigSettingsPanel({
               role="group"
               aria-label={isZh ? "筛选模型类型" : "Filter model configurations"}
             >
-              <button
+              <ForgeButton variant="custom"
                 aria-pressed={filter === "all"}
                 className="model-config-filter-pill"
                 onClick={() => setFilter("all")}
@@ -337,23 +336,23 @@ export function ModelConfigSettingsPanel({
                 {isZh
                   ? `全部 (${modelConfigs.length})`
                   : `All (${modelConfigs.length})`}
-              </button>
-              <button
+              </ForgeButton>
+              <ForgeButton variant="custom"
                 aria-pressed={filter === "local-cli"}
                 className="model-config-filter-pill"
                 onClick={() => setFilter("local-cli")}
                 type="button"
               >
                 {isZh ? `本机 CLI (${cliCount})` : `Local CLI (${cliCount})`}
-              </button>
-              <button
+              </ForgeButton>
+              <ForgeButton variant="custom"
                 aria-pressed={filter === "model-api"}
                 className="model-config-filter-pill"
                 onClick={() => setFilter("model-api")}
                 type="button"
               >
                 {isZh ? `模型 API (${apiCount})` : `Model API (${apiCount})`}
-              </button>
+              </ForgeButton>
             </div>
           ) : null}
         </div>
@@ -393,22 +392,12 @@ export function ModelConfigSettingsPanel({
             <p>
               {modelConfigs.length === 0
                 ? isZh
-                  ? "本机已安装的 AI CLI（免 API Key）和模型 API（API Key）都可以作为模型配置统一管理。点击下方按钮新增第一个模型配置。"
+                  ? "可以直接添加已安装的本机 CLI，或使用 API Key 连接模型服务。"
                   : "Add a Local CLI (no API key required) or a Model API endpoint to start running tasks and workflows."
                 : isZh
                   ? "切换筛选条件或新增对应类型的模型配置。"
                   : "Switch the filter or add a new configuration."}
             </p>
-            <div className="model-config-empty-actions">
-              <button
-                onClick={() =>
-                  openNewEditor(filter === "model-api" ? "model-api" : "local-cli")
-                }
-                type="button"
-              >
-                {isZh ? "+ 新增模型配置" : "+ Add model"}
-              </button>
-            </div>
           </div>
         )}
 
@@ -434,16 +423,17 @@ export function ModelConfigSettingsPanel({
               {unaddedInstalledClis.map((cli) => {
                 const adding = Boolean(busyCardIds[`quick:${cli.id}`]);
                 return (
-                  <button
+                  <ForgeButton variant="custom"
                     className="button-secondary model-config-quick-add-btn"
                     disabled={adding}
                     key={cli.id}
                     onClick={() => void handleQuickAddCli(cli)}
                     type="button"
                   >
+                    <ModelLogo brand={cli.id} />
                     <span>{adding ? "..." : `+ ${cli.name}`}</span>
                     {cli.version ? <code>{cli.version}</code> : null}
-                  </button>
+                  </ForgeButton>
                 );
               })}
             </div>
@@ -451,16 +441,16 @@ export function ModelConfigSettingsPanel({
         ) : null}
 
         {/* Execution Guardrails (compact collapsible section) */}
-        <details className="model-config-guardrails">
-          <summary>
+        <ForgeDetails className="model-config-guardrails">
+          <ForgeSummary>
             <span>{isZh ? "执行护栏（超时与运行时长上限）" : "Execution guardrails"}</span>
             <code>
               {isZh
                 ? `单节点 ${nodeTimeoutSeconds}s · 工作流上限 ${maxWorkflowDurationSeconds}s`
                 : `Node ${nodeTimeoutSeconds}s · Workflow max ${maxWorkflowDurationSeconds}s`}
             </code>
-          </summary>
-          <form
+          </ForgeSummary>
+          <ForgeForm
             className="model-config-guardrails-form"
             onSubmit={handleSaveGuardrails}
           >
@@ -469,13 +459,12 @@ export function ModelConfigSettingsPanel({
                 {isZh
                   ? "单节点超时熔断（秒）"
                   : "Node timeout guardrail (seconds)"}
-                <input
+                <ForgeNumberInput
                   max={86400}
                   min={10}
                   onChange={(event) =>
                     setNodeTimeoutSeconds(Number(event.target.value) || 600)
                   }
-                  type="number"
                   value={nodeTimeoutSeconds}
                 />
               </label>
@@ -483,7 +472,7 @@ export function ModelConfigSettingsPanel({
                 {isZh
                   ? "工作流总时长上限（秒）"
                   : "Workflow max duration (seconds)"}
-                <input
+                <ForgeNumberInput
                   max={86400}
                   min={30}
                   onChange={(event) =>
@@ -491,14 +480,13 @@ export function ModelConfigSettingsPanel({
                       Number(event.target.value) || 3600
                     )
                   }
-                  type="number"
                   value={maxWorkflowDurationSeconds}
                 />
               </label>
             </div>
             <div className="settings-actions settings-actions-end">
-              <button
-                className="button-secondary"
+              <ForgeButton
+                variant="secondary"
                 disabled={savingGuardrails}
                 type="submit"
               >
@@ -509,10 +497,10 @@ export function ModelConfigSettingsPanel({
                   : isZh
                     ? "保存护栏设置"
                     : "Save guardrails"}
-              </button>
+              </ForgeButton>
             </div>
-          </form>
-        </details>
+          </ForgeForm>
+        </ForgeDetails>
       </section>
 
       <ModelConfigEditor

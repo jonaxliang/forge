@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { NodeRun, Task, WorkflowRunWithNodes } from "@forge/sdk";
-import { DiagnosticCallout, ForgeButton, ForgeHint, StatusBadge, StatusBeacon } from "@forge/ui";
+import {
+  DiagnosticCallout,
+  ForgeButton,
+  ForgeDetails,
+  ForgeHint,
+  ForgeProgress,
+  ForgeSummary,
+  SegmentedControl,
+  StatusBadge,
+  StatusBeacon
+} from "@forge/ui";
 import { getMessages } from "../../i18n";
 import { userError } from "../../shared/user-error";
 import { MarkdownMessage } from "../../shared/components/MarkdownMessage";
@@ -21,6 +31,8 @@ export function TaskConversation({
 }) {
   const isZh = locale === "zh";
   const hints = getMessages(locale).receiptHints;
+  const views = getMessages(locale).taskViews;
+  const [viewByRun, setViewByRun] = useState<Record<string, string>>({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [runningNowMs, setRunningNowMs] = useState<number>(() => Date.now());
@@ -235,7 +247,7 @@ export function TaskConversation({
                 </ForgeHint>
               ) : null}
               {nodeRun.output ? (
-                <button
+                <ForgeButton variant="custom"
                   aria-label={isZh ? "复制回复" : "Copy reply"}
                   className={`codex-chat-copy-btn${isCopied ? " is-copied" : ""}`}
                   onClick={() =>
@@ -250,7 +262,7 @@ export function TaskConversation({
                     : isZh
                       ? "复制"
                       : "Copy"}
-                </button>
+                </ForgeButton>
               ) : null}
               {nodeRun.status !== "succeeded" ? (
                 <StatusBadge tone={getStatusTone(nodeRun.status)}>
@@ -332,12 +344,12 @@ export function TaskConversation({
           ) : null}
 
           {nodeRun.verificationOutput ? (
-            <details className="codex-chat-verify-details">
-              <summary>
+            <ForgeDetails className="codex-chat-verify-details">
+              <ForgeSummary>
                 {isZh ? "查看验证命令输出" : "Verification Output"}
-              </summary>
+              </ForgeSummary>
               <pre>{nodeRun.verificationOutput}</pre>
-            </details>
+            </ForgeDetails>
           ) : null}
         </div>
       </div>
@@ -408,16 +420,42 @@ export function TaskConversation({
         <strong>{parallelBranches.length
           ? (isZh ? "并行提案与汇总" : "Parallel proposals & synthesis")
           : (isZh ? "接力协作" : "Agent handoff")}</strong>
-        <progress value={completed} max={orderedNodes.length} aria-label={isZh ? "协作进度" : "Team progress"} />
+        <ForgeProgress value={completed} max={orderedNodes.length} aria-label={isZh ? "协作进度" : "Team progress"} />
         <span>{completed}/{orderedNodes.length} {isZh ? "步完成" : "steps complete"}</span>
       </div>
     );
 
-    if (parallelBranches.length >= 2) {
-      return (
-        <div className="codex-chat-row is-assistant is-collab-row">
-          <div className="codex-collab-stage">
-            {progress}
+    const runId = run.workflowRun.id;
+    const focused = orderedNodes.find(node => node.id === viewByRun[runId]);
+    const switcher = orderedNodes.length > 1 && (
+      <SegmentedControl
+        aria-label={views.outputs}
+        className="agent-results"
+        size="sm"
+        value={focused?.id ?? "all"}
+        onChange={id => setViewByRun(current => ({ ...current, [runId]: id }))}
+        options={[
+          { value: "all", label: views.overview },
+          ...orderedNodes.map((node, index) => ({
+            value: node.id,
+            label: node.nodeId === "synthesize"
+              ? views.synthesis
+              : `${index + 1}. ${readNodeExecutorLabel(run.workflowRun, node)}`,
+            icon: <StatusBeacon size="sm" pulse={node.status === "running"} tone={getStatusTone(node.status)} />,
+            badge: node.status === "succeeded" ? undefined : (
+              <span className="agent-result-status">{getStatusText(node.status, isZh)}</span>
+            )
+          }))
+        ]}
+      />
+    );
+    function renderResults() {
+      if (focused) {
+        return renderNodeRunCard(focused, run.workflowRun, orderedNodes.indexOf(focused), orderedNodes.length);
+      }
+      if (parallelBranches.length >= 2) {
+        return (
+          <>
             <div className="codex-parallel-grid">
               {parallelBranches.map((nodeRun, idx) =>
                 renderNodeRunCard(
@@ -441,30 +479,27 @@ export function TaskConversation({
                 )}
               </>
             ) : null}
-          </div>
+          </>
+        );
+      }
+      return orderedNodes.map((nodeRun, idx) => (
+        <div className="codex-sequential-step" key={nodeRun.id}>
+          {idx > 0 ? (
+            <div className="codex-handoff-connector" aria-hidden="true">
+              ↓ {isZh ? "将上一步结果交接给下一个模型" : "Handoff to next model"}
+            </div>
+          ) : null}
+          {renderNodeRunCard(nodeRun, run.workflowRun, idx, orderedNodes.length)}
         </div>
-      );
+      ));
     }
 
     return (
       <div className="codex-chat-row is-assistant is-collab-row">
         <div className="codex-collab-stage">
           {progress}
-          {orderedNodes.map((nodeRun, idx) => (
-            <div className="codex-sequential-step" key={nodeRun.id}>
-              {idx > 0 ? (
-                <div className="codex-handoff-connector" aria-hidden="true">
-                  ↓ {isZh ? "将上一步结果交接给下一个模型" : "Handoff to next model"}
-                </div>
-              ) : null}
-              {renderNodeRunCard(
-                nodeRun,
-                run.workflowRun,
-                idx,
-                orderedNodes.length
-              )}
-            </div>
-          ))}
+          {switcher}
+          {renderResults()}
         </div>
       </div>
     );

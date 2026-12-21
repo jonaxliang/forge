@@ -1,3 +1,12 @@
+import {
+  ForgeButton,
+  ForgeFileInput,
+  ForgeForm,
+  ForgeInput,
+  ForgeNumberInput,
+  ForgeSelect,
+  ForgeTextarea
+} from "@forge/ui";
 import type { Skill } from "@forge/sdk";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import type { getMessages } from "../../i18n";
@@ -75,10 +84,10 @@ export function WorkflowBuilderForm({
   }
 
   return (
-    <form className="stack-form" onSubmit={handleCreateWorkflowFromBuilder}>
+    <ForgeForm className="stack-form" onSubmit={handleCreateWorkflowFromBuilder}>
       <label>
         {t.templatePage.builderNameLabel}
-        <input
+        <ForgeInput
           minLength={1}
           onChange={(event) => setBuilderWorkflowName(event.target.value)}
           required
@@ -96,32 +105,32 @@ export function WorkflowBuilderForm({
             </p>
             <p>{t.templatePage.createDescription}</p>
           </div>
-          <button
-            className="button-secondary"
+          <ForgeButton
+            variant="secondary"
             onClick={addBuilderNode}
             type="button"
           >
             {t.templatePage.addWorkflowNode}
-          </button>
+          </ForgeButton>
         </div>
         <div className="template-builder-node-list">
           {builderNodes.map((node, index) => (
             <article className="template-builder-node" key={index}>
               <div className="template-builder-node-heading">
                 <strong>{String(index + 1).padStart(2, "0")}</strong>
-                <button
-                  className="button-secondary"
+                <ForgeButton
+                  variant="secondary"
                   disabled={builderNodes.length <= 1}
                   onClick={() => removeBuilderNode(index)}
                   type="button"
                 >
                   {t.templatePage.removeWorkflowNode}
-                </button>
+                </ForgeButton>
               </div>
               <div className="template-builder-grid">
                 <label>
                   {t.templatePage.builderNodeIdLabel}
-                  <input
+                  <ForgeInput
                     minLength={1}
                     onChange={(event) =>
                       updateBuilderNode(index, { id: event.target.value })
@@ -135,7 +144,7 @@ export function WorkflowBuilderForm({
                 </label>
                 <label>
                   {t.templatePage.builderNodeTypeLabel}
-                  <input
+                  <ForgeInput
                     minLength={1}
                     onChange={(event) =>
                       updateBuilderNode(index, { type: event.target.value })
@@ -149,7 +158,7 @@ export function WorkflowBuilderForm({
                 </label>
                 <label>
                   {t.templatePage.builderSkillLabel}
-                  <select
+                  <ForgeSelect
                     onChange={(event) =>
                       updateBuilderNode(index, { skillRef: event.target.value })
                     }
@@ -161,14 +170,14 @@ export function WorkflowBuilderForm({
                         {skill.name}
                       </option>
                     ))}
-                  </select>
+                  </ForgeSelect>
                   <span className="form-helper template-builder-helper">
                     {t.templatePage.builderSkillHelp}
                   </span>
                 </label>
                 <label>
                   {t.templatePage.builderOutputLabel}
-                  <input
+                  <ForgeInput
                     minLength={1}
                     onChange={(event) =>
                       updateBuilderNode(index, { output: event.target.value })
@@ -182,7 +191,7 @@ export function WorkflowBuilderForm({
                 </label>
                 <label>
                   {t.templatePage.builderRetriesLabel}
-                  <input
+                  <ForgeNumberInput
                     min={0}
                     onChange={(event) =>
                       updateBuilderNode(index, {
@@ -190,7 +199,6 @@ export function WorkflowBuilderForm({
                       })
                     }
                     required
-                    type="number"
                     value={node.maxRetries}
                   />
                   <span className="form-helper template-builder-helper">
@@ -202,8 +210,8 @@ export function WorkflowBuilderForm({
           ))}
         </div>
       </div>
-      <button type="submit">{t.templatePage.createWorkflow}</button>
-    </form>
+      <ForgeButton variant="ember" type="submit">{t.templatePage.createWorkflow}</ForgeButton>
+    </ForgeForm>
   );
 }
 
@@ -229,41 +237,40 @@ export function WorkflowImportForm({ t, onSubmit }: FormProps) {
   }
 
   return (
-    <form className="stack-form" onSubmit={handleImportWorkflow}>
+    <ForgeForm className="stack-form" onSubmit={handleImportWorkflow}>
         <div
           className="template-import-modes template-import-modes-compact"
           aria-label={t.templatePage.importModeLabel}
         >
-          <button
+          <ForgeButton
             aria-pressed={workflowImportMode === "source"}
-            className="button-secondary"
+            variant="secondary"
             onClick={() => setWorkflowImportMode("source")}
             type="button"
           >
             {t.templatePage.importModeSource}
-          </button>
-          <button
+          </ForgeButton>
+          <ForgeButton
             aria-pressed={workflowImportMode === "file"}
-            className="button-secondary"
+            variant="secondary"
             onClick={() => setWorkflowImportMode("file")}
             type="button"
           >
             {t.templatePage.importModeFile}
-          </button>
+          </ForgeButton>
         </div>
       <label>
         {workflowImportMode === "file"
           ? t.templatePage.fileSourceLabel
           : t.setup.workflowSourceLabel}
         {workflowImportMode === "file" ? (
-          <input
+          <ForgeFileInput
             accept=".wf,.yaml,.yml,text/yaml,text/plain"
             data-testid="workflow-file-input"
             onChange={handleWorkflowFileUpload}
-            type="file"
           />
         ) : null}
-        <textarea
+        <ForgeTextarea
           className="workflow-source-editor"
           data-testid="workflow-source-textarea"
           onChange={(event) => {
@@ -278,7 +285,7 @@ export function WorkflowImportForm({ t, onSubmit }: FormProps) {
       {workflowImportMode === "file" ? (
         <p className="form-helper">{t.templatePage.fileSourceHelp}</p>
       ) : null}
-      <button type="submit">{t.setup.importWorkflowTemplate}</button>
-    </form>
+      <ForgeButton variant="ember" type="submit">{t.setup.importWorkflowTemplate}</ForgeButton>
+    </ForgeForm>
   );
 }

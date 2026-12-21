@@ -38,7 +38,7 @@ export function requirementActions(
       setSelectedDecompositionExecutorValue, setAutoLoopBusyRequirementIds,
       activeClarificationRequirement
     },
-    board: { setTaskBoardStatus, dispatchTasks },
+    board: { setTaskBoardStatus, dispatchTasks, setFocusedRequirementId, setWorkflowView },
     settings: { defaultExecutorType, defaultLocalCliPreset }
   }: Pick<WorkbenchState, "navigation" | "projects" | "templates" | "planning" | "board" | "settings">,
   refreshWorkspaceAfterIntegration: () => Promise<void>
@@ -120,6 +120,8 @@ export function requirementActions(
         ...currentRequirements,
         result.requirement
       ]);
+      setFocusedRequirementId(result.requirement.id);
+      setWorkflowView("requirements");
       setEditedRequirementTitles((currentTitles) => ({
         ...currentTitles,
         [result.requirement.id]: result.requirement.title
@@ -327,6 +329,8 @@ export function requirementActions(
         )
       );
       dispatchTasks({ type: "merge", tasks: result.tasks });
+      setFocusedRequirementId(result.requirement.id);
+      setWorkflowView("requirements");
       setRequirementStatus({
         kind: "count",
         key: "generatedTasks",

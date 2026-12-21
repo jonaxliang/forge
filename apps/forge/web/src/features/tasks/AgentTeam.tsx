@@ -1,6 +1,7 @@
-import { ForgeButton } from "@forge/ui";
+import { ForgeButton, ForgeInput } from "@forge/ui";
 import type { TaskCollaborationMode } from "@forge/sdk";
 import type { ModelChoice } from "./task-models";
+import { ModelLogo } from "../../shared/components/ModelLogo";
 
 export function AgentTeam({
   models, mode, pair, isZh, roles, onRole, onMove
@@ -29,8 +30,8 @@ export function AgentTeam({
             : index === models.length - 1 ? (isZh ? "评审" : "Review") : (isZh ? "完善" : "Refine");
         return (
           <div className="agent-member" key={model.id}>
-            <span><strong>{index + 1}. {model.label}</strong> · {duty}</span>
-            {!pair && <input
+            <span><strong><ModelLogo brand={model.localCliPreset ?? model.modelProvider} />{index + 1}. {model.label}</strong> · {duty}</span>
+            {!pair && <ForgeInput
               aria-label={isZh ? `${model.label} 的分工` : `Focus for ${model.label}`}
               placeholder={isZh ? "指定关注点（可选）" : "Focus (optional)"}
               value={roles[model.id] ?? ""}

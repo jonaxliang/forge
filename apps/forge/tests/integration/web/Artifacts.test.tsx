@@ -116,7 +116,7 @@ describe("Artifacts", () => {
     );
 
     expect(homeMarkup).not.toContain("Project Artifacts");
-    expect(homeMarkup).toContain('class="linked-tasks"');
+    expect(homeMarkup).toContain('class="workflow-task-list"');
     expect(homeMarkup).not.toContain("No Task created yet");
     expect(homeMarkup).not.toContain("research-brief.md");
     expect(artifactPageMarkup).toContain("Project Artifacts");

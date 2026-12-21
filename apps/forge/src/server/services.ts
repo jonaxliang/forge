@@ -1,5 +1,6 @@
 import { createProjectPublisher } from "../integrations/project-publisher.js";
 import {
+  createSqliteAutomationRepository,
   createInMemoryDecompositionResultRepository,
   createInMemoryExecutionSettingsRepository,
   createInMemoryProjectRepository,
@@ -40,6 +41,7 @@ import { executeTaskWorkflowNodeWithExecutor, evaluateTaskWorkflowNodeExit } fro
 
 type LocalCliDetector = () => Promise<DetectedLocalCli[]>;
 export type AppDependencies = {
+  automationRepository?: ReturnType<typeof createSqliteAutomationRepository>;
   apiToken?: string;
   decompositionResultRepository?: DecompositionResultRepository;
   enableCronScheduler?: boolean;
@@ -70,6 +72,7 @@ export type AppDependencies = {
 type ModelApiTester = (settings: ExecutionSettings) => Promise<void>;
 
 export function createServices({
+  automationRepository,
   decompositionResultRepository,
   executionSettingsRepository,
   exitEvaluator,
@@ -152,6 +155,7 @@ export function createServices({
   const testModelApi = modelApiTester ?? testModelApiWithProvider;
   const skillSourceFetcher = fetchSkillSource ?? fetch;
   return {
+    automations: automationRepository ?? createSqliteAutomationRepository(),
     dispatchProjectPublishers: createProjectPublisher(projects, publishers, publishFetcher),
     verifyCommandRunner,
     resolvedExitEvaluator,

@@ -1,6 +1,13 @@
 import type { Locale } from "../i18n";
 
 const guidance: [RegExp, string, string][] = [
+  [/^Workspace changed\. Edit and authorize/, "项目目录已变更，请重新编辑并授权。", "Workspace changed. Edit and authorize the automation again."],
+  [/^Check the model and project workspace/, "请检查模型配置和项目工作目录。", "Check the model and project workspace."],
+  [/^Local CLI failed\. Check login/, "本地 CLI 执行失败，请检查登录状态、工具和目录权限。", "Local CLI failed. Check login, tools and workspace access."],
+  [/^Model request failed\. Check model/, "模型请求失败，请检查模型设置和网络。", "Model request failed. Check model settings and connectivity."],
+  [/^No valid report\./, "未生成有效报告，请检查数据源访问权限和模型输出。", "No valid report. Check source access and model output."],
+  [/^Choose Codex or Claude Code/, "请选择 Codex 或 Claude Code，并绑定项目目录。", "Choose Codex or Claude Code and a project workspace."],
+  [/^Server stopped during execution/, "服务在执行期间停止，请检查后再重试。", "Server stopped during execution. Check before retrying."],
   [/^(failed to fetch|fetch failed|load failed|NetworkError when attempting to fetch resource\.?)$/i,
     "连接中断。请检查网络和 Forge 服务，刷新页面确认操作结果。",
     "Connection lost. Check your network and Forge server, then refresh to confirm the result."],

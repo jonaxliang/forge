@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeForm, ForgeInput, ForgeTextarea } from "@forge/ui";
 import { ProjectManagerModal } from "../features/projects/ProjectManagerModal";
 import { AnimatePresence } from "motion/react";
 import { WorkflowPreviewGraph } from "../features/workflows/WorkflowPreviewGraph";
@@ -71,10 +72,10 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
     : t.templatePage.importWorkflow;
 
   const requirementForm = (
-    <form className="composer-form" onSubmit={handleCreateRequirement}>
+    <ForgeForm className="composer-form" onSubmit={handleCreateRequirement}>
       <label>
         {t.hero.nameLabel}
-        <input
+        <ForgeInput
           data-testid="requirement-title-input"
           minLength={1}
           onChange={(event) => setRequirementTitle(event.target.value)}
@@ -85,7 +86,7 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
       </label>
       <label>
         {t.hero.bodyLabel}
-        <textarea
+        <ForgeTextarea
           className="composer-textarea"
           data-testid="requirement-body-textarea"
           onChange={(event) => setRequirementBody(event.target.value)}
@@ -100,12 +101,12 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
             ? t.workbench.defaultWorkflowHelp
             : t.workbench.modelRequiredHelp}
         </p>
-        <button className="cat-action-button" type="submit">
+        <ForgeButton variant="custom" className="cat-action-button" type="submit">
           <CatActionIcon />
           <span>{t.hero.createRequirement}</span>
-        </button>
+        </ForgeButton>
       </div>
-    </form>
+    </ForgeForm>
   );
   return (
     <AnimatePresence>
@@ -129,14 +130,14 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
                 <h2 id="project-modal-heading">{t.workbench.newProject}</h2>
                 <p>{t.setup.workspaceHeading}</p>
               </div>
-              <button
+              <ForgeButton variant="custom"
                 aria-label={`${t.workbench.close} ${t.workbench.newProject}`}
                 className="button-secondary modal-close"
                 onClick={() => setActiveWorkbenchAction(null)}
                 type="button"
               >
                 {t.workbench.close}
-              </button>
+              </ForgeButton>
             </div>
             {projectForm}
             {!isIdleStatus(projectStatus) ? (
@@ -202,14 +203,14 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
                 </h2>
                 <p>{t.hero.heading}</p>
               </div>
-              <button
+              <ForgeButton variant="custom"
                 aria-label={t.workbench.closeRequirement}
                 className="button-secondary modal-close"
                 onClick={() => setActiveWorkbenchAction(null)}
                 type="button"
               >
                 {t.workbench.close}
-              </button>
+              </ForgeButton>
             </div>
             {requirementForm}
             {!isIdleStatus(requirementStatus) ? (
@@ -249,14 +250,14 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
                     : t.templatePage.importDescription}
                 </p>
               </div>
-              <button
+              <ForgeButton variant="custom"
                 aria-label={`${t.workbench.close} ${workflowTemplateDialogTitle}`}
                 className="button-secondary modal-close"
                 onClick={handleCloseWorkflowTemplateDialog}
                 type="button"
               >
                 {t.workbench.close}
-              </button>
+              </ForgeButton>
             </div>
             {isNewWorkflowDialog ? (
               <WorkflowBuilderForm
@@ -304,14 +305,14 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
                 </h2>
                 <p>{t.templatePage.previewDescription}</p>
               </div>
-              <button
+              <ForgeButton variant="custom"
                 aria-label={`${t.workbench.close} ${t.templatePage.previewTitle}`}
                 className="button-secondary modal-close"
                 onClick={() => setSelectedPreviewWorkflowId("")}
                 type="button"
               >
                 {t.workbench.close}
-              </button>
+              </ForgeButton>
             </div>
             <WorkflowPreviewGraph
               preview={selectedWorkflowPreview}

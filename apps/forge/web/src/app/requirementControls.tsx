@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeDetails, ForgeSummary } from "@forge/ui";
 import { type DecompositionResult, type Requirement } from "@forge/sdk";
 import { createEditableDecompositionItems } from "../features/requirements/planning";
 import { DecompositionEditor } from "../features/requirements/DecompositionEditor";
@@ -38,16 +39,16 @@ export function requirementControls(
 
   function renderRequirementActionsMenu(requirement: Requirement) {
     return (
-      <details className="requirement-actions-menu">
-        <summary
+      <ForgeDetails className="requirement-actions-menu">
+        <ForgeSummary marker={false}
           aria-label={t.workspace.moreRequirementActions}
-          title={t.workspace.moreRequirementActions}
+          data-forge-hint={t.workspace.moreRequirementActions}
         >
           ...
-        </summary>
+        </ForgeSummary>
         <div className="requirement-actions-menu-panel" role="menu">
-          <button
-            className="button-secondary"
+          <ForgeButton
+            variant="secondary"
             onClick={(event) => {
               event.currentTarget.closest("details")?.removeAttribute("open");
               setPendingRequirementAction({
@@ -56,13 +57,13 @@ export function requirementControls(
               });
             }}
             role="menuitem"
-            title={t.workspace.resetRequirementConfirmTitle}
+            data-forge-hint={t.workspace.resetRequirementConfirmTitle}
             type="button"
           >
             {t.workspace.resetRequirement}
-          </button>
-          <button
-            className="button-danger"
+          </ForgeButton>
+          <ForgeButton
+            variant="danger"
             onClick={(event) => {
               event.currentTarget.closest("details")?.removeAttribute("open");
               setPendingRequirementAction({
@@ -71,13 +72,13 @@ export function requirementControls(
               });
             }}
             role="menuitem"
-            title={t.workspace.deleteRequirementConfirmTitle}
+            data-forge-hint={t.workspace.deleteRequirementConfirmTitle}
             type="button"
           >
             {t.workspace.deleteRequirementAction}
-          </button>
+          </ForgeButton>
         </div>
-      </details>
+      </ForgeDetails>
     );
   }
 

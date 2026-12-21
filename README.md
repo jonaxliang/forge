@@ -73,6 +73,24 @@ The current release supports:
 The Workflow engine is DAG-based and uses node-local retries. Arbitrary loops,
 `goto`, and runtime node generation are outside the current model.
 
+## Automations
+
+Open Automations in the Task Mode sidebar to schedule a project goal. Set the
+interval in minutes and choose when to receive alerts. The first run follows
+one interval unless you select Run now. Keep Forge Server running. It combines
+missed intervals into one run and prevents overlapping runs of the same automation.
+
+The default read-only mode saves proposals in run history. Dismiss a proposal
+or turn it into a Task or a Requirement with a workflow template. Report mode
+skips decisions. Model API runs are text-only. File access and live research
+require a workspace and a capable Codex or Claude Code installation. Scheduled
+edits require explicit authorization. Interrupted writes pause the schedule.
+Check the workspace before resuming.
+
+For Feishu alerts, subscribe to Automation notification under Settings →
+Project automation. Reports may include project content. Deleting an automation
+also deletes its history.
+
 ## Connect agents
 
 Configure the model or local CLI in the Web console. For local execution,
@@ -115,7 +133,6 @@ DAG planning, and workflow state transitions live in `packages/core`.
 | `packages/sdk` | TypeScript client SDK |
 | `packages/ui` | Shared React UI components |
 | `docs/adr` | Architecture decision records |
-| `docs/issues` | Historical local planning records |
 
 ## Data and configuration
 

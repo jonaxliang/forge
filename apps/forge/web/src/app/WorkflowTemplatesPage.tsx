@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeForm, ForgeInput } from "@forge/ui";
 import { defaultWorkflowTemplates } from "../features/workflows/default-workflow-templates";
 import { getWorkflowTemplateType, getWorkflowTemplateDisplayName } from "../features/workflows/templates";
 import type { Workbench } from "./useWorkbench";
@@ -26,19 +27,19 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
           <p>{t.templatePage.description}</p>
         </div>
         <div className="template-page-actions">
-          <button
+          <ForgeButton variant="ember"
             onClick={() => handleOpenWorkflowTemplateDialog("new")}
             type="button"
           >
             {t.templatePage.newWorkflow}
-          </button>
-          <button
-            className="button-secondary"
+          </ForgeButton>
+          <ForgeButton
+            variant="secondary"
             onClick={() => handleOpenWorkflowTemplateDialog("import")}
             type="button"
           >
             {t.templatePage.importWorkflow}
-          </button>
+          </ForgeButton>
         </div>
       </div>
       <div className="template-overview-grid">
@@ -84,15 +85,15 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                   </span>
                 </div>
                 <div className="template-row-actions">
-                  <button
-                    className="button-secondary"
+                  <ForgeButton
+                    variant="secondary"
                     onClick={() => {
                       setSelectedPreviewWorkflowId(`builtin:${template.key}`);
                     }}
                     type="button"
                   >
                     {t.templatePage.previewEyebrow}
-                  </button>
+                  </ForgeButton>
                 </div>
               </article>
             ))}
@@ -125,7 +126,7 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                     </span>
                   </div>
                   {isEditing ? (
-                    <form
+                    <ForgeForm
                       className="workflow-rename-form workflow-rename-form-inline"
                       onSubmit={(event) =>
                         handleUpdateWorkflowFile(event, workflowFile.id)
@@ -133,7 +134,7 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                     >
                       <label>
                         {t.templatePage.workflowNameLabel}
-                        <input
+                        <ForgeInput
                           aria-label={`${t.templatePage.renameWorkflow} ${workflowFile.name}`}
                           minLength={1}
                           onChange={(event) =>
@@ -153,11 +154,11 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                         {t.templatePage.workflowRenameHelp}
                       </p>
                       <div className="template-row-actions">
-                        <button type="submit">
+                        <ForgeButton variant="ember" type="submit">
                           {t.templatePage.saveWorkflowName}
-                        </button>
-                        <button
-                          className="button-secondary"
+                        </ForgeButton>
+                        <ForgeButton
+                          variant="secondary"
                           onClick={() => {
                             setEditedWorkflowNames((currentNames) => ({
                               ...currentNames,
@@ -168,29 +169,29 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                           type="button"
                         >
                           {t.templatePage.cancelWorkflowEdit}
-                        </button>
+                        </ForgeButton>
                       </div>
-                    </form>
+                    </ForgeForm>
                   ) : (
                     <div className="template-row-actions">
-                      <button
+                      <ForgeButton
                         aria-label={`${t.templatePage.editWorkflowAria} ${workflowFile.name}`}
-                        className="button-secondary"
+                        variant="secondary"
                         onClick={() => setEditingWorkflowId(workflowFile.id)}
                         type="button"
                       >
                         {t.templatePage.editWorkflow}
-                      </button>
-                      <button
+                      </ForgeButton>
+                      <ForgeButton
                         aria-label={`${t.templatePage.previewWorkflow} ${workflowFile.name}`}
-                        className="button-secondary"
+                        variant="secondary"
                         onClick={() =>
                           setSelectedPreviewWorkflowId(workflowFile.id)
                         }
                         type="button"
                       >
                         {t.templatePage.previewEyebrow}
-                      </button>
+                      </ForgeButton>
                     </div>
                   )}
                 </article>

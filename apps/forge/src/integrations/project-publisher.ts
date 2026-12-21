@@ -23,6 +23,8 @@ export function createProjectPublisher(
       (candidate) => candidate.id === input.projectId
     );
     const matchedPublishers = (await publishers.listPublishers(input.projectId)).filter(
+      publisher => input.event !== "automation.notification" || publisher.kind !== "github-pr"
+    ).filter(
       (publisher) => publisher.enabled && publisher.events.includes(input.event)
     );
 

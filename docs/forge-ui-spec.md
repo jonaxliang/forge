@@ -25,7 +25,8 @@ Forge exposes **two first-class operating modes** from the persistent top froste
 1. **Task Mode (`任务模式`, `/tasks`)**
    - Only directly dispatched Tasks (`mode: "direct"`) appear in session history, search, and queue actions. Their execution runs stay in the conversation.
    - The composer exposes solo, sequential handoff, and parallel collaboration. Agent focus follows each model when reordered. The first parallel agent synthesizes the proposals. Paired review reserves the second agent for review.
-   - **Left Session Sidebar**: `+ 新建任务` CTA, search input, full-width `SegmentedControl` (`全部 / 活跃 / 已完成`), and `ForgeList` task items with live `StatusBeacon`, `ExecutorBadge`, and `StatusBadge`.
+   - **Left Session Sidebar**: `+ 新建任务` CTA, search input, full-width `SegmentedControl` (`全部 / 活跃 / 历史`), and `ForgeList` groups for attention, running, and history. Counts reflect the current search and filter.
+   - The model picker opens collaboration options on demand. Each multi-agent turn has its own overview, agent outputs, and synthesis when available. Selecting an output keeps the follow-up addressed to the team.
    - **Workspace Context Bar**: `30px` optical baseline aligning repository directory trigger, Git branch pill, and `变更` (`ForgeButton size="sm"`) split-diff toggle.
    - **Centered New Task Composer / Active Execution Thread**: Prompt capsule, strategy & model pickers, multi-agent timeline, deduplicated `DiagnosticCallout` + `ExecutionReceipt`, and bottom follow-up Composer.
 2. **Workflow Mode (`工作流模式`, `/main`)**
@@ -155,10 +156,10 @@ Forge enforces a **4-Tier Feedback Hierarchy** so alerts never overlap or repeat
 
 | Pattern | Trigger Relationship | Use Cases in Forge | Dismissal & Commit Contract |
 | :--- | :--- | :--- | :--- |
-| **1. Anchored Popover Menu** | Anchored `6px` from the trigger button; flips within viewport bounds. | `···` thread actions (`切换模型`, `重新运行`, `删除对话`), branch quick-menu. | `2–5` immediate 1-click actions. Closes on item click, outside pointer down, or `Escape`. |
-| **2. Modal Dialog (`ForgeDialog`)** | Centered frosted backdrop overlay (`role="dialog"`, `aria-modal="true"`). Works identically regardless of which trigger opened it. | **Switching Task Models & Collaboration Mode** (from bottom `Codex CLI ▾` pill OR top `··· -> 切换模型`), New/Manage Project, Import/Build Workflow, Destructive Confirmations. | Explicit header + `✕` `IconButton` + draft state + footer (`取消` + primary `保存/确认`). Clicking backdrop or pressing `Escape` cancels without mutating state and **restores focus to the trigger**. |
+| **1. Anchored Popover Menu** | Anchored `6px` from the trigger button; flips within viewport bounds. | `···` thread actions (`切换模型`, `重新运行`, `删除对话`), branch quick-menu, New Task execution strategy. | `2–5` immediate 1-click actions. Closes on item click, outside pointer down, or `Escape`. |
+| **2. Modal Dialog (`ForgeDialog`)** | Centered frosted backdrop overlay (`role="dialog"`, `aria-modal="true"`). Works identically regardless of which trigger opened it. | **Switching Task Models & Collaboration Mode** (from bottom `Codex CLI ▾` pill OR top `··· -> 切换模型`), New Task models and settings (`更多设置`), workspace directory selection, project automation editors, New/Manage Project, Import/Build Workflow, Destructive Confirmations. | Explicit header + `✕` `IconButton` + draft state + footer (`取消` + primary `保存/确认`). Clicking backdrop or pressing `Escape` cancels without mutating state and **restores focus to the trigger**. |
 | **3. Split Side Panel** | Persistent docked column beside main stage (`border-left`). | `变更` (`GitChangesPanel`) side-by-side diff & commit inspector. | Toggled via `aria-pressed` toolbar button (`变更`) or panel `✕` close; preserves chat scroll position. |
-| **4. Local Inline Disclosure** | Expands **immediately below** (`0–8px`) its own trigger row inside the same card. | `ExecutionTraceSection` (`已执行 N 个步骤`), `checks` stdout/stderr `<details>`, New Task composer picker tray (`快速执行 / 模型 / 更多设置`). | Expands in-place right beneath its summary bar; `Escape` collapses active composer picker tray. |
+| **4. Local Inline Disclosure** | Expands **immediately below** (`0–8px`) its own trigger row inside the same card. | `ExecutionTraceSection` (`已执行 N 个步骤`), `checks` stdout/stderr `<details>`. | Expands in-place beneath its summary bar. |
 
 ### 5.3 Keyboard, Focus & Async State Contracts
 
@@ -169,7 +170,7 @@ Forge enforces a **4-Tier Feedback Hierarchy** so alerts never overlap or repeat
    - `Enter` (without `Shift`, non-IME): Sends message in single-turn chat composer.
    - `Shift + Enter`: Inserts newline in chat composer.
    - `⌘/Ctrl + Enter`: Submits multi-line New Task composer or modal forms.
-   - `Escape`: Dismisses topmost open popover, picker tray, or `ForgeDialog`.
+   - `Escape`: Dismisses topmost open popover or `ForgeDialog`.
 3. **Optimistic Stability & Async Guards**:
    - Buttons executing async requests disable in-place with clear progress copy (`保存中…`, `启动中…`) while preserving `min-height` and button order.
    - Never use `window.alert`; use `ForgeAlert` for recoverable errors and `ForgeDialog` (or explicit confirm) for destructive actions.

@@ -1,9 +1,17 @@
 import { useEffect, useState } from "react";
 import { updateDirectTask, type Task, type TaskCollaborationMode } from "@forge/sdk";
-import { ForgeAlert, ForgeButton, ForgeDialog, ForgeField, SegmentedControl, StatusBadge, StatusBeacon } from "@forge/ui";
+import {
+  ForgeAlert,
+  ForgeButton,
+  ForgeDialog,
+  ForgeField,
+  SegmentedControl,
+  StatusBadge
+} from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { getCollaboratorIdsFromTask, type useTaskModels } from "./task-models";
 import { AgentTeam } from "./AgentTeam";
+import { TaskModelIcon } from "./TaskModelIcon";
 import type { TaskNotice } from "./TaskComposer";
 
 type ModelSwitcherOptions = {
@@ -217,7 +225,7 @@ export function TaskModelSwitcher({ editor, selectedTask, busy, onOpenSettings }
 
       <ForgeField
         hint={
-          <button
+          <ForgeButton variant="custom"
             className="codex-link-btn"
             onClick={() => {
               setIsEditingTaskModels(false);
@@ -226,7 +234,7 @@ export function TaskModelSwitcher({ editor, selectedTask, busy, onOpenSettings }
             type="button"
           >
             {isZh ? "管理模型配置 ↗" : "Manage models ↗"}
-          </button>
+          </ForgeButton>
         }
         label={
           editCollaborationMode === "single"
@@ -247,7 +255,7 @@ export function TaskModelSwitcher({ editor, selectedTask, busy, onOpenSettings }
             const idx = editModelIds.indexOf(choice.id);
             const isSelected = idx !== -1;
             return (
-              <button
+              <ForgeButton variant="custom"
                 aria-pressed={isSelected}
                 disabled={!choice.ready && !isSelected && editCollaborationMode !== "single"}
                 className={`forge-model-option-card${
@@ -270,14 +278,8 @@ export function TaskModelSwitcher({ editor, selectedTask, busy, onOpenSettings }
                 type="button"
               >
                 <div className="forge-model-option-card__left">
-                  {isSelected && editCollaborationMode !== "single" ? (
-                    <span className="codex-order-badge">{idx + 1}</span>
-                  ) : (
-                    <StatusBeacon
-                      size="sm"
-                      tone={choice.ready ? "success" : "neutral"}
-                    />
-                  )}
+                  <TaskModelIcon choice={choice}
+                    order={isSelected && editCollaborationMode !== "single" ? idx + 1 : undefined} />
                   <div className="forge-model-option-card__text">
                     <span className="forge-model-option-card__name">
                       <span className="forge-executor-badge__tag">
@@ -316,7 +318,7 @@ export function TaskModelSwitcher({ editor, selectedTask, busy, onOpenSettings }
                         ? "待配置"
                         : "Setup"}
                 </StatusBadge>
-              </button>
+              </ForgeButton>
             );
           })}
         </div>

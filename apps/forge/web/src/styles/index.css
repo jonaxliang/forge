@@ -19,14 +19,17 @@
 @import "./settings/models.css";
 @import "./projects.css";
 @import "./workspace.css";
+@import "./tasks/automations.css";
 @import "./tasks/messages.css";
 @import "./theme/feedback.css";
 @import "./workflows/templates.css";
 @import "./workflows/requirements.css";
 @import "./workflows/runs.css";
+@import "./workflows/overview.css";
 @import "./workflows/artifacts.css";
 @import "./settings/skills.css";
 @import "./workspace-tools.css";
 @import "./workspace-glass.css";
 @import "./motion.css";
 @import "./settings/analytics.css";
+@import "./settings/page.css";

@@ -24,6 +24,9 @@ describe("Settings", () => {
     );
 
     expect(markup).toContain("Project name");
+    expect(markup).toContain('for="settings-project-name"');
+    expect(markup).toContain('aria-describedby="project-name-help"');
+    expect(markup).toContain('for="settings-language"');
     expect(markup).toContain('value="Forge Ops"');
     expect(markup).toContain("Save Project name");
   });
@@ -32,6 +35,12 @@ describe("Settings", () => {
     const markup = renderToStaticMarkup(<App initialPage="settings" />);
 
     expect(markup.match(/Workspace preferences/g) ?? []).toHaveLength(1);
+  });
+
+  it("offers one add action when there are no configured models", () => {
+    const markup = renderToStaticMarkup(<App initialPage="settings" initialSettingsSection="model" />);
+    expect(markup).toContain('data-testid="model-config-empty"');
+    expect(markup.match(/\+ Add model/g)).toHaveLength(1);
   });
 
   it("shows a Skill library in settings", () => {

@@ -9,14 +9,15 @@ export function useHint(text?: string) {
 
   function show(target: HTMLElement) {
     const hint = ref.current;
-    if (!hint?.showPopover) {
-      if (text) target.title = text;
-      return;
+    if (!hint) return;
+    if (typeof hint.showPopover === "function") {
+      if (hint.matches(":popover-open")) return;
+      hint.showPopover();
+    } else {
+      hint.dataset.visible = "";
     }
-    if (hint.matches(":popover-open")) return;
-    hint.showPopover();
     function position() {
-      if (!hint?.matches(":popover-open")) return;
+      if (!hint || !hint.offsetWidth) return;
       const { left, top, bottom, width } = target.getBoundingClientRect();
       const x = left + (width - hint.offsetWidth) / 2;
       hint.style.left = Math.max(8, Math.min(x, window.innerWidth - hint.offsetWidth - 8)) + "px";
@@ -36,6 +37,7 @@ export function useHint(text?: string) {
 
   function hide() {
     listeners.current?.abort();
+    ref.current?.removeAttribute("data-visible");
     ref.current?.hidePopover?.();
   }
 

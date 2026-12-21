@@ -1,0 +1,17 @@
+.automation-content, .automation-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.automation-content p { margin: 0; white-space: pre-wrap; line-height: 1.6; }
+.automation-content small { color: var(--forge-text-secondary); }
+.automation-card {
+  background: var(--forge-surface-inset);
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  padding: 14px;
+}
+.automation-card section { border-top: 1px solid var(--forge-border-subtle); padding-top: 10px; }
+.automation-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.automation-actions label { min-width: 0; max-width: 100%; font-size: 12.5px; font-weight: 600; }

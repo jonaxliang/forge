@@ -1,9 +1,10 @@
+import { ForgeButton, ForgeForm, ForgeInput } from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Project, Requirement, Task } from "@forge/sdk";
 import type { Locale } from "../../i18n";
-import { WorkspaceDirectoryPicker } from "../workspace";
+import { WorkspaceDirectoryDialog } from "../workspace";
 
 export type ProjectStats = {
   totalTasks: number;
@@ -336,7 +337,7 @@ export function ProjectManagerModal({
                 : "Enter a Project name and optionally type or browse a local workspace directory."}
             </p>
           </div>
-          <button
+          <ForgeButton variant="custom"
             aria-label={isZh ? "关闭新建项目弹窗" : "Close New Project dialog"}
             className="button-secondary modal-close"
             disabled={isCreating}
@@ -344,16 +345,16 @@ export function ProjectManagerModal({
             type="button"
           >
             {isZh ? "关闭" : "Close"}
-          </button>
+          </ForgeButton>
         </div>
 
-        <form
+        <ForgeForm
           className="stack-form project-create-dialog-form"
           onSubmit={handleCreateSubmit}
         >
           <label htmlFor="project-manager-new-name">
             {isZh ? "项目名称" : "Project name"}
-            <input
+            <ForgeInput
               autoFocus
               id="project-manager-new-name"
               onChange={(event) => {
@@ -374,45 +375,32 @@ export function ProjectManagerModal({
               {isZh ? "本地工作目录（可选）" : "Workspace directory (optional)"}
             </label>
             <div className="project-manager-workspace-edit-row">
-              <input
+              <ForgeInput
                 aria-label={isZh ? "本地工作目录（可选）" : "Workspace directory (optional)"}
                 className="project-manager-workspace-input"
                 id="project-manager-new-workspace"
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setNewWorkspacePath(next);
-                  if (next.trim()) {
-                    setShowCreateWorkspacePicker(true);
-                  }
-                }}
+                onChange={event => setNewWorkspacePath(event.target.value)}
                 placeholder={
                   isZh ? "输入路径（如 ~/Codes/repo）或右侧选择" : "Type a path or click Browse"
                 }
                 type="text"
                 value={newWorkspacePath}
               />
-              <button
-                aria-expanded={showCreateWorkspacePicker}
-                className="button-secondary"
-                onClick={() => setShowCreateWorkspacePicker((prev) => !prev)}
+              <ForgeButton
+                aria-haspopup="dialog"
+                variant="secondary"
+                onClick={() => setShowCreateWorkspacePicker(true)}
                 type="button"
               >
-                {showCreateWorkspacePicker
-                  ? isZh
-                    ? "收起目录"
-                    : "Hide"
-                  : isZh
-                    ? "选择仓库"
-                    : "Browse"}
-              </button>
+                {isZh ? "选择仓库" : "Browse"}
+              </ForgeButton>
             </div>
           </div>
 
           {showCreateWorkspacePicker ? (
-            <WorkspaceDirectoryPicker
+            <WorkspaceDirectoryDialog
               locale={locale}
               onClose={() => setShowCreateWorkspacePicker(false)}
-              onNavigate={(nextPath) => setNewWorkspacePath(nextPath)}
               onSelect={(pickedPath, repoName) => {
                 setNewWorkspacePath(pickedPath);
                 if (!newProjectName.trim() && repoName) {
@@ -431,15 +419,15 @@ export function ProjectManagerModal({
           ) : null}
 
           <div className="project-create-dialog-actions">
-            <button
-              className="button-secondary"
+            <ForgeButton
+              variant="secondary"
               disabled={isCreating}
               onClick={closeCreateModal}
               type="button"
             >
               {isZh ? "取消" : "Cancel"}
-            </button>
-            <button
+            </ForgeButton>
+            <ForgeButton variant="ember"
               disabled={isCreating || !newProjectName.trim()}
               type="submit"
             >
@@ -450,9 +438,9 @@ export function ProjectManagerModal({
                 : isZh
                   ? "新建项目"
                   : "Create Project"}
-            </button>
+            </ForgeButton>
           </div>
-        </form>
+        </ForgeForm>
       </div>
     </div>
   ) : null;
@@ -481,21 +469,21 @@ export function ProjectManagerModal({
           </p>
         </div>
         <div className="project-manager-header-actions">
-          <button
+          <ForgeButton variant="ember"
             data-testid="project-manager-open-create"
             onClick={openCreateModal}
             type="button"
           >
             {isZh ? "新建项目" : "New Project"}
-          </button>
-          <button
+          </ForgeButton>
+          <ForgeButton variant="custom"
             aria-label={isZh ? "关闭项目管理" : "Close Project Management"}
             className="button-secondary modal-close"
             onClick={onClose}
             type="button"
           >
             {isZh ? "关闭" : "Close"}
-          </button>
+          </ForgeButton>
         </div>
       </div>
 
@@ -512,9 +500,9 @@ export function ProjectManagerModal({
               ? "当前还没有项目，点击右上角「新建项目」创建第一个项目。"
               : "No Projects yet. Click “New Project” to create your first Project."}
           </p>
-          <button onClick={openCreateModal} type="button">
+          <ForgeButton variant="ember" onClick={openCreateModal} type="button">
             {isZh ? "新建项目" : "New Project"}
-          </button>
+          </ForgeButton>
         </div>
       ) : (
         <ul
@@ -544,11 +532,11 @@ export function ProjectManagerModal({
                 <div className="project-manager-row-main">
                   <div className="project-manager-identity">
                     {isEditing ? (
-                      <form
+                      <ForgeForm
                         className="project-manager-rename-form"
                         onSubmit={(event) => handleRenameSubmit(event, project)}
                       >
-                        <input
+                        <ForgeInput
                           aria-label={isZh ? "新项目名称" : "New Project name"}
                           autoFocus
                           className="project-manager-rename-input"
@@ -562,38 +550,31 @@ export function ProjectManagerModal({
                           value={renameDraft}
                         />
                         <div className="project-manager-workspace-edit-row">
-                          <input
+                          <ForgeInput
                             aria-label={isZh ? "项目本地工作目录" : "Project workspace directory"}
                             className="project-manager-rename-input project-manager-workspace-input"
-                            onChange={(event) => {
-                              const next = event.target.value;
-                              setWorkspaceDraft(next);
-                              if (next.trim()) {
-                                setShowRenameWorkspacePicker(true);
-                              }
-                            }}
+                            onChange={event => setWorkspaceDraft(event.target.value)}
                             placeholder={
                               isZh ? "本地代码仓库目录（可选）" : "Local repository path (optional)"
                             }
                             type="text"
                             value={workspaceDraft}
                           />
-                          <button
-                            aria-expanded={showRenameWorkspacePicker}
+                          <ForgeButton variant="custom"
+                            aria-haspopup="dialog"
                             className="button-secondary git-mini-btn"
                             onClick={() =>
-                              setShowRenameWorkspacePicker((prev) => !prev)
+                              setShowRenameWorkspacePicker(true)
                             }
                             type="button"
                           >
                             {isZh ? "浏览仓库" : "Browse"}
-                          </button>
+                          </ForgeButton>
                         </div>
                         {showRenameWorkspacePicker ? (
-                          <WorkspaceDirectoryPicker
+                          <WorkspaceDirectoryDialog
                             locale={locale}
                             onClose={() => setShowRenameWorkspacePicker(false)}
-                            onNavigate={(nextPath) => setWorkspaceDraft(nextPath)}
                             onSelect={(pickedPath) => {
                               setWorkspaceDraft(pickedPath);
                               setShowRenameWorkspacePicker(false);
@@ -602,7 +583,7 @@ export function ProjectManagerModal({
                           />
                         ) : null}
                         <div className="project-manager-rename-actions">
-                          <button
+                          <ForgeButton variant="ember"
                             disabled={isRenaming || !renameDraft.trim()}
                             type="submit"
                           >
@@ -613,9 +594,9 @@ export function ProjectManagerModal({
                               : isZh
                                 ? "保存"
                                 : "Save"}
-                          </button>
-                          <button
-                            className="button-secondary"
+                          </ForgeButton>
+                          <ForgeButton
+                            variant="secondary"
                             disabled={isRenaming}
                             onClick={() => {
                               setEditingProjectId(null);
@@ -624,14 +605,14 @@ export function ProjectManagerModal({
                             type="button"
                           >
                             {isZh ? "取消" : "Cancel"}
-                          </button>
+                          </ForgeButton>
                         </div>
                         {renameError ? (
                           <p className="project-manager-inline-error" role="alert">
                             {renameError}
                           </p>
                         ) : null}
-                      </form>
+                      </ForgeForm>
                     ) : (
                       <>
                         <div className="project-manager-name-line">
@@ -649,7 +630,7 @@ export function ProjectManagerModal({
                           {project.workspacePath ? (
                             <span
                               className="project-manager-workspace-path"
-                              title={project.workspacePath}
+                              data-forge-hint={project.workspacePath}
                             >
                               {project.workspacePath}
                             </span>
@@ -687,7 +668,7 @@ export function ProjectManagerModal({
                   {!isEditing ? (
                     <div className="project-manager-actions">
                       {!isActive ? (
-                        <button
+                        <ForgeButton variant="custom"
                           className="button-secondary project-manager-action-btn"
                           onClick={() => {
                             onSelectProject(project.id);
@@ -696,9 +677,9 @@ export function ProjectManagerModal({
                           type="button"
                         >
                           {isZh ? "切换" : "Switch"}
-                        </button>
+                        </ForgeButton>
                       ) : null}
-                      <button
+                      <ForgeButton variant="custom"
                         aria-label={
                           isZh
                             ? `重命名项目 ${project.name}`
@@ -709,8 +690,8 @@ export function ProjectManagerModal({
                         type="button"
                       >
                         {isZh ? "重命名" : "Rename"}
-                      </button>
-                      <button
+                      </ForgeButton>
+                      <ForgeButton variant="custom"
                         aria-label={
                           isZh
                             ? `删除项目 ${project.name}`
@@ -721,7 +702,7 @@ export function ProjectManagerModal({
                         type="button"
                       >
                         {isZh ? "删除" : "Delete"}
-                      </button>
+                      </ForgeButton>
                     </div>
                   ) : null}
                 </div>
@@ -775,7 +756,7 @@ export function ProjectManagerModal({
                           : `Delete "${project.name}"? This cannot be undone.`}
                     </p>
                     <div className="project-manager-delete-confirm-actions">
-                      <button
+                      <ForgeButton variant="custom"
                         className="project-manager-confirm-danger-btn"
                         disabled={isDeleting}
                         onClick={() => void confirmDelete(project.id)}
@@ -788,9 +769,9 @@ export function ProjectManagerModal({
                           : isZh
                             ? "确认删除"
                             : "Confirm delete"}
-                      </button>
-                      <button
-                        className="button-secondary"
+                      </ForgeButton>
+                      <ForgeButton
+                        variant="secondary"
                         disabled={isDeleting}
                         onClick={() => {
                           setDeletingProjectId(null);
@@ -799,7 +780,7 @@ export function ProjectManagerModal({
                         type="button"
                       >
                         {isZh ? "取消" : "Cancel"}
-                      </button>
+                      </ForgeButton>
                     </div>
                     {deleteError ? (
                       <p className="project-manager-inline-error" role="alert">

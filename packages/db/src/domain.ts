@@ -31,6 +31,7 @@ export const requirementLoopStatuses = [
 export const triggerKinds = ["webhook", "github", "feishu", "cron"] as const;
 export const publisherKinds = ["webhook", "feishu-webhook", "github-pr"] as const;
 export const publisherEvents = [
+  "automation.notification",
   "task.completed",
   "requirement.completed",
   "node.reviewing",

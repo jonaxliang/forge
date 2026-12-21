@@ -3,6 +3,17 @@ import { nextProjectShortId, taskNumberAllocator } from "../short-ids.js";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 
 export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Database.Database) {
+  db.run(`CREATE TABLE IF NOT EXISTS automations (
+    id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL, config TEXT NOT NULL,
+    enabled INTEGER NOT NULL, next_at TEXT NOT NULL
+  )`);
+  db.run(`CREATE TABLE IF NOT EXISTS automation_runs (
+    id TEXT PRIMARY KEY NOT NULL, automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+    started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL,
+    unread INTEGER NOT NULL, result TEXT NOT NULL
+  )`);
+  db.run("CREATE UNIQUE INDEX IF NOT EXISTS automation_running ON automation_runs(automation_id) WHERE status = 'running'");
+  db.run("CREATE INDEX IF NOT EXISTS automation_history ON automation_runs(automation_id, started_at)");
   db.run(`
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY NOT NULL,
@@ -20,6 +31,8 @@ export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Databa
     "default_executor_type",
     "TEXT NOT NULL DEFAULT 'model-api'"
   );
+  db.run(`CREATE TRIGGER IF NOT EXISTS delete_project_automations AFTER DELETE ON projects
+    BEGIN DELETE FROM automations WHERE project_id = OLD.id; END`);
   ensureSqliteColumn(db, "projects", "default_local_cli_preset", "TEXT");
   ensureSqliteColumn(db, "projects", "workspace_path", "TEXT");
   ensureSqliteColumn(db, "projects", "task_defaults", "TEXT");

@@ -1,3 +1,4 @@
+import { ForgeButton } from "@forge/ui";
 import type { getMessages } from "../../i18n";
 import { MascotLaneEmpty } from "../../shared/components/Feedback";
 import { useViewTransition } from "../../shared/components/Motion";
@@ -43,24 +44,24 @@ export function ProjectArtifacts({
           className="artifact-format-filter"
           aria-label={t.workspace.projectArtifactsFormatLabel}
         >
-          <button
+          <ForgeButton
             aria-pressed={artifactFormatFilter === "all"}
-            className="button-secondary"
+            variant="secondary"
             onClick={() => setArtifactFormatFilter("all")}
             type="button"
           >
             {t.workspace.projectArtifactsFilterAll}
-          </button>
+          </ForgeButton>
           {projectArtifactFormats.map((format) => (
-            <button
+            <ForgeButton
               aria-pressed={artifactFormatFilter === format}
-              className="button-secondary"
+              variant="secondary"
               key={format}
               onClick={() => setArtifactFormatFilter(format)}
               type="button"
             >
               {getArtifactFormatDisplayName(format)}
-            </button>
+            </ForgeButton>
           ))}
         </div>
       </div>
@@ -77,7 +78,7 @@ export function ProjectArtifacts({
           visibleProjectArtifacts.map((artifact) => (
             <article className="project-artifact-row" key={artifact.id}>
               <div className="project-artifact-main">
-                <button
+                <ForgeButton variant="custom"
                   aria-label={`Preview ${artifact.label}`}
                   className="artifact-file-button project-artifact-file"
                   onClick={() =>
@@ -95,7 +96,7 @@ export function ProjectArtifacts({
                     {getArtifactFileBadge(artifact.format, artifact.label)}
                   </span>
                   <span className="artifact-file-name">{artifact.label}</span>
-                </button>
+                </ForgeButton>
                 <div className="project-artifact-meta">
                   <span>
                     {t.workspace.projectArtifactRequirementLabel}:{" "}

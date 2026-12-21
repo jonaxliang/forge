@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea } from "@forge/ui";
 import type { getMessages } from "../../i18n";
 import { getExecutorOptionValue, readExecutorOptionValue } from "../settings";
 import type { EditableDecompositionItem } from "./planning";
@@ -20,7 +21,7 @@ export function DecompositionEditor({
   }
 
   return (
-    <form
+    <ForgeForm
       className="decomposition-editor"
       onSubmit={(event) => {
         event.preventDefault();
@@ -32,13 +33,13 @@ export function DecompositionEditor({
           <strong>{t.workspace.decompositionResultTitle}</strong>
           <span>{t.workspace.decompositionResultHelp}</span>
         </div>
-        <button className="button-secondary" type="submit">
+        <ForgeButton variant="secondary" type="submit">
           {t.workspace.saveDecompositionResult}
-        </button>
+        </ForgeButton>
       </div>
       <label className="decomposition-summary-field">
         {t.workspace.decompositionSummaryLabel}
-        <textarea
+        <ForgeTextarea
           onChange={(event) => onChangeSummary(event.target.value)}
           rows={2}
           value={summary}
@@ -52,7 +53,7 @@ export function DecompositionEditor({
             </legend>
             <label className="decomposition-item-title-field">
               {t.workspace.decompositionItemTitleLabel}
-              <input
+              <ForgeInput
                 minLength={1}
                 onChange={(event) => updateItem(index, { title: event.target.value })}
                 required
@@ -61,7 +62,7 @@ export function DecompositionEditor({
             </label>
             <label className="decomposition-item-body-field">
               {t.workspace.decompositionItemBodyLabel}
-              <textarea
+              <ForgeTextarea
                 minLength={1}
                 onChange={(event) => updateItem(index, { body: event.target.value })}
                 required
@@ -71,7 +72,7 @@ export function DecompositionEditor({
             </label>
             <label className="decomposition-item-dependency-field">
               {t.workspace.decompositionItemDependenciesLabel}
-              <select
+              <ForgeSelect
                 multiple
                 onChange={(event) => updateItem(index, {
                   dependsOn: Array.from(event.target.selectedOptions, (option) => option.value)
@@ -85,14 +86,14 @@ export function DecompositionEditor({
                       {candidate.title}
                     </option>
                   ))}
-              </select>
+              </ForgeSelect>
               <span className="form-helper">
                 {t.workspace.decompositionItemDependenciesHelp}
               </span>
             </label>
             <label className="decomposition-item-executor-field">
               {t.workspace.executorLabel}
-              <select
+              <ForgeSelect
                 onChange={(event) => {
                   const value = event.target.value;
                   const selected = executorOptions.find((option) => option.value === value);
@@ -111,11 +112,11 @@ export function DecompositionEditor({
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </ForgeSelect>
             </label>
           </fieldset>
         ))}
       </div>
-    </form>
+    </ForgeForm>
   );
 }

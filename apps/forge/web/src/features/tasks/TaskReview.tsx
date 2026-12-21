@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   taskWorkspaceAction,
   type Task,
@@ -9,6 +10,10 @@ import {
   DiagnosticCallout,
   ExecutionReceipt,
   ForgeButton,
+  ForgeDetails,
+  ForgeDialog,
+  ForgeInput,
+  ForgeSummary,
   SegmentedControl,
   StatusBadge,
   type ReceiptMetric,
@@ -71,6 +76,11 @@ export function TaskReview({
   const [patch, setPatch] = useState<TaskWorkspaceResult>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    action: "fork" | "restore" | "discard" | "apply";
+    commit?: string;
+  }>();
+  const [goal, setGoal] = useState("");
 
   const preview = task.execution?.preview;
   const points = task.execution?.checkpoints ?? [];
@@ -100,49 +110,9 @@ export function TaskReview({
 
   async function act(
     action: Parameters<typeof taskWorkspaceAction>[1],
-    commit?: string
+    commit?: string,
+    title?: string
   ) {
-    const title =
-      action === "fork"
-        ? window
-            .prompt(
-              zh("分叉任务的目标", "Goal for the new fork"),
-              task.title + " · Fork"
-            )
-            ?.trim()
-        : undefined;
-    if (action === "fork" && !title) return;
-    if (
-      action === "restore" &&
-      !window.confirm(
-        zh(
-          "仅恢复独立工作树。恢复前会自动保存检查点，原验收失效。",
-          "Restore the isolated worktree? A backup will be saved and previous approval cleared."
-        )
-      )
-    )
-      return;
-    if (
-      action === "discard" &&
-      !window.confirm(
-        zh(
-          "将移除独立工作树及其全部文件（包括忽略文件），无法撤销。继续？",
-          "Remove the isolated worktree including ignored files? This cannot be undone."
-        )
-      )
-    )
-      return;
-    if (
-      action === "apply" &&
-      !window.confirm(
-        zh(
-          "将已查看的补丁应用到项目工作目录，不自动提交。继续？",
-          "Apply this patch to the project without committing?"
-        )
-      )
-    )
-      return;
-
     setBusy(true);
     setError("");
     try {
@@ -279,7 +249,7 @@ export function TaskReview({
       error
   );
 
-  return (
+  const receipt = (
     <ExecutionReceipt
       actions={
         hasFooterActions ? (
@@ -317,7 +287,7 @@ export function TaskReview({
             patch.diff ? (
               <ForgeButton
                 disabled={busy || patch.truncated}
-                onClick={() => void act("apply")}
+                onClick={() => setConfirmation({ action: "apply" })}
                 size="sm"
                 variant="ember"
               >
@@ -347,7 +317,10 @@ export function TaskReview({
                 <ForgeButton
                   disabled={busy}
                   leadingIcon={<WorkspaceIcon name="fork" />}
-                  onClick={() => void act("fork")}
+                  onClick={() => {
+                    setGoal(task.title + " · Fork");
+                    setConfirmation({ action: "fork" });
+                  }}
                   size="sm"
                   variant="secondary"
                 >
@@ -358,7 +331,7 @@ export function TaskReview({
             {showWorktreeActions && patch ? (
               <ForgeButton
                 disabled={busy}
-                onClick={() => void act("discard")}
+                onClick={() => setConfirmation({ action: "discard" })}
                 size="sm"
                 variant="danger"
               >
@@ -454,24 +427,24 @@ export function TaskReview({
               {checks && checks.length > 0 ? (
                 <div className="forge-receipt__checks">
                   {checks.map((r, i) => (
-                    <details
+                    <ForgeDetails
                       className={`forge-receipt__check ${
                         r.passed ? "is-pass" : "is-fail"
                       }`}
                       key={i}
                     >
-                      <summary>
+                      <ForgeSummary>
                         <span className="forge-receipt__check-mark">
                           {r.passed ? "✓" : "✕"}
                         </span>
                         <code>{r.command}</code>
-                      </summary>
+                      </ForgeSummary>
                       <pre>
                         {r.stdout}
                         {r.stdout && r.stderr ? "\n" : ""}
                         {r.stderr}
                       </pre>
-                    </details>
+                    </ForgeDetails>
                   ))}
                 </div>
               ) : null}
@@ -541,31 +514,31 @@ export function TaskReview({
                     </p>
                   ) : null}
                   {preview.errors.length > 0 ? (
-                    <details>
-                      <summary>
+                    <ForgeDetails>
+                      <ForgeSummary>
                         {zh("预览异常", "Preview errors")} ·{" "}
                         {preview.errors.length}
-                      </summary>
+                      </ForgeSummary>
                       <pre>{preview.errors.join("\n")}</pre>
-                    </details>
+                    </ForgeDetails>
                   ) : null}
                 </div>
               ) : null}
 
               {ws && points.length > 0 ? (
-                <details
+                <ForgeDetails
                   className="checkpoints forge-receipt__checkpoints"
                   onToggle={(e) => {
                     if (e.currentTarget.open && !patch && !busy)
                       void act("diff");
                   }}
                 >
-                  <summary>
+                  <ForgeSummary>
                     <WorkspaceIcon name="history" />
                     <span>
                       {zh("检查点", "Checkpoints")} · {points.length}
                     </span>
-                  </summary>
+                  </ForgeSummary>
                   {[...points].reverse().map((pt, i) => (
                     <div key={pt.commit + i}>
                       <span>
@@ -573,7 +546,7 @@ export function TaskReview({
                       </span>
                       <ForgeButton
                         disabled={busy || !patch}
-                        onClick={() => void act("restore", pt.commit)}
+                        onClick={() => setConfirmation({ action: "restore", commit: pt.commit })}
                         size="xs"
                         variant="secondary"
                       >
@@ -581,7 +554,7 @@ export function TaskReview({
                       </ForgeButton>
                     </div>
                   ))}
-                </details>
+                </ForgeDetails>
               ) : null}
 
               {ws && patch ? (
@@ -608,5 +581,75 @@ export function TaskReview({
         </>
       ) : null}
     </ExecutionReceipt>
+  );
+
+  if (!confirmation) return receipt;
+
+  const { action, commit } = confirmation;
+  const label = {
+    fork: zh("分叉任务", "Fork task"),
+    restore: zh("恢复", "Restore"),
+    discard: zh("移除工作树", "Remove worktree"),
+    apply: zh("应用到项目", "Apply to project")
+  }[action];
+  const cancel = () => setConfirmation(undefined);
+  const confirm = () => {
+    if (busy || (action === "fork" && !goal.trim())) return;
+    cancel();
+    void act(action, commit, action === "fork" ? goal.trim() : undefined);
+  };
+
+  return (
+    <>
+      {receipt}
+      {createPortal(
+        <ForgeDialog
+          open
+          size="sm"
+          title={label}
+          closeLabel={zh("关闭", "Close")}
+          onClose={cancel}
+          footer={
+            <>
+              <ForgeButton onClick={cancel}>{zh("取消", "Cancel")}</ForgeButton>
+              <ForgeButton
+                disabled={busy || (action === "fork" && !goal.trim())}
+                onClick={confirm}
+                variant={action === "discard" || action === "restore" ? "danger" : "ember"}
+              >
+                {label}
+              </ForgeButton>
+            </>
+          }
+        >
+          {action === "fork" ? (
+            <label>
+              {zh("分叉任务的目标", "Goal for the new fork")}
+              <ForgeInput
+                value={goal}
+                onChange={(event) => setGoal(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) confirm();
+                }}
+              />
+            </label>
+          ) : {
+            restore: zh(
+              "仅恢复独立工作树。恢复前会自动保存检查点，原验收失效。",
+              "Restore the isolated worktree? A backup will be saved and previous approval cleared."
+            ),
+            discard: zh(
+              "将移除独立工作树及其全部文件（包括忽略文件），无法撤销。继续？",
+              "Remove the isolated worktree including ignored files? This cannot be undone."
+            ),
+            apply: zh(
+              "将已查看的补丁应用到项目工作目录，不自动提交。继续？",
+              "Apply this patch to the project without committing?"
+            )
+          }[action]}
+        </ForgeDialog>,
+        document.body
+      )}
+    </>
   );
 }

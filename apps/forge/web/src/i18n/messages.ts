@@ -4,9 +4,28 @@ export type Locale = "en" | "zh";
 
 export type Messages = {
   locale: Locale;
+  taskViews: {
+    automations: string;
+    newAutomation: string;
+    runHistory: string;
+    moreSettings: string;
+    taskSettings: string;
+    preview: string;
+    defaultsHint: string;
+    apply: string;
+    cancel: string;
+    invalidPreview: string;
+    attention: string;
+    running: string;
+    history: string;
+    team: string;
+    overview: string;
+    synthesis: string;
+    outputs: string;
+  };
+  validation: { required: string; url: string; number: string; range: string };
   analytics: {
     title: string;
-    integrations: string;
     project: string;
     all: string;
     period: string;
@@ -94,6 +113,8 @@ export type Messages = {
     modelNavigationLabel: string;
     basicSectionTitle: string;
     basicSectionDescription: string;
+    languageHelp: string;
+    automation: string;
     skillSectionTitle: string;
     skillSectionDescription: string;
     skillPlaneLabel: string;
@@ -326,6 +347,15 @@ export type Messages = {
     taskBoardEyebrow: string;
     taskBoardHeading: string;
     taskBoardBody: string;
+    requirementView: string;
+    taskDetails: string;
+    runRequirementTasks: string;
+    inspectFailedTask: string;
+    inspectPendingTask: string;
+    inspectRunningTask: string;
+    waitingDependencies: string;
+    finishedTasks: string;
+    requirementGoal: string;
     taskBoardLabel: string;
     taskBoardFilterAll: string;
     taskBoardRequirementFilterLabel: string;

@@ -6,6 +6,7 @@ import type { Requirement } from "./requirements.js";
 export type ServerHealth = ReturnType<typeof createHealthPayload>;
 
 export type RealtimeEvent =
+  | { type: "automation.updated"; projectId: string }
   | {
       task: Task;
       type: "task.created" | "task.updated";

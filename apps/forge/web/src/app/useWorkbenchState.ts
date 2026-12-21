@@ -69,6 +69,7 @@ export type AppProps = {
   initialPreviewWorkflowId?: string;
   initialRequirementAcceptanceDialog?: string;
   initialArtifactPreviewDialog?: ArtifactPreviewDialogState;
+  initialTaskDetailId?: string;
   initialWorkflowRunDetailDialog?: WorkflowRunDetailDialogState;
   initialWorkflowRunsByTaskId?: Record<string, WorkflowRunWithNodes[]>;
   initialWorkflowFiles?: WorkflowFileMetadata[];
@@ -169,6 +170,8 @@ export function useWorkbenchState({
   );
   const [selectedTaskBoardRequirementId, setSelectedTaskBoardRequirementId] =
     useState(() => readStoredTaskBoardRequirementId(getBrowserStorage()));
+  const [focusedRequirementId, setFocusedRequirementId] = useState(selectedTaskBoardRequirementId);
+  const [workflowView, setWorkflowView] = useState<"requirements" | "board">("requirements");
 
   const [selectedTaskWorkflowIds, setSelectedTaskWorkflowIds] = useState<
     Record<string, string>
@@ -366,6 +369,7 @@ export function useWorkbenchState({
       setSelectedDecompositionExecutorValue
     },
     board: {
+      focusedRequirementId, setFocusedRequirementId, workflowView, setWorkflowView,
       ...taskWorkspace, setSelectedTaskBoardRequirementId, selectedTaskWorkflowIds,
       setSelectedTaskWorkflowIds, taskBoardStatus, setTaskBoardStatus, workflowRunExecutorDialog,
       setWorkflowRunExecutorDialog, workflowRunDetailDialog, setWorkflowRunDetailDialog,

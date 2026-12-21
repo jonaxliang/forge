@@ -24,3 +24,13 @@ test("shared code stays independent and features use public entries", async () =
   await check(file, 'import "../../settings"', []);
   await check(file, 'import "../board"', []);
 });
+
+test("Web controls and system prompts use Forge UI", async () => {
+  const file = "apps/forge/web/src/features/tasks/example.tsx";
+  for (const tag of ["button", "input", "select", "textarea", "form", "progress", "details", "summary"]) {
+    await check(file, `export const Example = () => <${tag} />`, ["no-restricted-syntax"]);
+  }
+  await check(file, 'export const Hint = () => <span title="Help" />', ["no-restricted-syntax"]);
+  await check(file, 'window.confirm("Continue?")', ["no-restricted-syntax"]);
+  await check(file, 'export const Example = () => <ForgeButton data-forge-hint="Help" />', []);
+});

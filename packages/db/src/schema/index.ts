@@ -1,5 +1,23 @@
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import type { Project } from "../contracts.js";
+import type { AutomationConfig, AutomationRun, Project } from "../contracts.js";
+
+export const automations = sqliteTable("automations", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  config: text("config", { mode: "json" }).$type<AutomationConfig>().notNull(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull(),
+  nextAt: text("next_at").notNull()
+});
+
+export const automationRuns = sqliteTable("automation_runs", {
+  id: text("id").primaryKey(),
+  automationId: text("automation_id").notNull(),
+  startedAt: text("started_at").notNull(),
+  finishedAt: text("finished_at"),
+  status: text("status").$type<AutomationRun["status"]>().notNull(),
+  unread: integer("unread", { mode: "boolean" }).notNull(),
+  result: text("result", { mode: "json" }).$type<AutomationRun["result"]>().notNull()
+});
 
 export const projects = sqliteTable("projects", {
   shortId: text("short_id"),

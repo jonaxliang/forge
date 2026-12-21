@@ -105,6 +105,22 @@ export default tseslint.config(
     message: "Keep core independent of application and infrastructure code."
   }),
   restrictImports(["apps/forge/web/src"], webRestrictions),
+  {
+    files: ["apps/forge/web/src/**/*.tsx"],
+    ignores: ["**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": ["error", {
+        selector: "JSXOpeningElement[name.name=/^(button|input|select|textarea|form|progress|details|summary)$/]",
+        message: "Use the corresponding @forge/ui control."
+      }, {
+        selector: "JSXOpeningElement[name.name=/^[a-z]/] > JSXAttribute[name.name='title']",
+        message: "Use data-forge-hint for a Forge tooltip."
+      }, {
+        selector: "CallExpression[callee.object.name='window'][callee.property.name=/^(alert|confirm|prompt)$/]",
+        message: "Use ForgeAlert or ForgeDialog."
+      }]
+    }
+  },
   restrictImports(["app", "features", "shared"].map(dir => `apps/forge/web/src/${dir}`), webRestrictions, {
     regex: "(^|/)App([.][jt]sx?)?$",
     caseSensitive: true,

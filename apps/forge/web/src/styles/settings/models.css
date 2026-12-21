@@ -1,5 +1,8 @@
 /* Unified Model Configuration Settings Page */
 
+.model-logo { flex: none; vertical-align: -3px; }
+strong > .model-logo { margin-inline-end: 6px; }
+
 .model-config-page .model-config-header-row {
   display: flex;
   align-items: flex-start;
@@ -216,10 +219,6 @@
   font-size: 13px;
   color: var(--forge-ink-muted);
   max-width: 60ch;
-}
-
-.model-config-empty-actions {
-  margin-top: 6px;
 }
 
 .model-config-detected-strip {

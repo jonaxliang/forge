@@ -159,6 +159,44 @@
   accent-color: var(--color-accent);
 }
 
+.automation {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.automation p, .automation small {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--forge-ink-muted);
+}
+
+.automation-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+}
+
+.automation-heading > svg { margin-top: 3px; color: var(--forge-ink-secondary); }
+.automation-heading h4 { margin: 0 0 6px; font-size: 16px; }
+.automation-heading p { max-width: 62ch; }
+.automation-heading button { align-self: center; }
+.automation [id^="editor-"] > form { display: grid; gap: 16px; margin: 0; }
+.automation #editor-workspace > form { margin-top: 14px; }
+.automation .integration-card { overflow-wrap: anywhere; }
+.automation .integration-card summary { cursor: pointer; font-size: 13px; }
+.automation .integration-webhook-info { align-items: start; gap: 8px; padding-block: 10px; }
+.automation .integration-webhook-info code { color: var(--forge-ink-primary); background: var(--forge-surface-inset); }
+.automation .forge-alert a { color: inherit; text-decoration: underline; }
+
+@container (max-width: 640px) {
+  .automation-heading { grid-template-columns: auto minmax(0, 1fr); }
+  .automation-heading button { grid-column: 2; justify-self: start; }
+  .automation .integration-card { flex-direction: column; align-items: stretch; }
+  .automation .settings-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 .integration-create-form {
   display: flex;
   flex-direction: column;

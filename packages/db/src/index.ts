@@ -21,6 +21,7 @@ import { createRequirementRepository, createDecompositionResultRepository } from
 import { createTaskRepository } from "./repositories/task-repository.js";
 import { createTriggerRepository, createPublisherRepository } from "./repositories/integration-repository.js";
 
+import { createAutomationRepository } from "./repositories/automation-repository.js";
 export * from "./domain.js";
 export * from "./model-providers.js";
 export type * from "./contracts.js";
@@ -128,6 +129,10 @@ export function createSqliteWorkflowRunRepository(
   filename = ".forge/forge.sqlite"
 ): WorkflowRunRepository {
   return createWorkflowRunRepository(openSqliteDatabase(filename));
+}
+
+export function createSqliteAutomationRepository(filename = ":memory:") {
+  return createAutomationRepository(filename === ":memory:" ? new Database(filename) : openSqliteDatabase(filename));
 }
 
 export function createSqliteTriggerRepository(

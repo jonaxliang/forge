@@ -1,7 +1,7 @@
+import { useState } from "react";
 import { userError } from "../shared/user-error";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
-import { StatusBadge } from "@forge/ui";
-import { formatManagementTimestamp } from "../shared/time";
+import { ForgeButton, ForgeDetails, ForgeProgress, ForgeSummary, ForgeSelect, SegmentedControl, StatusBadge } from "@forge/ui";
 import { getNodeRunTone, isIdleStatus, StatusMascotMessage, MascotLaneEmpty } from "../shared/components/Feedback";
 import { getRequirementUnfinishedTaskCount } from "../features/tasks/board";
 import {
@@ -14,7 +14,7 @@ import { TaskBoard } from "../features/tasks/TaskBoard";
 import type { Workbench } from "./useWorkbench";
 import { requirementControls } from "./requirementControls";
 
-export function ControlRoom({ workbench }: { workbench: Workbench }) {
+export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench: Workbench; initialTaskDetailId?: string }) {
   const {
     navigation: { locale, t, latestStatusMessage },
     planning: {
@@ -23,6 +23,7 @@ export function ControlRoom({ workbench }: { workbench: Workbench }) {
       decompositionResultByRequirementId
     },
     board: {
+      focusedRequirementId, setFocusedRequirementId, workflowView: view, setWorkflowView: setView,
       taskBoardStatus, setWorkflowRunDetailDialog, workflowRunsByTaskId, isRunningAllTaskWorkflows,
       visibleTaskBoardTasks, projectTasks, activeTaskBoardRequirementId, runAllTaskCandidates
     },
@@ -40,13 +41,92 @@ export function ControlRoom({ workbench }: { workbench: Workbench }) {
   } = workbench;
   const { renderDecompositionResultEditor } = requirementControls(workbench);
   const activeRequirements = projectRequirements.filter(requirement => requirement.status !== "completed");
+  const [detailId, setDetailId] = useState(initialTaskDetailId);
+  const boardView = view === "board" || (!activeRequirements.length && projectTasks.length > 0);
+  const tasksByRequirement = new Map<string, typeof projectTasks>();
+  for (const task of projectTasks) {
+    const tasks = tasksByRequirement.get(task.requirementId) ?? [];
+    tasks.push(task);
+    tasksByRequirement.set(task.requirementId, tasks);
+  }
+  const requirement = activeRequirements.find(item => item.id === focusedRequirementId)
+    ?? activeRequirements[0];
+  const linkedTasks = tasksByRequirement.get(requirement?.id) ?? [];
+  const result = decompositionResultByRequirementId.get(requirement?.id);
+  const finished = linkedTasks.filter(task => task.status === "completed").length;
+  const unfinished = getRequirementUnfinishedTaskCount(linkedTasks);
+  const canAccept = linkedTasks.length > 0 && !unfinished;
+  const loopActive = requirement?.autoLoop && ["running", "waiting_human"].includes(requirement.loopStatus ?? "");
+  const copy = t.workspace;
+
+  function taskHint(tasks: typeof projectTasks) {
+    for (const [status, label] of [
+      ["failed", copy.inspectFailedTask],
+      ["pending_acceptance", copy.inspectPendingTask],
+      ["running", copy.inspectRunningTask]
+    ] as const) {
+      const task = tasks.find(item => item.status === status);
+      if (task) return { task, label };
+    }
+  }
+
+  function primaryAction() {
+    if (getRequirementClarificationPrompt(requirement)) {
+      return <ForgeButton variant="ember" aria-label={copy.answerClarificationAriaLabel(requirement.title)}
+        onClick={() => openClarificationDialog(requirement)}>{copy.answerClarification}</ForgeButton>;
+    }
+    if (canAccept) {
+      return <ForgeButton variant="ember" onClick={() => setRequirementAcceptanceDialogRequirementId(requirement.id)}>
+        {copy.acceptRequirement}
+      </ForgeButton>;
+    }
+    if (linkedTasks.length) {
+      const hint = taskHint(linkedTasks);
+      if (hint) return <ForgeButton variant="ember" onClick={() => setDetailId(hint.task.id)}>{hint.label}</ForgeButton>;
+      if (!taskWorkflowFiles.length) {
+        return <ForgeButton variant="ember" onClick={() => handleNavigatePage("workflow-templates")}>
+          {copy.importTaskWorkflowTemplateFirst}
+        </ForgeButton>;
+      }
+      return <ForgeButton variant="ember" disabled={isRunningAllTaskWorkflows}
+        onClick={() => void handleRunAllTaskWorkflows(linkedTasks)}>{copy.runRequirementTasks}</ForgeButton>;
+    }
+    if (requirement.status === "ready_to_generate_tasks" && result) {
+      return <ForgeButton variant="ember" onClick={() => handleGenerateTasksFromDecompositionResult(result.id)}>
+        {copy.generateTasks}
+      </ForgeButton>;
+    }
+    if (canPlanRequirementStatus(requirement.status) || requirement.status === "decomposing") {
+      return <ForgeButton variant="ember" onClick={() => openDecompositionDialog(requirement)}>
+        {requirement.status === "decomposing" ? copy.continueDecomposition : copy.planRequirement}
+      </ForgeButton>;
+    }
+  }
+
+  const taskBoard = (
+    <TaskBoard
+      t={t}
+      compact={!boardView}
+      detailId={detailId}
+      onDetail={setDetailId}
+      visibleTaskBoardTasks={boardView ? visibleTaskBoardTasks : linkedTasks}
+      projectTasks={projectTasks}
+      projectRequirements={projectRequirements}
+      workflowRunsByTaskId={workflowRunsByTaskId}
+      taskWorkflowFiles={taskWorkflowFiles}
+      getSelectedTaskWorkflowId={getSelectedTaskWorkflowId}
+      handleSelectTaskWorkflow={handleSelectTaskWorkflow}
+      handleOpenWorkflowRunExecutorDialog={handleOpenWorkflowRunExecutorDialog}
+      setWorkflowRunDetailDialog={setWorkflowRunDetailDialog}
+    />
+  );
   const progressSteps = [
     { label: t.progress.ideas, value: projectRequirements.length, icon: "requirements",
       open: () => handleNavigatePage("requirements") },
     { label: t.progress.workflowTemplates, value: visibleWorkflowTemplateCount, icon: "workflow-templates",
       open: () => handleNavigatePage("workflow-templates") },
     { label: t.progress.tasks, value: projectTasks.length, icon: "board",
-      open: () => openTaskBoard() },
+      open: () => { setView("board"); openTaskBoard(); } },
     { label: t.progress.artifacts, value: projectArtifacts.length, icon: "artifacts",
       open: () => handleNavigatePage("artifacts") }
   ] as const;
@@ -59,7 +139,7 @@ export function ControlRoom({ workbench }: { workbench: Workbench }) {
         aria-label={t.progress.ariaLabel}
       >
         {progressSteps.map((step) => (
-          <button
+          <ForgeButton variant="custom"
             className="progress-item progress-item-button"
             key={step.icon}
             onClick={step.open}
@@ -69,7 +149,7 @@ export function ControlRoom({ workbench }: { workbench: Workbench }) {
             <span>{step.label}</span>
             <strong>{step.value}</strong>
             <WorkspaceIcon name="arrow" />
-          </button>
+          </ForgeButton>
         ))}
         {latestStatusMessage ? (
           <StatusMascotMessage status={latestStatusMessage} t={t} />
@@ -78,267 +158,40 @@ export function ControlRoom({ workbench }: { workbench: Workbench }) {
 
       <div className="studio-workspace">
         <section className="workspace-main" aria-label={t.workspace.generatedWorkLabel}>
-          <section className="work-section" aria-labelledby="requirements-heading">
-            <div className="section-heading section-heading-with-action">
-              <div>
-                <h2 id="requirements-heading">
-                  <WorkspaceIcon name="requirements" />
-                  {t.workspace.requirementsHeading}
-                </h2>
-              </div>
-              <button
-                className="button-secondary"
-                onClick={() => handleNavigatePage("requirements")}
-                type="button"
-              >
-                {t.workspace.viewAllRequirements}
-              </button>
+          <section className="work-section workflow-overview" id="task-board" tabIndex={-1}>
+            <div className="workflow-heading">
+              {activeRequirements.length ? (
+                <SegmentedControl<"requirements" | "board"> tone="ember" aria-label={copy.generatedWorkLabel}
+                  options={[{ value: "requirements", label: copy.requirementView }, { value: "board", label: copy.taskBoardLabel }]}
+                  value={view} onChange={next => {
+                    if (next === "board") handleSelectTaskBoardRequirement("");
+                    setView(next);
+                  }} />
+              ) : <MascotLaneEmpty quiet variant="guide">
+                {projectRequirements.length ? copy.allRequirementsCompleted : copy.noRequirements}
+              </MascotLaneEmpty>}
+              <ForgeButton size="sm" variant="ghost" onClick={() => handleNavigatePage("requirements")}>
+                {copy.viewAllRequirements}
+              </ForgeButton>
             </div>
-            <div
-              className="compact-list"
-              aria-label={t.workspace.requirementsLabel}
-            >
-              {activeRequirements.length === 0 ? (
-                <MascotLaneEmpty variant="guide">
-                  {projectRequirements.length ? t.workspace.allRequirementsCompleted : t.workspace.noRequirements}
-                </MascotLaneEmpty>
-              ) : (
-                activeRequirements.map((requirement) => {
-                  const decompositionResult =
-                    decompositionResultByRequirementId.get(requirement.id);
-                  const linkedTasks = projectTasks.filter(
-                    (task) => task.requirementId === requirement.id
-                  );
-                  const hasTasks = linkedTasks.length > 0;
-                  const unfinishedTaskCount =
-                    getRequirementUnfinishedTaskCount(linkedTasks);
-                  const canAcceptRequirement =
-                    hasTasks &&
-                    unfinishedTaskCount === 0 &&
-                    requirement.status !== "completed";
-                  const clarificationPrompt =
-                    getRequirementClarificationPrompt(requirement);
-
-                  return (
-                    <article className="compact-record" key={requirement.id}>
-                      <div className="compact-record-main">
-                        <h3>{requirement.title}</h3>
-                        <div className="compact-record-detail-row">
-                          <div className="compact-record-meta-grid">
-                            <div className="compact-record-meta-item compact-record-meta-status">
-                              <span className="compact-record-meta-label">
-                                {t.workspace.requirementStatusLabel}
-                              </span>
-                              <span className="compact-record-meta-value">
-                                <span className="requirement-current-status">
-                                  <StatusBadge tone={getNodeRunTone(requirement.status)}>
-                                    {getRequirementStatusLabel(t, requirement.status)}
-                                  </StatusBadge>
-                                </span>
-                              </span>
-                            </div>
-                            <div className="compact-record-meta-item">
-                              <span className="compact-record-meta-label">
-                                {t.workspace.linkedTasksLabel}
-                              </span>
-                              {hasTasks ? (
-                                <button className="linked-tasks" type="button"
-                                  onClick={() => openTaskBoard(requirement.id)}>
-                                  {t.workspace.tasksCount(linkedTasks.length)}
-                                  <WorkspaceIcon name="arrow" />
-                                </button>
-                              ) : (
-                                <span className="compact-record-meta-value">{t.workspace.tasksCount(0)}</span>
-                              )}
-                            </div>
-                            <div className="compact-record-meta-item">
-                              <span className="compact-record-meta-label">
-                                {t.workspace.requirementUpdatedLabel}
-                              </span>
-                              <span className="compact-record-meta-value">
-                                {formatManagementTimestamp(requirement.updatedAt)}
-                              </span>
-                            </div>
-                            <div className="compact-record-meta-item">
-                              <span className="compact-record-meta-label">
-                                {t.workspace.nextActionLabel}
-                              </span>
-                              <span className="compact-record-meta-value">
-                                {getRequirementNextActionLabel(
-                                  t,
-                                  requirement,
-                                  linkedTasks,
-                                  decompositionResult
-                                )}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="compact-record-actions">
-                            {requirement.status !== "completed" ? (
-                              requirement.autoLoop &&
-                              (requirement.loopStatus === "running" ||
-                                requirement.loopStatus === "waiting_human") ? (
-                                <button
-                                  className="button-secondary"
-                                  disabled={autoLoopBusyRequirementIds.has(
-                                    requirement.id
-                                  )}
-                                  onClick={() =>
-                                    void handleStopRequirementAutoLoop(
-                                      requirement.id
-                                    )
-                                  }
-                                  type="button"
-                                >
-                                  {locale === "zh"
-                                    ? "停止 Auto-Loop"
-                                    : "Stop Auto-Loop"}
-                                </button>
-                              ) : (
-                                <button
-                                  className="button-secondary"
-                                  disabled={autoLoopBusyRequirementIds.has(
-                                    requirement.id
-                                  )}
-                                  onClick={() =>
-                                    void handleStartRequirementAutoLoop(
-                                      requirement.id
-                                    )
-                                  }
-                                  type="button"
-                                >
-                                  {locale === "zh"
-                                    ? "启动全自动 Loop"
-                                    : "Start Auto-Loop"}
-                                </button>
-                              )
-                            ) : null}
-                            {clarificationPrompt ? (
-                              <button
-                                className="button-secondary"
-                                aria-label={t.workspace.answerClarificationAriaLabel(
-                                  requirement.title
-                                )}
-                                onClick={() => openClarificationDialog(requirement)}
-                                type="button"
-                              >
-                                {t.workspace.answerClarification}
-                              </button>
-                            ) : canPlanRequirementStatus(requirement.status) &&
-                              !hasTasks ? (
-                              <button
-                                className="button-secondary"
-                                onClick={() => openDecompositionDialog(requirement)}
-                                type="button"
-                              >
-                                {t.workspace.planRequirement}
-                              </button>
-                            ) : null}
-                            {requirement.status === "decomposing" && !hasTasks ? (
-                              <button
-                                className="button-secondary"
-                                onClick={() => openDecompositionDialog(requirement)}
-                                type="button"
-                              >
-                                {t.workspace.continueDecomposition}
-                              </button>
-                            ) : null}
-                            {requirement.status === "ready_to_generate_tasks" &&
-                            decompositionResult &&
-                            !hasTasks ? (
-                              <button
-                                className="button-secondary"
-                                onClick={() =>
-                                  handleGenerateTasksFromDecompositionResult(
-                                    decompositionResult.id
-                                  )
-                                }
-                                type="button"
-                              >
-                                {t.workspace.generateTasks}
-                              </button>
-                            ) : null}
-                            {hasTasks && unfinishedTaskCount > 0 ? (
-                              <button
-                                className="button-secondary"
-                                disabled
-                                type="button"
-                              >
-                                {t.workspace.requirementAcceptanceBlocked(
-                                  unfinishedTaskCount
-                                )}
-                              </button>
-                            ) : null}
-                            {canAcceptRequirement ? (
-                              <button
-                                className="button-secondary"
-                                onClick={() =>
-                                  setRequirementAcceptanceDialogRequirementId(
-                                    requirement.id
-                                  )
-                                }
-                                type="button"
-                              >
-                                {t.workspace.acceptRequirement}
-                              </button>
-                            ) : null}
-                            <button
-                              className="button-secondary"
-                              aria-label={`${t.workspace.editRequirement} ${requirement.title}`}
-                              onClick={() => {
-                                setEditedRequirementTitles((currentTitles) => ({
-                                  ...currentTitles,
-                                  [requirement.id]: requirement.title
-                                }));
-                                setEditedRequirementBodies((currentBodies) => ({
-                                  ...currentBodies,
-                                  [requirement.id]: requirement.body
-                                }));
-                                setEditingRequirementId(requirement.id);
-                              }}
-                              type="button"
-                            >
-                              {t.workspace.editRequirement}
-                            </button>
-                          </div>
-                        </div>
-                        {requirement.errorMessage ? (
-                          <p>{userError(requirement.errorMessage, locale)}</p>
-                        ) : null}
-                        {requirement.status === "ready_to_generate_tasks" &&
-                        decompositionResult &&
-                        !hasTasks
-                          ? renderDecompositionResultEditor(decompositionResult)
-                          : null}
-                      </div>
-                    </article>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          <section className="work-section" id="task-board" tabIndex={-1} aria-label={t.workspace.taskBoardLabel}>
-            <div className="section-heading section-heading-with-action">
-              <div>
-                <h2><WorkspaceIcon name="board" />{t.workspace.taskBoardLabel}</h2>
-              </div>
+            {!isIdleStatus(taskBoardStatus) && <StatusMascotMessage className="live-note" status={taskBoardStatus} t={t} />}
+            {boardView ? <>
               <div className="task-board-toolbar">
                 <div
                   className="task-board-filter"
                   aria-label={t.workspace.taskBoardRequirementFilterLabel}
                 >
-                  <button
+                  <ForgeButton
                     aria-pressed={activeTaskBoardRequirementId === ""}
-                    className="button-secondary"
+                    variant="secondary"
                     onClick={() => handleSelectTaskBoardRequirement("")}
                     type="button"
                   >
                     {t.workspace.taskBoardFilterAll}
-                  </button>
+                  </ForgeButton>
                   <label>
                     {t.workspace.taskBoardRequirementFilterLabel}
-                    <select
+                    <ForgeSelect
                       aria-label={t.workspace.taskBoardRequirementFilterLabel}
                       disabled={projectRequirements.length === 0}
                       onChange={(event) =>
@@ -352,11 +205,11 @@ export function ControlRoom({ workbench }: { workbench: Workbench }) {
                           {requirement.title}
                         </option>
                       ))}
-                    </select>
+                    </ForgeSelect>
                   </label>
                 </div>
-                <button
-                  className="button-secondary"
+                <ForgeButton
+                  variant="secondary"
                   disabled={
                     isRunningAllTaskWorkflows ||
                     taskWorkflowFiles.length === 0 ||
@@ -368,26 +221,81 @@ export function ControlRoom({ workbench }: { workbench: Workbench }) {
                   type="button"
                 >
                   {t.workspace.runAllTaskWorkflows}
-                </button>
+                </ForgeButton>
               </div>
-            </div>
-            {!isIdleStatus(taskBoardStatus) ? (
-              <StatusMascotMessage className="live-note" status={taskBoardStatus} t={t} />
+              {taskBoard}
+            </> : requirement ? (
+              <div className="workflow-split">
+                <section className="workflow-requirements" aria-label={copy.requirementsLabel}>
+                  <h2>{copy.requirementsHeading} · {activeRequirements.length}</h2>
+                  <div className="workflow-choices">
+                    {activeRequirements.map(item => {
+                      const tasks = tasksByRequirement.get(item.id) ?? [];
+                      const hint = taskHint(tasks);
+                      const pending = hint?.task ?? tasks.find(task => task.status === "init" || task.status === "cancelled");
+                      const status = pending && getRequirementUnfinishedTaskCount(tasks)
+                        ? t.taskStatus[pending.status]
+                        : getRequirementNextActionLabel(t, item, tasks, decompositionResultByRequirementId.get(item.id));
+                      return (
+                        <ForgeButton variant="custom" key={item.id} className="workflow-choice"
+                          aria-pressed={item.id === requirement.id} onClick={() => setFocusedRequirementId(item.id)}>
+                          <strong>{item.title}</strong>
+                          <span data-status={hint?.task.status}>{status}</span>
+                          {tasks.length > 0 && <small>{tasks.filter(task => task.status === "completed").length}/{tasks.length}</small>}
+                        </ForgeButton>
+                      );
+                    })}
+                  </div>
+                </section>
+                <article className="workflow-focus" key={requirement.id}>
+                  <div className="workflow-heading">
+                    <h2>{requirement.title}</h2>
+                    <span className="requirement-current-status">
+                      <StatusBadge tone={getNodeRunTone(requirement.status)}>
+                        {getRequirementStatusLabel(t, requirement.status)}
+                      </StatusBadge>
+                    </span>
+                  </div>
+                  <section className="workflow-goal" aria-label={copy.requirementGoal}>
+                    <p>{requirement.body}</p>
+                  </section>
+                  {requirement.errorMessage && <p>{userError(requirement.errorMessage, locale)}</p>}
+                  <div className="workflow-actions" role="group" aria-label={copy.nextActionLabel}>
+                    {primaryAction()}
+                    <ForgeDetails className="workflow-more">
+                      <ForgeSummary aria-label={copy.moreRequirementActions}>{copy.moreRequirementActions}</ForgeSummary>
+                      <div className="workflow-actions">
+                        <ForgeButton size="sm" disabled={autoLoopBusyRequirementIds.has(requirement.id)}
+                          onClick={() => void (loopActive ? handleStopRequirementAutoLoop : handleStartRequirementAutoLoop)(requirement.id)}>
+                          {loopActive ? (locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop")
+                            : (locale === "zh" ? "启动全自动 Loop" : "Start Auto-Loop")}
+                        </ForgeButton>
+                        <ForgeButton size="sm" aria-label={`${copy.editRequirement} ${requirement.title}`} onClick={() => {
+                          setEditedRequirementTitles(values => ({ ...values, [requirement.id]: requirement.title }));
+                          setEditedRequirementBodies(values => ({ ...values, [requirement.id]: requirement.body }));
+                          setEditingRequirementId(requirement.id);
+                        }}>{copy.editRequirement}</ForgeButton>
+                      </div>
+                    </ForgeDetails>
+                  </div>
+                  {requirement.status === "ready_to_generate_tasks" && result && !linkedTasks.length &&
+                    renderDecompositionResultEditor(result)}
+                  {linkedTasks.length > 0 && <>
+                    <div className="workflow-heading workflow-task-summary">
+                      <h3>{copy.linkedTasksLabel}</h3>
+                      <span>{copy.finishedTasks} {finished}/{linkedTasks.length}</span>
+                      <ForgeButton size="sm" variant="ghost" onClick={() => { setView("board"); openTaskBoard(requirement.id); }}>
+                        {copy.taskBoardLabel}<WorkspaceIcon name="arrow" />
+                      </ForgeButton>
+                    </div>
+                    <ForgeProgress aria-label={copy.finishedTasks} value={finished} max={linkedTasks.length}
+                      aria-valuetext={unfinished ? copy.requirementAcceptanceBlocked(unfinished) : undefined} />
+                    {taskBoard}
+                  </>}
+                </article>
+              </div>
             ) : null}
-            <TaskBoard
-              t={t}
-              visibleTaskBoardTasks={visibleTaskBoardTasks}
-              projectTasks={projectTasks}
-              projectRequirements={projectRequirements}
-              workflowRunsByTaskId={workflowRunsByTaskId}
-              taskWorkflowFiles={taskWorkflowFiles}
-              getSelectedTaskWorkflowId={getSelectedTaskWorkflowId}
-              handleSelectTaskWorkflow={handleSelectTaskWorkflow}
-              handleOpenWorkflowRunExecutorDialog={handleOpenWorkflowRunExecutorDialog}
-              setWorkflowRunDetailDialog={setWorkflowRunDetailDialog}
-            />
           </section>
-
         </section>
       </div>
     </>

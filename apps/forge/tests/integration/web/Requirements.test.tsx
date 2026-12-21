@@ -287,14 +287,10 @@ describe("Requirements", () => {
     expect(markup).toContain('class="requirement-current-status"');
     expect(markup).toContain("Ready to generate Tasks");
     expect(markup).toContain("Generate Tasks");
-    expect(markup).toContain('class="compact-record-main"');
-    expect(markup).toContain('class="compact-record-meta-grid"');
-    expect(markup).toContain('class="compact-record-meta-item"');
-    expect(markup).toContain('class="compact-record-meta-label"');
-    expect(markup).toContain('class="compact-record-meta-value"');
-    expect(markup.indexOf('class="requirement-current-status"')).toBeLessThan(
-      markup.indexOf('class="compact-record-actions"')
-    );
+    expect(markup).toContain('class="workflow-focus"');
+    expect(markup).toContain('class="workflow-actions"');
+    expect(markup).toContain('aria-pressed="true"');
+    expect(markup).toContain("Goal");
   });
 
   it("opens a dialog to edit the current Requirement details from the home page", () => {

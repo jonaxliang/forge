@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeFeedbackLayer } from "@forge/ui";
 import { TaskModeWorkspace } from "./features/tasks/TaskModeWorkspace";
 import { AnimatePresence } from "motion/react";
 import { ArtifactPreview } from "./features/artifacts/ArtifactPreview";
@@ -62,6 +63,7 @@ export function App(props: AppProps = {}) {
 
   return (
     <MotionShell>
+      <ForgeFeedbackLayer messages={t.validation} />
       <AnimatePresence>
         {renderDecompositionDialog()}
         {renderRequirementActionDialog()}
@@ -113,7 +115,7 @@ export function App(props: AppProps = {}) {
 
       <header className="studio-hero" ref={pageRef}>
         {showModelConfigurationStatus ? (
-          <button
+          <ForgeButton variant="custom"
             aria-live="polite"
             className="persistent-status-bar persistent-status-bar-danger"
             onClick={() => {
@@ -125,11 +127,13 @@ export function App(props: AppProps = {}) {
             <MascotCue className="mascot-cue-alert" variant="blocked" />
             <span>{t.status.modelNotConfigured}</span>
             <strong>{t.nav.settings}</strong>
-          </button>
+          </ForgeButton>
         ) : null}
 
         {activePage === "tasks" ? (
           <TaskModeWorkspace
+            automationVersion={workbench.board.automationVersion}
+            templates={workflowFiles}
             key={selectedProject?.id}
             executionSettings={executionSettings}
             localClis={localClis}
@@ -184,7 +188,7 @@ export function App(props: AppProps = {}) {
       <WorkbenchDialogs workbench={workbench} />
 
       {activePage === "control-room" && showControlRoomPanels ? (
-        <ControlRoom workbench={workbench} />
+        <ControlRoom key={selectedProjectId} workbench={workbench} initialTaskDetailId={props.initialTaskDetailId} />
       ) : null}
       <footer className="studio-footer">
         <div>

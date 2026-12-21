@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { Task, WorkflowRunWithNodes } from "@forge/sdk";
-import { ExecutorBadge } from "@forge/ui";
+import { ExecutorBadge, ForgeButton, ForgeForm, ForgeTextarea } from "@forge/ui";
 import { getTaskProtocolKind, renderTaskModelSummary } from "./task-presentation";
 
 type TaskFollowUpProps = {
@@ -46,7 +46,7 @@ export function TaskFollowUp({
   }
 
   return (
-    <form
+    <ForgeForm
       className="codex-chat-composer"
       data-testid="task-chat-composer"
       onSubmit={(event) => {
@@ -55,7 +55,7 @@ export function TaskFollowUp({
       }}
     >
       <div className="codex-chat-composer-box">
-        <textarea
+        <ForgeTextarea
           aria-label={isZh ? "发送消息" : "Send message"}
           className="codex-chat-input"
           disabled={
@@ -93,12 +93,12 @@ export function TaskFollowUp({
 
           <div className="codex-chat-composer-actions">
             {selectedTask.status === "running" && selectedTask.mode === "direct" && (
-              <button className="button-secondary" type="submit" disabled={!followUpFeedback.trim() || busy}>
+              <ForgeButton variant="secondary" type="submit" disabled={!followUpFeedback.trim() || busy}>
                 {isZh ? "追加指令" : "Queue follow-up"}
-              </button>
+              </ForgeButton>
             )}
             {selectedTask.status === "running" && latestRun ? (
-              <button
+              <ForgeButton variant="custom"
                 className="button-secondary codex-chat-send-btn is-stop"
                 disabled={busy}
                 onClick={() =>
@@ -111,9 +111,9 @@ export function TaskFollowUp({
               >
                 <span className="codex-stop-square" aria-hidden="true" />
                 <span>{isZh ? "停止" : "Stop"}</span>
-              </button>
+              </ForgeButton>
             ) : (
-              <button
+              <ForgeButton variant="custom"
                 className={`codex-chat-send-btn${
                   followUpFeedback.trim() ? " is-ready" : ""
                 }`}
@@ -140,11 +140,11 @@ export function TaskFollowUp({
                   <path d="M8 13V3" />
                   <path d="M3.5 7.5L8 3l4.5 4.5" />
                 </svg>
-              </button>
+              </ForgeButton>
             )}
           </div>
         </div>
       </div>
-    </form>
+    </ForgeForm>
   );
 }

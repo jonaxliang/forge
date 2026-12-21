@@ -1,3 +1,4 @@
+import { ForgeButton } from "@forge/ui";
 import { AttentionInboxPanel } from "../features/workflows/AttentionInboxPanel";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
 import { isIdleStatus, StatusMascotMessage } from "../shared/components/Feedback";
@@ -71,10 +72,10 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
 
         {hasProjects ? (
           <div className="workspace-actions">
-            <button className="new-requirement" onClick={() => setActiveWorkbenchAction("requirement")} type="button">
+            <ForgeButton variant="custom" className="new-requirement" onClick={() => setActiveWorkbenchAction("requirement")} type="button">
               <WorkspaceIcon name="plus" />
               {t.workbench.newRequirement}
-            </button>
+            </ForgeButton>
           </div>
         ) : (
           <div className="first-project-layout">

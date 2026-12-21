@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeSearch } from "@forge/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { userError } from "../../shared/user-error";
 import {
@@ -243,7 +244,7 @@ export function WorkspaceDirectoryPicker({
       data-testid={`workspace-dir-${dir.name}`}
       key={dir.path}
     >
-      <button
+      <ForgeButton variant="custom"
         className="workspace-picker-dir-open"
         onClick={() => navigateToDirectory(dir.path)}
         type="button"
@@ -256,14 +257,14 @@ export function WorkspaceDirectoryPicker({
           </code>
         ) : null}
         {dir.isGitRepo ? <span className="git-branch-pill">Git</span> : null}
-      </button>
-      <button
+      </ForgeButton>
+      <ForgeButton variant="custom"
         className="button-secondary git-mini-btn"
         onClick={() => onSelect(dir.path, dir.name)}
         type="button"
       >
         {isZh ? "选用" : "Select"}
-      </button>
+      </ForgeButton>
     </div>
   );
 
@@ -275,7 +276,7 @@ export function WorkspaceDirectoryPicker({
     >
       <div className="workspace-picker-toolbar">
         <div className="workspace-picker-tabs" role="tablist">
-          <button
+          <ForgeButton variant="custom"
             aria-selected={tab === "repos"}
             className={`workspace-picker-tab${tab === "repos" ? " is-active" : ""}`}
             onClick={() => setTab("repos")}
@@ -285,8 +286,8 @@ export function WorkspaceDirectoryPicker({
             {isZh
               ? `本地 Git 仓库 (${repoCountLabel})`
               : `Git Repos (${repoCountLabel})`}
-          </button>
-          <button
+          </ForgeButton>
+          <ForgeButton variant="custom"
             aria-selected={tab === "browse"}
             className={`workspace-picker-tab${tab === "browse" ? " is-active" : ""}`}
             onClick={() => setTab("browse")}
@@ -294,7 +295,7 @@ export function WorkspaceDirectoryPicker({
             type="button"
           >
             {isZh ? "浏览文件夹" : "Browse Folders"}
-          </button>
+          </ForgeButton>
         </div>
 
         <div className="workspace-picker-toolbar-right">
@@ -304,23 +305,24 @@ export function WorkspaceDirectoryPicker({
             </span>
           ) : null}
           {tab === "repos" ? (
-            <input
+            <ForgeSearch
               aria-label={isZh ? "筛选本地仓库" : "Filter local repositories"}
               className="workspace-picker-search"
               onChange={(event) => setFilterText(event.target.value)}
               placeholder={isZh ? "搜索 ~/Codes 仓库…" : "Filter repos…"}
-              type="search"
+              clearLabel={isZh ? "清空搜索" : "Clear search"}
+              onClear={() => setFilterText("")}
               value={filterText}
             />
           ) : null}
           {onClose ? (
-            <button
+            <ForgeButton variant="custom"
               className="button-secondary git-mini-btn"
               onClick={onClose}
               type="button"
             >
               {isZh ? "收起" : "Close"}
-            </button>
+            </ForgeButton>
           ) : null}
         </div>
       </div>
@@ -346,7 +348,7 @@ export function WorkspaceDirectoryPicker({
               const isCurrent =
                 trimmedValue === repo.path || trimmedValue === repo.displayPath;
               return (
-                <button
+                <ForgeButton variant="custom"
                   aria-selected={isCurrent}
                   className={`workspace-picker-item${isCurrent ? " is-selected" : ""}`}
                   data-testid={`discovered-repo-${repo.name}`}
@@ -372,7 +374,7 @@ export function WorkspaceDirectoryPicker({
                         ? "选用"
                         : "Select"}
                   </span>
-                </button>
+                </ForgeButton>
               );
             })
           )}
@@ -382,14 +384,14 @@ export function WorkspaceDirectoryPicker({
           <div className="workspace-picker-crumb-bar">
             <div className="workspace-picker-crumb-left">
               {discovery?.parentPath ? (
-                <button
+                <ForgeButton variant="custom"
                   className="button-secondary git-mini-btn"
                   disabled={loading}
                   onClick={() => navigateToDirectory(discovery.parentPath!)}
                   type="button"
                 >
                   {isZh ? "↑ 上级" : "↑ Up"}
-                </button>
+                </ForgeButton>
               ) : null}
               <code className="workspace-picker-current-path">
                 {discovery?.currentPath ?? (isZh ? "加载中…" : "Loading…")}
@@ -406,8 +408,7 @@ export function WorkspaceDirectoryPicker({
               ) : null}
             </div>
             {discovery?.currentPath && pathExists ? (
-              <button
-                className="git-mini-btn"
+              <ForgeButton variant="secondary" size="xs"
                 data-testid="workspace-use-current-folder"
                 onClick={() =>
                   onSelect(
@@ -418,7 +419,7 @@ export function WorkspaceDirectoryPicker({
                 type="button"
               >
                 {isZh ? "选用此目录" : "Use folder"}
-              </button>
+              </ForgeButton>
             ) : null}
           </div>
 

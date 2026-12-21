@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeInput } from "@forge/ui";
 import { useState } from "react";
 import type { AttentionInboxItem } from "@forge/sdk";
 
@@ -55,9 +56,9 @@ export function AttentionInboxPanel({
               : `${items.length} item${items.length > 1 ? "s" : ""} need your attention`}
           </h3>
         </div>
-        {items.length > 1 && <button type="button" aria-expanded={expanded} className="button-secondary" onClick={() => setExpanded(!expanded)}>
+        {items.length > 1 && <ForgeButton type="button" aria-expanded={expanded} variant="secondary" onClick={() => setExpanded(!expanded)}>
           {expanded ? (isZh ? "收起" : "Collapse") : (isZh ? "查看全部" : "Show all")}
-        </button>}
+        </ForgeButton>}
       </div>
 
       <div className="attention-inbox-list">
@@ -96,7 +97,7 @@ export function AttentionInboxPanel({
               <div className="attention-inbox-actions">
                 {item.kind === "node_review" ? (
                   <>
-                    <input
+                    <ForgeInput
                       aria-label={isZh ? "打回修改意见" : "Change request feedback"}
                       className="attention-feedback-input"
                       onChange={(event) =>
@@ -111,15 +112,15 @@ export function AttentionInboxPanel({
                       type="text"
                       value={feedbackById[item.id] ?? ""}
                     />
-                    <button
+                    <ForgeButton variant="ember"
                       disabled={isBusy}
                       onClick={() => void runAction(item.id, () => onApproveNode(item))}
                       type="button"
                     >
                       {isZh ? "通过" : "Approve"}
-                    </button>
-                    <button
-                      className="button-secondary"
+                    </ForgeButton>
+                    <ForgeButton
+                      variant="secondary"
                       disabled={isBusy}
                       onClick={() =>
                         void runAction(item.id, () =>
@@ -129,32 +130,32 @@ export function AttentionInboxPanel({
                       type="button"
                     >
                       {isZh ? "打回重跑" : "Request Changes"}
-                    </button>
+                    </ForgeButton>
                   </>
                 ) : item.kind === "node_blocked" || item.kind === "node_failed" ? (
-                  <button
+                  <ForgeButton variant="ember"
                     disabled={isBusy}
                     onClick={() => void runAction(item.id, () => onRetryNode(item))}
                     type="button"
                   >
                     {isZh ? "重试节点" : "Retry Node"}
-                  </button>
+                  </ForgeButton>
                 ) : item.kind === "task_acceptance" ? (
-                  <button
+                  <ForgeButton variant="ember"
                     disabled={isBusy}
                     onClick={() => void runAction(item.id, () => onAcceptTask(item))}
                     type="button"
                   >
                     {isZh ? "验收通过" : "Accept Task"}
-                  </button>
+                  </ForgeButton>
                 ) : (
-                  <button
-                    className="button-secondary"
+                  <ForgeButton
+                    variant="secondary"
                     onClick={onOpenRequirements}
                     type="button"
                   >
                     {isZh ? "查看需求" : "Open Requirements"}
-                  </button>
+                  </ForgeButton>
                 )}
               </div>
             </article>

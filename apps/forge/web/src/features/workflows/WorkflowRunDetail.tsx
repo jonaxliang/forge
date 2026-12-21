@@ -1,5 +1,5 @@
 import type { Task, WorkflowFileMetadata, WorkflowRunWithNodes } from "@forge/sdk";
-import { StatusBadge } from "@forge/ui";
+import { ForgeButton, ForgeInput, StatusBadge } from "@forge/ui";
 import type { Messages } from "../../i18n/messages";
 import { MotionModalBackdrop, MotionModalPanel } from "../../shared/components/Motion";
 import { getNodeRunTone } from "../../shared/components/Feedback";
@@ -55,13 +55,13 @@ export function WorkflowRunDetail({
                 run.workflowRun.taskId}
             </p>
           </div>
-          <button
+          <ForgeButton variant="custom"
             className="button-secondary modal-close"
             onClick={onClose}
             type="button"
           >
             {t.workbench.close}
-          </button>
+          </ForgeButton>
         </div>
 
         <div className="workflow-run-detail-body">
@@ -91,8 +91,8 @@ export function WorkflowRunDetail({
             {run.workflowRun.status}
           </StatusBadge>
           {run.workflowRun.status === "running" ? (
-            <button
-              className="button-secondary"
+            <ForgeButton
+              variant="secondary"
               onClick={() =>
                 void onCancel(
                   run.workflowRun.taskId,
@@ -102,7 +102,7 @@ export function WorkflowRunDetail({
               type="button"
             >
               {locale === "zh" ? "中止运行" : "Cancel Run"}
-            </button>
+            </ForgeButton>
           ) : null}
           </div>
 
@@ -264,7 +264,7 @@ export function WorkflowRunDetail({
                             ? "当前节点等待人工评审"
                             : "Node awaiting human review"}
                         </strong>
-                        <input
+                        <ForgeInput
                           onChange={(event) =>
                             onFeedbackChange(nodeRun.id, event.target.value)
                           }
@@ -278,7 +278,7 @@ export function WorkflowRunDetail({
                         />
                       </div>
                       <div className="integration-card-actions">
-                        <button
+                        <ForgeButton variant="ember"
                           onClick={() =>
                             void onReview(
                               run.workflowRun.taskId,
@@ -291,9 +291,9 @@ export function WorkflowRunDetail({
                           type="button"
                         >
                           {locale === "zh" ? "评审通过" : "Approve"}
-                        </button>
-                        <button
-                          className="button-secondary"
+                        </ForgeButton>
+                        <ForgeButton
+                          variant="secondary"
                           onClick={() =>
                             void onReview(
                               run.workflowRun.taskId,
@@ -306,7 +306,7 @@ export function WorkflowRunDetail({
                           type="button"
                         >
                           {locale === "zh" ? "打回并重跑" : "Request Changes"}
-                        </button>
+                        </ForgeButton>
                       </div>
                     </div>
                   ) : null}
@@ -316,7 +316,7 @@ export function WorkflowRunDetail({
                         <strong>{t.workspace.retryWorkflowNodeTitle}</strong>
                         <p>{t.workspace.retryWorkflowNodeHelp}</p>
                       </div>
-                      <button
+                      <ForgeButton variant="custom"
                         className="button-secondary workflow-run-retry-button"
                         disabled={retryingNodeRunIds.has(nodeRun.id)}
                         onClick={() =>
@@ -331,7 +331,7 @@ export function WorkflowRunDetail({
                         {retryingNodeRunIds.has(nodeRun.id)
                           ? t.workspace.retryingWorkflowNode
                           : t.workspace.retryWorkflowNode}
-                      </button>
+                      </ForgeButton>
                     </div>
                   ) : null}
                 </section>

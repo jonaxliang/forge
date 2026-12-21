@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { StatusBeacon, type StatusBadgeTone } from "./status-badge.js";
 
 export type ExecutorProtocolKind =
@@ -9,6 +9,7 @@ export type ExecutorProtocolKind =
 
 export type ExecutorBadgeProps = {
   label: string;
+  icon?: ReactNode;
   kind?: ExecutorProtocolKind;
   protocolTag?: string;
   ready?: boolean;
@@ -36,6 +37,7 @@ function defaultProtocolTag(kind: ExecutorProtocolKind): string {
 
 export function ExecutorBadge({
   label,
+  icon,
   kind = "local-cli",
   protocolTag,
   ready = true,
@@ -74,11 +76,11 @@ export function ExecutorBadge({
       {shouldShowBeacon ? (
         <StatusBeacon pulse={running} size="sm" tone={tone} />
       ) : null}
-      {resolvedTag ? (
+      {icon ?? (resolvedTag ? (
         <span aria-hidden="true" className="forge-executor-badge__tag">
           {resolvedTag}
         </span>
-      ) : null}
+      ) : null)}
       <span className="forge-executor-badge__label">{label}</span>
       {showChevron ? (
         <span aria-hidden="true" className="forge-executor-badge__chevron">

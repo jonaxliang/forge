@@ -1,5 +1,11 @@
+import {
+  ForgeAlert, ForgeButton, ForgeCheckbox, ForgeDetails, ForgeDialog, ForgeForm,
+  ForgeInput, ForgeSelect, ForgeSummary, ForgeTextarea
+} from "@forge/ui";
+import { createPortal } from "react-dom";
+import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { userError } from "../../shared/user-error";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   createProjectPublisher,
   createProjectTrigger,
@@ -28,13 +34,15 @@ type ProjectIntegrationsPanelProps = {
   onRefreshWorkspace: () => Promise<void>;
 };
 
-const allPublisherEvents: PublisherEvent[] = [
-  "requirement.completed",
-  "task.completed",
-  "node.reviewing",
-  "node.blocked",
-  "run.failed"
-];
+type Section = "incoming" | "outgoing" | "workspace";
+
+type Confirmation = {
+  title: string;
+  message: string;
+  label: string;
+  danger?: boolean;
+  run: () => Promise<void>;
+};
 
 export function ProjectIntegrationsPanel({
   locale,
@@ -44,6 +52,31 @@ export function ProjectIntegrationsPanel({
   onRefreshWorkspace
 }: ProjectIntegrationsPanelProps) {
   const isZh = locale === "zh";
+  const eventNames: Record<PublisherEvent, string> = {
+    "automation.notification": isZh ? "自动化任务提醒" : "Automation notification",
+    "requirement.completed": isZh ? "自动执行的需求完成" : "Automated Requirement completed",
+    "task.completed": isZh ? "任务工作流运行成功" : "Task workflow succeeded",
+    "node.reviewing": isZh ? "节点待评审" : "Node awaiting review",
+    "node.blocked": isZh ? "节点受阻" : "Node blocked",
+    "run.failed": isZh ? "工作流运行失败" : "Workflow Run failed"
+  };
+  const sourceNames: Record<TriggerKind, string> = {
+    github: "GitHub Issues / PR",
+    feishu: isZh ? "飞书事件" : "Feishu events",
+    webhook: "JSON Webhook",
+    cron: isZh ? "定时计划" : "Schedule"
+  };
+  const destinations: Record<PublisherKind, string> = {
+    "feishu-webhook": isZh ? "飞书机器人 Webhook 卡片" : "Feishu bot",
+    webhook: "HTTP Webhook",
+    "github-pr": "GitHub PR"
+  };
+  const [editor, setEditor] = useState<Section | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [workspacePath, setWorkspacePath] = useState(project?.workspacePath ?? "");
   const [autonomyMode, setAutonomyMode] = useState<AutonomyMode>(
     project?.autonomyMode ?? "manual"
@@ -51,6 +84,7 @@ export function ProjectIntegrationsPanel({
   const [triggers, setTriggers] = useState<ProjectTrigger[]>([]);
   const [publishers, setPublishers] = useState<ProjectPublisher[]>([]);
   const [notice, setNotice] = useState<{
+    section: Section;
     tone: "info" | "success" | "danger";
     text: string;
   } | null>(null);
@@ -62,7 +96,8 @@ export function ProjectIntegrationsPanel({
   const [triggerWorkflowFileId, setTriggerWorkflowFileId] = useState(
     workflowFiles[0]?.id ?? ""
   );
-  const [triggerAutoLoop, setTriggerAutoLoop] = useState(true);
+  const [triggerAutoLoop, setTriggerAutoLoop] = useState(false);
+  const [instructions, setInstructions] = useState("");
 
   // Publisher form
   const [publisherName, setPublisherName] = useState("");
@@ -83,8 +118,8 @@ export function ProjectIntegrationsPanel({
   }, [project?.id, project?.workspacePath, project?.autonomyMode]);
 
   useEffect(() => {
-    if (!triggerWorkflowFileId && workflowFiles[0]?.id) {
-      setTriggerWorkflowFileId(workflowFiles[0].id);
+    if (!workflowFiles.some(file => file.id === triggerWorkflowFileId)) {
+      setTriggerWorkflowFileId(workflowFiles[0]?.id ?? "");
     }
   }, [workflowFiles, triggerWorkflowFileId]);
 
@@ -96,6 +131,8 @@ export function ProjectIntegrationsPanel({
     }
 
     let cancelled = false;
+    setLoading(true);
+    setLoadFailed(false);
     void Promise.all([
       listProjectTriggers(project.id),
       listProjectPublishers(project.id)
@@ -107,76 +144,89 @@ export function ProjectIntegrationsPanel({
         }
       })
       .catch(() => {
-        // Ignore transient load error
+        if (!cancelled) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [project?.id]);
+  }, [project?.id, attempt]);
 
   if (!project) {
     return (
       <section className="settings-section">
         <p className="form-helper">
           {isZh
-            ? "请先创建或选择一个项目，再配置工作区、外部触发器与产物发布器。"
-            : "Create or select a Project first to configure workspace, triggers, and publishers."}
+            ? "请先创建或选择一个项目，再设置自动化规则。"
+            : "Create or select a Project to configure automation rules."}
         </p>
       </section>
     );
   }
 
+  async function perform(section: Section, fallback: string, action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await action();
+    } catch (error) {
+      setNotice({ section, tone: "danger", text: userError(error, locale, fallback) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSaveProjectWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!project) return;
-    try {
+    return perform("workspace", isZh ? "保存工作目录失败" : "Failed to save workspace", async () => {
       const updated = await updateProject(project.id, {
         autonomyMode,
         workspacePath: workspacePath.trim() || null
       });
       onProjectUpdated(updated);
+      setEditor(null);
       setNotice({
+        section: "workspace",
         tone: "success",
         text: isZh ? "项目工作区与自治策略已保存。" : "Project workspace and autonomy settings saved."
       });
-    } catch (error) {
-      setNotice({
-        tone: "danger",
-        text: userError(error, locale, isZh ? "保存工作目录失败" : "Failed to save workspace")
-      });
-    }
+    });
   }
 
   async function handleCreateTrigger(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!project || !triggerName.trim() || !triggerWorkflowFileId) return;
-    try {
+    return perform("incoming", isZh ? "创建触发器失败" : "Failed to create trigger", async () => {
       const created = await createProjectTrigger(project.id, {
         autoLoop: triggerAutoLoop,
         cronExpression: triggerKind === "cron" ? triggerCron.trim() : null,
         kind: triggerKind,
+        requirementBodyTemplate: triggerKind === "cron" ? instructions.trim() : undefined,
         name: triggerName.trim(),
         workflowFileId: triggerWorkflowFileId
       });
       setTriggers((prev) => [...prev, created]);
       setTriggerName("");
+      setInstructions("");
+      setTriggerAutoLoop(false);
+      setEditor(null);
       setNotice({
+        section: "incoming",
         tone: "success",
-        text: isZh
-          ? `触发器「${created.name}」已创建。`
-          : `Trigger "${created.name}" created.`
+        text: created.kind === "cron"
+          ? (isZh ? "定时计划已保存。" : "Schedule saved.")
+          : (isZh ? "来源已保存。展开「查看接入方式」完成连接。" : "Source saved. Open Connection details to finish setup.")
       });
-    } catch (error) {
-      setNotice({
-        tone: "danger",
-        text: userError(error, locale, isZh ? "创建触发器失败" : "Failed to create trigger")
-      });
-    }
+    });
   }
 
   async function handleFireTrigger(trigger: ProjectTrigger) {
-    try {
+    return perform("incoming", isZh ? "运行触发器失败" : "Failed to fire trigger", async () => {
       const result = await fireProjectTrigger(trigger.id, {
         body: isZh
           ? `由触发器「${trigger.name}」手动发起的测试需求。`
@@ -186,37 +236,37 @@ export function ProjectIntegrationsPanel({
       setTriggers((prev) =>
         prev.map((item) => (item.id === trigger.id ? result.trigger : item))
       );
-      await onRefreshWorkspace();
+      try {
+        await onRefreshWorkspace();
+      } catch {
+        setNotice({
+          section: "incoming",
+          tone: "info",
+          text: isZh ? "需求已创建，请刷新页面查看。无需重复触发。" : "Requirement created. Refresh the page to see it."
+        });
+        return;
+      }
       setNotice({
+        section: "incoming",
         tone: "success",
         text: isZh
           ? `已触发并创建需求「${result.requirement.title}」。`
           : `Triggered and created Requirement "${result.requirement.title}".`
       });
-    } catch (error) {
-      setNotice({
-        tone: "danger",
-        text: userError(error, locale, isZh ? "运行触发器失败" : "Failed to fire trigger")
-      });
-    }
+    });
   }
 
   async function handleDeleteTrigger(triggerId: string) {
-    try {
+    return perform("incoming", isZh ? "删除触发器失败" : "Failed to delete trigger", async () => {
       await deleteProjectTrigger(triggerId);
       setTriggers((prev) => prev.filter((item) => item.id !== triggerId));
-    } catch (error) {
-      setNotice({
-        tone: "danger",
-        text: userError(error, locale, isZh ? "删除触发器失败" : "Failed to delete trigger")
-      });
-    }
+    });
   }
 
   async function handleCreatePublisher(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!project || !publisherName.trim() || publisherEvents.length === 0) return;
-    try {
+    const save = () => perform("outgoing", isZh ? "保存规则失败" : "Failed to save rule", async () => {
       const created = await createProjectPublisher(project.id, {
         config:
           publisherKind === "github-pr"
@@ -234,51 +284,51 @@ export function ProjectIntegrationsPanel({
       });
       setPublishers((prev) => [...prev, created]);
       setPublisherName("");
+      setEditor(null);
       setPublisherWebhookUrl("");
+      setPublisherGithubRepo("");
+      setPublisherBaseBranch("main");
       setNotice({
+        section: "outgoing",
         tone: "success",
         text: isZh
-          ? `发布器「${created.name}」已创建。`
-          : `Publisher "${created.name}" created.`
+          ? `规则「${created.name}」已保存。`
+          : `Rule "${created.name}" saved.`
       });
-    } catch (error) {
-      setNotice({
-        tone: "danger",
-        text: userError(error, locale, isZh ? "创建发布器失败" : "Failed to create publisher")
+    });
+    if (publisherKind === "github-pr") {
+      setConfirmation({
+        title: isZh ? "启用自动创建 PR？" : "Enable automatic PRs?",
+        message: prWarning,
+        label: isZh ? "启用规则" : "Enable rule",
+        run: save
       });
+    } else {
+      await save();
     }
   }
 
   async function handleTestPublisher(publisher: ProjectPublisher) {
-    try {
+    return perform("outgoing", isZh ? "发布器测试失败" : "Publisher test failed", async () => {
       const response = await testProjectPublisher(publisher.id);
       setPublishers((prev) =>
         prev.map((item) => (item.id === publisher.id ? response.publisher : item))
       );
       setNotice({
+        section: "outgoing",
         tone: "success",
         text: isZh
-          ? `推送测试成功：${response.result}`
-          : `Publisher test succeeded: ${response.result}`
+          ? `已发送：${response.result}`
+          : `Sent: ${response.result}`
       });
-    } catch (error) {
-      setNotice({
-        tone: "danger",
-        text: userError(error, locale, isZh ? "发布器测试失败" : "Publisher test failed")
-      });
-    }
+    });
   }
 
   async function handleDeletePublisher(publisherId: string) {
-    try {
+    return perform("outgoing", isZh ? "删除发布器失败" : "Failed to delete publisher", async () => {
       await deleteProjectPublisher(publisherId);
       setPublishers((prev) => prev.filter((item) => item.id !== publisherId));
-    } catch (error) {
-      setNotice({
-        tone: "danger",
-        text: userError(error, locale, isZh ? "删除发布器失败" : "Failed to delete publisher")
-      });
-    }
+    });
   }
 
   function toggleEvent(ev: PublisherEvent) {
@@ -292,355 +342,440 @@ export function ProjectIntegrationsPanel({
       ? window.location.origin
       : "http://localhost:3001";
 
-  return (
-    <div className="settings-form">
-      {notice ? (
-        <div className={`loop-inline-alert tone-${notice.tone}`}>
-          {notice.text}
-        </div>
-      ) : null}
 
-      <section className="settings-section">
-        <div className="section-heading">
-          <p className="studio-label">
-            {isZh ? "项目工作区与自治策略" : "Workspace & Autonomy"}
-          </p>
-          <h3>{isZh ? "本地代码目录与自动 Loop 策略" : "Workspace Path & Autonomy Mode"}</h3>
-          <p>
-            {isZh
-              ? "指定本机代码仓库绝对路径，本机 CLI、确定性验证命令（verifyCommands）与 GitHub PR 发布器将在此目录执行。"
-              : "Local repository directory used by Local CLI execution, deterministic verify commands, and GitHub PR publisher."}
-          </p>
+  const prWarning = isZh
+    ? "每次匹配都会在项目目录新建并切换分支，提交全部未提交的改动，推送到 origin，再用 gh 创建 PR。请使用独立仓库并先登录 gh。"
+    : "Each match creates and checks out a branch, commits all pending changes, pushes to origin and runs gh to open a PR. Use a dedicated checkout and sign in to gh.";
+  const cancel = isZh ? "取消" : "Cancel";
+  const remove = isZh ? "删除" : "Delete";
+  const run = isZh ? "手动触发" : "Run now";
+
+  function sectionHeader(section: Section, icon: "fork" | "plug" | "tasks", title: string, help: string, action: string) {
+    return (
+      <>
+        <div className="automation-heading">
+          <WorkspaceIcon name={icon} />
+          <div>
+            <h4>{title}</h4>
+            <p>{help}</p>
+          </div>
+          <ForgeButton aria-haspopup="dialog"
+            disabled={busy || (section !== "workspace" && (loading || loadFailed))}
+            leadingIcon={section !== "workspace" ? <WorkspaceIcon name="plus" /> : undefined}
+            onClick={() => {
+              setNotice(null);
+              setEditor(section);
+            }}>
+            {action}
+          </ForgeButton>
         </div>
-        <form onSubmit={handleSaveProjectWorkspace}>
-          <div className="settings-grid">
-            <label>
-              {isZh ? "项目本地工作目录（workspacePath）" : "Project workspace directory"}
-              <input
-                onChange={(event) => setWorkspacePath(event.target.value)}
-                placeholder="/Users/you/workspace/my-repo"
-                type="text"
-                value={workspacePath}
-              />
-            </label>
-            <label>
-              {isZh ? "默认自治模式" : "Default autonomy mode"}
-              <select
-                onChange={(event) =>
-                  setAutonomyMode(event.target.value as AutonomyMode)
-                }
-                value={autonomyMode}
-              >
-                <option value="manual">
-                  {isZh ? "人工逐步确认（Manual）" : "Manual"}
-                </option>
-                <option value="auto">
-                  {isZh ? "全自动 Loop（Auto）" : "Full Auto Loop"}
-                </option>
-              </select>
-            </label>
-          </div>
-          <div className="settings-actions settings-actions-end">
-            <button type="submit">
-              {isZh ? "保存工作区设置" : "Save Workspace"}
-            </button>
-          </div>
-        </form>
+        {editor !== section && notice?.section === section && (
+          <ForgeAlert tone={notice.tone} onDismiss={() => setNotice(null)} dismissLabel={isZh ? "关闭" : "Close"}>
+            {notice.text}
+          </ForgeAlert>
+        )}
+      </>
+    );
+  }
+
+  function closeEditor() {
+    if (busy || confirmation) return;
+    setEditor(null);
+    setNotice(null);
+    setWorkspacePath(project?.workspacePath ?? "");
+    setAutonomyMode(project?.autonomyMode ?? "manual");
+    setTriggerName("");
+    setTriggerKind("github");
+    setTriggerCron("0 9 * * 1-5");
+    setTriggerWorkflowFileId(workflowFiles[0]?.id ?? "");
+    setTriggerAutoLoop(false);
+    setInstructions("");
+    setPublisherName("");
+    setPublisherKind("feishu-webhook");
+    setPublisherWebhookUrl("");
+    setPublisherBaseBranch("main");
+    setPublisherGithubRepo("");
+    setPublisherEvents(["requirement.completed", "node.reviewing", "node.blocked"]);
+  }
+
+  function renderEditor(section: Section, title: string, submit: string, disabled: boolean, fields: ReactNode) {
+    if (editor !== section) return null;
+    const id = `editor-${section}`;
+    return createPortal(
+      <ForgeDialog open title={title} closeLabel={isZh ? "关闭" : "Close"} onClose={closeEditor}
+        footer={<>
+          <ForgeButton disabled={busy} onClick={closeEditor}>{cancel}</ForgeButton>
+          {(section !== "incoming" || workflowFiles.length > 0) && (
+            <ForgeButton variant="ember" type="submit" form={id + "-form"} disabled={busy || disabled}>
+              {busy ? (isZh ? "保存中…" : "Saving…") : submit}
+            </ForgeButton>
+          )}
+        </>}>
+        <div className="automation settings-form">
+          <div id={id}>{fields}</div>
+          {notice?.section === section && <ForgeAlert tone={notice.tone}>{notice.text}</ForgeAlert>}
+        </div>
+      </ForgeDialog>, document.body
+    );
+  }
+
+  function confirmDelete(name: string, action: () => Promise<void>) {
+    setConfirmation({
+      title: isZh ? `删除「${name}」？` : `Delete “${name}”?`,
+      label: remove,
+      danger: true,
+      message: isZh ? "删除后这条规则将停止生效，已有需求和任务会保留。" : "This rule will stop running. Existing Requirements and Tasks will remain.",
+      run: action
+    });
+  }
+
+  return (
+    <div className="settings-form automation">
+      <p className="automation-intro">
+        {isZh ? <>以下规则仅用于「{project.name}」。接收需求和发送通知可以单独使用。</>
+          : <>Rules apply only to {project.name}. Sources and notifications work independently.</>}
+      </p>
+      {loading && <p role="status">{isZh ? "正在加载规则…" : "Loading rules…"}</p>}
+      {loadFailed && (
+        <ForgeAlert tone="danger" action={<ForgeButton onClick={() => setAttempt(n => n + 1)}>{isZh ? "重试" : "Retry"}</ForgeButton>}>
+          {isZh ? "无法加载项目规则，请重试。" : "Could not load project rules."}
+        </ForgeAlert>
+      )}
+      <section className="settings-section">
+        {sectionHeader("incoming", "fork",
+          isZh ? "自动创建需求" : "Create Requirements automatically",
+          isZh ? "从 GitHub、飞书或 Webhook 接收事件，或按计划定时创建需求。例如，把新 Issue 交给修复工作流。"
+            : "Turn GitHub issues, Feishu messages, webhooks or a recurring schedule into Requirements.",
+          isZh ? "添加来源" : "Add source")}
+        {renderEditor("incoming", isZh ? "添加来源" : "Add source", isZh ? "保存来源" : "Save source",
+          !triggerWorkflowFileId || !triggerName.trim() || (triggerKind === "cron" && !instructions.trim()), <>
+          {!workflowFiles.length ? (
+            <ForgeAlert tone="info">
+              {isZh ? "需要先导入或创建工作流模板，才能指定新需求使用的工作流。" : "Create or import a workflow template for new Requirements first."}
+              {" "}<a href="/workflow-templates">{isZh ? "管理工作流模板" : "Manage templates"}</a>
+            </ForgeAlert>
+          ) : (
+            <ForgeForm id="editor-incoming-form" className="integration-create-form" onSubmit={handleCreateTrigger}>
+              <div className="settings-grid">
+                <label>
+                  {isZh ? "规则名称" : "Rule name"}
+                  <ForgeInput
+                    onChange={(event) => setTriggerName(event.target.value)}
+                    placeholder={isZh ? "例如：GitHub Issue 自动修复" : "e.g. GitHub Issue Auto-Fix"}
+                    required
+                    type="text"
+                    value={triggerName}
+                  />
+                </label>
+                <label>
+                  {isZh ? "需求来源" : "Source"}
+                  <ForgeSelect
+                    onChange={(event) =>
+                      setTriggerKind(event.target.value as TriggerKind)
+                    }
+                    value={triggerKind}
+                  >
+                    {Object.entries(sourceNames).map(([id, name]) => (
+                      <option value={id} key={id}>{name}</option>
+                    ))}
+                  </ForgeSelect>
+                </label>
+                <label>
+                  {isZh ? "绑定工作流模板" : "Workflow template"}
+                  <ForgeSelect
+                    onChange={(event) => setTriggerWorkflowFileId(event.target.value)}
+                    value={triggerWorkflowFileId}
+                  >
+                    {workflowFiles.map((wf) => (
+                      <option key={wf.id} value={wf.id}>
+                        {wf.name}
+                      </option>
+                    ))}
+                  </ForgeSelect>
+                </label>
+                {triggerKind === "cron" ? (
+                  <label>
+                    {isZh ? "Cron 表达式（5 段，服务器时间）" : "Cron expression (5 fields, server time)"}
+                    <ForgeInput
+                      onChange={(event) => setTriggerCron(event.target.value)}
+                      placeholder="0 9 * * 1-5"
+                      required
+                      type="text"
+                      value={triggerCron}
+                    />
+                  </label>
+                ) : null}
+              </div>
+              {triggerKind === "cron" ? (
+                <label>
+                  {isZh ? "每次创建的需求内容" : "Requirement instructions for each scheduled run"}
+                  <ForgeTextarea rows={3} required value={instructions}
+                    placeholder={isZh ? "例如，检查本周合并的改动并整理发布说明" : "Review this week’s merged changes and draft release notes"}
+                    onChange={event => setInstructions(event.target.value)} />
+                </label>
+              ) : (
+                <p className="form-helper">
+                  {isZh ? "保存后，将生成的回调地址和密钥配置到事件来源。每次收到有效请求都会创建一条需求。"
+                    : "After saving, configure the source with the callback URL and secret. Each valid request creates a Requirement."}
+                </p>
+              )}
+              <label className="loop-checkbox-row">
+                <ForgeCheckbox
+                  checked={triggerAutoLoop}
+                  onChange={(event) => setTriggerAutoLoop(event.target.checked)}
+                />
+                <span>
+                  {isZh
+                    ? "创建后自动拆解需求并启动任务执行"
+                    : "Automatically decompose the Requirement and start executing Tasks"}
+                </span>
+              </label>
+              <p className="form-helper">
+                {triggerAutoLoop
+                  ? (isZh ? "仅接入可信来源。触发后可能调用模型、运行本机命令并修改文件。" : "Use trusted sources only. This may call models, run local commands and change files.")
+                  : (isZh ? "只创建需求。你可以在工作流模式的「需求」页查看并手动启动。" : "Only create a Requirement. Start it manually under Requirements in Workflow Mode.")}
+              </p>
+            </ForgeForm>
+          )}
+        </>)}
+        {triggers.map(trigger => (
+          <article className="integration-card" key={trigger.id}>
+            <div className="integration-card-main">
+              <strong>{trigger.name}</strong>
+              <p>
+                {!trigger.enabled && (isZh ? "已停用 · " : "Disabled · ")}
+                {sourceNames[trigger.kind]} {trigger.cronExpression} → {workflowFiles.find(file => file.id === trigger.workflowFileId)?.name ?? (isZh ? "模板不可用" : "Missing template")}
+                {" · "}{trigger.autoLoop ? (isZh ? "自动执行" : "Auto-run") : (isZh ? "仅创建需求" : "Create only")}
+              </p>
+              {trigger.kind === "cron" ? <p>{trigger.requirementBodyTemplate}</p> : (
+                <ForgeDetails>
+                  <ForgeSummary>{isZh ? "查看接入方式" : "Connection details"}</ForgeSummary>
+                  <WebhookConnection trigger={trigger} origin={origin} isZh={isZh} />
+                </ForgeDetails>
+              )}
+              {trigger.lastTriggeredAt && <small>{isZh ? "上次触发 " : "Last run "}{new Date(trigger.lastTriggeredAt).toLocaleString()}</small>}
+            </div>
+            <div className="integration-card-actions">
+              <ForgeButton size="sm" disabled={busy || !trigger.enabled} onClick={() => setConfirmation({
+                title: trigger.name, label: run,
+                message: trigger.autoLoop
+                  ? (isZh ? "将创建真实需求并尝试自动执行，可能产生模型费用或修改文件。" : "Create a real Requirement and attempt to run it. This may incur costs or modify files.")
+                  : (isZh ? "将在当前项目创建一条真实需求，等待手动启动。" : "Create a real Requirement in this Project for manual execution."),
+                run: () => handleFireTrigger(trigger)
+              })}>{run}</ForgeButton>
+              <ForgeButton size="sm" variant="ghost" disabled={busy}
+                onClick={() => confirmDelete(trigger.name, () => handleDeleteTrigger(trigger.id))}>{remove}</ForgeButton>
+            </div>
+          </article>
+        ))}
       </section>
 
       <section className="settings-section">
-        <div className="section-heading">
-          <p className="studio-label">{isZh ? "外部触发器（Triggers）" : "Inbound Triggers"}</p>
-          <h3>{isZh ? "Webhook / GitHub / 飞书 / Cron 定时触发" : "GitHub, Feishu, Webhook & Cron Triggers"}</h3>
-          <p>
-            {isZh
-              ? "收到外部事件或到达定时计划时，自动创建需求并按配置启动全自动 Loop。"
-              : "Automatically create Requirements and launch Auto-Loop from GitHub Issues, Feishu events, Webhooks, or Cron schedules."}
-          </p>
-        </div>
-
-        <form className="integration-create-form" onSubmit={handleCreateTrigger}>
-          <div className="settings-grid">
-            <label>
-              {isZh ? "触发器名称" : "Trigger name"}
-              <input
-                onChange={(event) => setTriggerName(event.target.value)}
-                placeholder={isZh ? "例如：GitHub Issue 自动修复" : "e.g. GitHub Issue Auto-Fix"}
-                required
-                type="text"
-                value={triggerName}
-              />
-            </label>
-            <label>
-              {isZh ? "触发器类型" : "Trigger type"}
-              <select
-                onChange={(event) =>
-                  setTriggerKind(event.target.value as TriggerKind)
-                }
-                value={triggerKind}
-              >
-                <option value="github">GitHub Webhook (Issues / PR)</option>
-                <option value="feishu">{isZh ? "飞书事件 Webhook" : "Feishu Event Webhook"}</option>
-                <option value="webhook">{isZh ? "通用 JSON Webhook" : "Generic Webhook"}</option>
-                <option value="cron">{isZh ? "Cron 定时巡检" : "Cron Schedule"}</option>
-              </select>
-            </label>
-            <label>
-              {isZh ? "绑定工作流模板" : "Workflow template"}
-              <select
-                onChange={(event) => setTriggerWorkflowFileId(event.target.value)}
-                value={triggerWorkflowFileId}
-              >
-                {workflowFiles.map((wf) => (
-                  <option key={wf.id} value={wf.id}>
-                    {wf.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {triggerKind === "cron" ? (
+        {sectionHeader("outgoing", "plug",
+          isZh ? "发送通知或创建 PR" : "Send notifications or open PRs",
+          isZh ? "例如，节点需要人工评审时通知飞书群，或在需求自动执行完成后创建 GitHub PR。"
+            : "Notify a Feishu group or webhook when a node needs review, or open a GitHub PR after an automated Requirement finishes.",
+          isZh ? "添加规则" : "Add rule")}
+        {renderEditor("outgoing", isZh ? "添加规则" : "Add rule", isZh ? "保存规则" : "Save rule",
+          !publisherName.trim() || !publisherEvents.length || (publisherKind === "github-pr" && !project.workspacePath), <>
+          <ForgeForm id="editor-outgoing-form" className="integration-create-form" onSubmit={handleCreatePublisher}>
+            <div className="settings-grid">
               <label>
-                {isZh ? "Cron 表达式（5位）" : "Cron expression (5 fields)"}
-                <input
-                  onChange={(event) => setTriggerCron(event.target.value)}
-                  placeholder="0 9 * * 1-5"
+                {isZh ? "规则名称" : "Rule name"}
+                <ForgeInput
+                  onChange={(event) => setPublisherName(event.target.value)}
+                  placeholder={isZh ? "例如：研发群飞书通知" : "e.g. Team Feishu Alerts"}
                   required
                   type="text"
-                  value={triggerCron}
+                  value={publisherName}
                 />
               </label>
-            ) : null}
-          </div>
-          <label className="loop-checkbox-row">
-            <input
-              checked={triggerAutoLoop}
-              onChange={(event) => setTriggerAutoLoop(event.target.checked)}
-              type="checkbox"
-            />
-            <span>
-              {isZh
-                ? "触发后自动启动全自动 Loop（拆解 → 生成任务 → 执行 → 自动验收）"
-                : "Automatically start full Auto-Loop when triggered"}
-            </span>
-          </label>
-          <div className="settings-actions settings-actions-end">
-            <button disabled={!triggerWorkflowFileId} type="submit">
-              {isZh ? "添加触发器" : "Add Trigger"}
-            </button>
-          </div>
-        </form>
+              <label>
+                {isZh ? "执行动作" : "Action"}
+                <ForgeSelect
+                  onChange={event => {
+                    const kind = event.target.value as PublisherKind;
+                    setPublisherKind(kind);
+                    if (kind === "github-pr") setPublisherEvents(["requirement.completed"]);
+                  }}
+                  value={publisherKind}
+                >
+                  {Object.entries(destinations).map(([id, name]) => (
+                    <option value={id} key={id}>{name}</option>
+                  ))}
+                </ForgeSelect>
+              </label>
+              {publisherKind === "github-pr" ? (
+                <>
+                  <label>
+                    {isZh ? "目标分支（baseBranch）" : "Base branch"}
+                    <ForgeInput
+                      onChange={(event) => setPublisherBaseBranch(event.target.value)}
+                      placeholder="main"
+                      type="text"
+                      value={publisherBaseBranch}
+                    />
+                  </label>
+                  <label>
+                    {isZh ? "GitHub 仓库（可选 owner/repo）" : "GitHub repo (optional)"}
+                    <ForgeInput
+                      onChange={(event) => setPublisherGithubRepo(event.target.value)}
+                      placeholder="owner/repo"
+                      type="text"
+                      value={publisherGithubRepo}
+                    />
+                  </label>
+                </>
+              ) : (
+                <label>
+                  Webhook URL
+                  <ForgeInput
+                    onChange={(event) => setPublisherWebhookUrl(event.target.value)}
+                    placeholder={publisherKind === "webhook" ? "https://example.com/events" : "https://open.feishu.cn/open-apis/bot/v2/hook/..."}
+                    required
+                    type="url"
+                    value={publisherWebhookUrl}
+                  />
+                </label>
+              )}
+            </div>
 
-        {triggers.length === 0 ? (
-          <p className="form-helper">
-            {isZh ? "当前项目尚未配置外部触发器。" : "No triggers configured for this Project yet."}
-          </p>
-        ) : (
-          <div className="integration-list">
-            {triggers.map((trigger) => (
-              <div className="integration-card" key={trigger.id}>
-                <div className="integration-card-main">
-                  <div className="integration-card-title">
-                    <strong>{trigger.name}</strong>
-                    <span className="loop-pill tone-info">{trigger.kind}</span>
-                    {trigger.autoLoop ? (
-                      <span className="loop-pill tone-success">Auto-Loop</span>
-                    ) : null}
-                  </div>
-                  {trigger.kind === "cron" ? (
-                    <code className="integration-meta">
-                      cron: {trigger.cronExpression}
-                    </code>
-                  ) : (
-                    <div className="integration-webhook-info">
-                      <code>
-                        POST {origin}/api/triggers/{trigger.id}/webhook
-                      </code>
-                      <code>X-Forge-Trigger-Secret: {trigger.secret}</code>
-                    </div>
-                  )}
-                  {trigger.lastTriggeredAt ? (
-                    <span className="local-cli-version">
-                      {isZh ? "最近触发：" : "Last fired: "}
-                      {new Date(trigger.lastTriggeredAt).toLocaleString()}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="integration-card-actions">
-                  <button
-                    className="button-secondary"
-                    onClick={() => void handleFireTrigger(trigger)}
-                    type="button"
-                  >
-                    {isZh ? "测试触发" : "Test Fire"}
-                  </button>
-                  <button
-                    className="button-secondary"
-                    onClick={() => void handleDeleteTrigger(trigger.id)}
-                    type="button"
-                  >
-                    {isZh ? "删除" : "Delete"}
-                  </button>
-                </div>
+            {publisherKind === "github-pr" ? (
+              <ForgeAlert tone="warning">
+                {project.workspacePath ? prWarning : (isZh ? "请先在下方「执行环境」保存 Git 仓库目录。" : "Save a Git workspace under Execution environment below first.")}
+              </ForgeAlert>
+            ) : (
+              <p className="form-helper">
+                {isZh ? "通知可能包含任务输出或错误详情。请确认接收方有权查看项目内容。"
+                  : "Notifications may include task output or error details. Choose a destination authorized to receive project data."}
+              </p>
+            )}
+            <div className="publisher-events-picker">
+              <span className="studio-label">
+                {isZh ? "发生以下任一事件时" : "When any of these events occur"}
+              </span>
+              <div className="publisher-events-grid">
+                {(Object.keys(eventNames) as PublisherEvent[]).map((ev) => (
+                  <label className="loop-checkbox-row" key={ev}>
+                    <ForgeCheckbox
+                      checked={publisherEvents.includes(ev)}
+                      onChange={() => toggleEvent(ev)}
+                    />
+                    <span>{eventNames[ev]}</span>
+                  </label>
+                ))}
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+
+          </ForgeForm>
+        </>)}
+        {publishers.map(publisher => {
+          const pr = publisher.kind === "github-pr";
+          const label = pr ? (isZh ? "立即创建 PR" : "Open PR now") : (isZh ? "发送测试通知" : "Send test");
+          return (
+            <article className="integration-card" key={publisher.id}>
+              <div className="integration-card-main">
+                <strong>{publisher.name}</strong>
+                <p>
+                  {!publisher.enabled && (isZh ? "已停用 · " : "Disabled · ")}
+                  {publisher.events.map(event => eventNames[event]).join(isZh ? "、" : ", ")} → {destinations[publisher.kind]}
+                  {pr && ` · ${publisher.config.githubRepo ?? "origin"} / ${publisher.config.baseBranch || "main"}`}
+                </p>
+                {publisher.lastResult && <small>{isZh ? "上次成功 " : "Last success "}{publisher.lastResult}</small>}
+                {publisher.lastError && <ForgeAlert tone="danger">{publisher.lastError}</ForgeAlert>}
+              </div>
+              <div className="integration-card-actions">
+                <ForgeButton size="sm" disabled={busy || !publisher.enabled || (pr && !project.workspacePath)}
+                  onClick={() => setConfirmation({
+                    title: publisher.name, label, danger: pr,
+                    message: pr ? prWarning : (isZh ? "将向此规则的接收方发送一条真实测试通知。" : "This sends a real test message to this destination."),
+                    run: () => handleTestPublisher(publisher)
+                  })}>{label}</ForgeButton>
+                <ForgeButton size="sm" variant="ghost" disabled={busy}
+                  onClick={() => confirmDelete(publisher.name, () => handleDeletePublisher(publisher.id))}>{remove}</ForgeButton>
+              </div>
+            </article>
+          );
+        })}
       </section>
 
       <section className="settings-section">
-        <div className="section-heading">
-          <p className="studio-label">{isZh ? "产物发布与通知（Publishers）" : "Artifact Publishers"}</p>
-          <h3>{isZh ? "飞书卡片通知 / Webhook / 自动创建 GitHub PR" : "Feishu Bot, Webhook & GitHub PR Publishers"}</h3>
-          <p>
-            {isZh
-              ? "在需求完成、任务完成、节点待人工评审或阻塞熔断时，自动推送通知或创建 PR。"
-              : "Deliver notifications or open GitHub PRs on completion, human review gates, or blocked runs."}
-          </p>
-        </div>
-
-        <form className="integration-create-form" onSubmit={handleCreatePublisher}>
-          <div className="settings-grid">
-            <label>
-              {isZh ? "发布器名称" : "Publisher name"}
-              <input
-                onChange={(event) => setPublisherName(event.target.value)}
-                placeholder={isZh ? "例如：研发群飞书通知" : "e.g. Team Feishu Alerts"}
-                required
-                type="text"
-                value={publisherName}
-              />
-            </label>
-            <label>
-              {isZh ? "发布器类型" : "Publisher type"}
-              <select
-                onChange={(event) =>
-                  setPublisherKind(event.target.value as PublisherKind)
-                }
-                value={publisherKind}
-              >
-                <option value="feishu-webhook">
-                  {isZh ? "飞书机器人 Webhook 卡片" : "Feishu Bot Webhook Card"}
-                </option>
-                <option value="webhook">
-                  {isZh ? "通用 HTTP Webhook" : "Generic HTTP Webhook"}
-                </option>
-                <option value="github-pr">
-                  {isZh ? "GitHub PR（基于本机 gh CLI）" : "GitHub PR (via gh CLI)"}
-                </option>
-              </select>
-            </label>
-            {publisherKind === "github-pr" ? (
-              <>
-                <label>
-                  {isZh ? "目标分支（baseBranch）" : "Base branch"}
-                  <input
-                    onChange={(event) => setPublisherBaseBranch(event.target.value)}
-                    placeholder="main"
-                    type="text"
-                    value={publisherBaseBranch}
-                  />
-                </label>
-                <label>
-                  {isZh ? "GitHub 仓库（可选 owner/repo）" : "GitHub repo (optional)"}
-                  <input
-                    onChange={(event) => setPublisherGithubRepo(event.target.value)}
-                    placeholder="owner/repo"
-                    type="text"
-                    value={publisherGithubRepo}
-                  />
-                </label>
-              </>
-            ) : (
+        {sectionHeader("workspace", "tasks",
+          isZh ? "执行环境" : "Execution environment",
+          isZh ? "本机 CLI、验证命令和 GitHub PR 使用项目工作目录。只收发消息无需配置目录。"
+            : "Local CLIs, verification commands and GitHub PRs use the project directory. Messaging alone needs no directory.",
+          isZh ? "配置环境" : "Configure")}
+        {project.workspacePath && <code>{project.workspacePath}</code>}
+        {renderEditor("workspace", isZh ? "执行环境" : "Execution environment", isZh ? "保存工作区设置" : "Save Workspace",
+          false, <>
+          <p className="form-helper">{isZh ? "是否自动执行由每条来源规则单独决定。" : "Each source controls whether its Requirements run automatically."}</p>
+          <ForgeForm id="editor-workspace-form" onSubmit={handleSaveProjectWorkspace}>
+            <div className="settings-grid">
               <label>
-                Webhook URL
-                <input
-                  onChange={(event) => setPublisherWebhookUrl(event.target.value)}
-                  placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
-                  required
-                  type="url"
-                  value={publisherWebhookUrl}
+                {isZh ? "本机 Git 仓库目录" : "Project workspace directory"}
+                <ForgeInput
+                  onChange={(event) => setWorkspacePath(event.target.value)}
+                  placeholder="/Users/you/workspace/my-repo"
+                  type="text"
+                  value={workspacePath}
                 />
               </label>
-            )}
-          </div>
-
-          <div className="publisher-events-picker">
-            <span className="studio-label">
-              {isZh ? "订阅事件" : "Subscribed events"}
-            </span>
-            <div className="publisher-events-grid">
-              {allPublisherEvents.map((ev) => (
-                <label className="loop-checkbox-row" key={ev}>
-                  <input
-                    checked={publisherEvents.includes(ev)}
-                    onChange={() => toggleEvent(ev)}
-                    type="checkbox"
-                  />
-                  <code>{ev}</code>
-                </label>
-              ))}
+              <label>
+                {isZh ? "项目默认执行方式" : "Default autonomy mode"}
+                <ForgeSelect
+                  onChange={(event) =>
+                    setAutonomyMode(event.target.value as AutonomyMode)
+                  }
+                  value={autonomyMode}
+                >
+                  <option value="manual">
+                    {isZh ? "手动" : "Manual"}
+                  </option>
+                  <option value="auto">
+                    {isZh ? "自动" : "Full Auto Loop"}
+                  </option>
+                </ForgeSelect>
+              </label>
             </div>
-          </div>
-
-          <div className="settings-actions settings-actions-end">
-            <button disabled={publisherEvents.length === 0} type="submit">
-              {isZh ? "添加发布器" : "Add Publisher"}
-            </button>
-          </div>
-        </form>
-
-        {publishers.length === 0 ? (
-          <p className="form-helper">
-            {isZh ? "当前项目尚未配置产物发布器。" : "No publishers configured yet."}
-          </p>
-        ) : (
-          <div className="integration-list">
-            {publishers.map((publisher) => (
-              <div className="integration-card" key={publisher.id}>
-                <div className="integration-card-main">
-                  <div className="integration-card-title">
-                    <strong>{publisher.name}</strong>
-                    <span className="loop-pill tone-info">{publisher.kind}</span>
-                  </div>
-                  <div className="integration-events-row">
-                    {publisher.events.map((ev) => (
-                      <code key={ev}>{ev}</code>
-                    ))}
-                  </div>
-                  {publisher.lastResult ? (
-                    <span className="local-cli-version">
-                      {isZh ? "最近推送成功：" : "Last delivered: "}
-                      {publisher.lastResult}
-                    </span>
-                  ) : null}
-                  {publisher.lastError ? (
-                    <span className="loop-error-text">
-                      {isZh ? "最近失败：" : "Last error: "}
-                      {publisher.lastError}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="integration-card-actions">
-                  <button
-                    className="button-secondary"
-                    onClick={() => void handleTestPublisher(publisher)}
-                    type="button"
-                  >
-                    {isZh ? "测试推送" : "Test"}
-                  </button>
-                  <button
-                    className="button-secondary"
-                    onClick={() => void handleDeletePublisher(publisher.id)}
-                    type="button"
-                  >
-                    {isZh ? "删除" : "Delete"}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+          </ForgeForm>
+        </>)}
       </section>
+      {confirmation && createPortal(
+        <ForgeDialog open title={confirmation.title} closeLabel={isZh ? "关闭" : "Close"}
+          onClose={() => setConfirmation(null)}
+          footer={<>
+            <ForgeButton onClick={() => setConfirmation(null)}>{cancel}</ForgeButton>
+            <ForgeButton variant={confirmation.danger ? "danger" : "ember"} onClick={() => {
+              setConfirmation(null);
+              void confirmation.run();
+            }}>{confirmation.label}</ForgeButton>
+          </>}>
+          {confirmation.message}
+        </ForgeDialog>, document.body
+      )}
+    </div>
+  );
+}
+
+function WebhookConnection({ trigger, origin, isZh }: { trigger: ProjectTrigger; origin: string; isZh: boolean }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  return (
+    <div className="integration-webhook-info">
+      <code>POST {origin}/api/triggers/{trigger.id}/webhook</code>
+      <p>{trigger.kind === "github"
+        ? (isZh ? "将密钥填入 GitHub Webhook 的 Secret，选择 JSON 格式。" : "Use JSON and set the GitHub webhook Secret.")
+        : (isZh ? "使用 JSON 请求，并在 X-Forge-Trigger-Secret 请求头中传入密钥。" : "Send JSON with the secret in the X-Forge-Trigger-Secret header.")}</p>
+      <ForgeButton size="sm" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(trigger.secret);
+          setCopied(true);
+        } catch {
+          setCopied(false);
+        }
+      }}>{isZh ? "复制密钥" : "Copy secret"}</ForgeButton>
+      {copied !== null && <small role="status">{copied
+        ? (isZh ? "密钥已复制" : "Secret copied")
+        : (isZh ? "复制失败，请检查剪贴板权限。" : "Check clipboard permissions and retry.")}</small>}
     </div>
   );
 }

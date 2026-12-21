@@ -310,7 +310,7 @@ describe("Task Board", () => {
     );
   });
 
-  it("keeps empty task board lanes quiet without repeating mascot artwork", () => {
+  it("omits empty lanes until the board is opened", () => {
     const markup = renderToStaticMarkup(
       <App
         initialProjects={[
@@ -340,7 +340,7 @@ describe("Task Board", () => {
       />
     );
 
-    expect(markup).toContain("lane-empty-quiet");
+    expect(markup).not.toContain('class="task-column"');
     expect(markup).not.toContain("mascot-cue-lane");
   });
 
@@ -587,7 +587,7 @@ describe("Task Board", () => {
     ]);
   });
 
-  it("renders Task Board Requirement filters", () => {
+  it("lists requirements before opening the global board", () => {
     const timestamp = "2026-06-14T00:00:00.000Z";
     const markup = renderToStaticMarkup(
       <App
@@ -630,8 +630,8 @@ describe("Task Board", () => {
       />
     );
 
-    expect(markup).toContain('class="task-board-toolbar"');
-    expect(markup).toContain("All");
+    expect(markup).not.toContain('class="task-board-toolbar"');
+    expect(markup).toContain('class="workflow-choices"');
     expect(markup).toContain("Requirement");
     expect(markup).toContain("First Requirement");
     expect(markup).toContain("Second Requirement");
@@ -738,7 +738,7 @@ describe("Task Board", () => {
     }
   });
 
-  it("shows a run-all action for generated Tasks", () => {
+  it("scopes the default batch action to the selected requirement", () => {
     const timestamp = "2026-06-14T00:00:00.000Z";
     const markup = renderToStaticMarkup(
       <App
@@ -807,7 +807,8 @@ describe("Task Board", () => {
       />
     );
 
-    expect(markup).toContain(">Run all</button>");
+    expect(markup).toContain(">Run tasks for this requirement</button>");
+    expect(markup).not.toContain(">Run all</button>");
   });
 
   it("does not show Workflow template controls for a running Task", () => {

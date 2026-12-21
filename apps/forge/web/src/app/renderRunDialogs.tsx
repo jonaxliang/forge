@@ -1,3 +1,4 @@
+import { ForgeButton, ForgeForm, ForgeSelect } from "@forge/ui";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { parseWorkflowDefinition } from "../features/workflows/templates";
 import { getOrderedWorkflowRuns } from "../features/workflows/runs";
@@ -93,15 +94,15 @@ export function renderRunDialogs(
               </h2>
               <p>{t.workspace.chooseWorkflowRunExecutorsHelp}</p>
             </div>
-            <button
+            <ForgeButton variant="custom"
               className="button-secondary modal-close"
               onClick={() => setWorkflowRunExecutorDialog(null)}
               type="button"
             >
               {t.workspace.cancelRequirementEdit}
-            </button>
+            </ForgeButton>
           </div>
-          <form
+          <ForgeForm
             className="decomposition-start-form"
             onSubmit={handleStartTaskWorkflowRun}
           >
@@ -116,7 +117,7 @@ export function renderRunDialogs(
               {activeWorkflowRunTemplate.nodes.map((node) => (
                 <label key={node.id}>
                   {t.workspace.workflowNodeExecutorLabel}: {node.id}
-                <select
+                <ForgeSelect
                   onChange={(event) =>
                     setWorkflowRunExecutorDialog((currentDialog) =>
                       currentDialog
@@ -141,13 +142,13 @@ export function renderRunDialogs(
                       {option.label}
                     </option>
                   ))}
-                </select>
+                </ForgeSelect>
               </label>
             ))}
             <div className="decomposition-dialog-actions">
-              <button type="submit">{t.workspace.startRun}</button>
+              <ForgeButton variant="ember" type="submit">{t.workspace.startRun}</ForgeButton>
             </div>
-          </form>
+          </ForgeForm>
         </MotionModalPanel>
       </MotionModalBackdrop>
     );
@@ -177,20 +178,20 @@ export function renderRunDialogs(
               </h2>
               <p>{activeRequirementAcceptanceRequirement.title}</p>
             </div>
-            <button
+            <ForgeButton variant="custom"
               className="button-secondary modal-close"
               onClick={() => setRequirementAcceptanceDialogRequirementId("")}
               type="button"
             >
               {t.workbench.close}
-            </button>
+            </ForgeButton>
           </div>
 
           <div className="task-acceptance-panel requirement-acceptance-panel">
             <div className="task-acceptance-heading">
               <span>{activeRequirementAcceptanceFinalTask.title}</span>
               {activeRequirementAcceptanceArtifact?.output ? (
-                <button
+                <ForgeButton variant="custom"
                   aria-label={`Preview ${activeRequirementAcceptanceArtifact.label}`}
                   className="artifact-file-button artifact-file-button-md"
                   onClick={() =>
@@ -217,7 +218,7 @@ export function renderRunDialogs(
                     {activeRequirementAcceptanceArtifact.label ||
                       t.workspace.finalArtifactLabel}
                   </span>
-                </button>
+                </ForgeButton>
               ) : (
                 <strong>
                   {activeRequirementAcceptanceArtifact?.label ||
@@ -234,8 +235,8 @@ export function renderRunDialogs(
             </p>
             <div className="task-acceptance-actions">
               {activeRequirementAcceptanceRun ? (
-                <button
-                  className="button-secondary"
+                <ForgeButton
+                  variant="secondary"
                   onClick={() =>
                     setWorkflowRunDetailDialog({
                       taskId: activeRequirementAcceptanceFinalTask.id,
@@ -246,11 +247,11 @@ export function renderRunDialogs(
                   type="button"
                 >
                   {t.workspace.viewNodeArtifacts}
-                </button>
+                </ForgeButton>
               ) : null}
               {activeRequirementAcceptanceRun ? (
-                <button
-                  className="button-secondary"
+                <ForgeButton
+                  variant="secondary"
                   onClick={() =>
                     handleRejectRequirementAcceptance(
                       activeRequirementAcceptanceFinalTask,
@@ -260,9 +261,9 @@ export function renderRunDialogs(
                   type="button"
                 >
                   {t.workspace.rejectAndRerun}
-                </button>
+                </ForgeButton>
               ) : null}
-              <button
+              <ForgeButton variant="ember"
                 onClick={() => {
                   void handleAcceptRequirement(
                     activeRequirementAcceptanceRequirement.id
@@ -271,7 +272,7 @@ export function renderRunDialogs(
                 type="button"
               >
                 {t.workspace.acceptRequirementOutput}
-              </button>
+              </ForgeButton>
             </div>
           </div>
         </MotionModalPanel>

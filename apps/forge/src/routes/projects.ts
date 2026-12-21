@@ -32,7 +32,7 @@ const updateProjectSchema = z.object({
   workspacePath: z.string().trim().nullable().optional()
 });
 
-export function registerProjectRoutes(api: Hono, { decompositionResults, projects, requirements, skills, triggers, publishers, tasks }: Services) {
+export function registerProjectRoutes(api: Hono, { automations, decompositionResults, projects, requirements, skills, triggers, publishers, tasks }: Services) {
   api.get("/projects", async (c) => {
     return c.json({ projects: await projects.listProjects() });
   });
@@ -109,6 +109,10 @@ export function registerProjectRoutes(api: Hono, { decompositionResults, project
     }
 
     try {
+      const scheduled = automations.list(projectId);
+      if (scheduled.some(item => automations.isRunning(item.id))) {
+        return c.json({ error: "Automation running" }, 409);
+      }
       const projectTasks = await tasks.listTasks(projectId);
       if (projectTasks.some(task => task.execution?.workspace || task.status === "running")) {
         return c.json({ error: "Stop running tasks and remove isolated worktrees first." }, 409);
@@ -143,6 +147,7 @@ export function registerProjectRoutes(api: Hono, { decompositionResults, project
       }
 
       await projects.deleteProject(projectId);
+      for (const item of scheduled) automations.remove(item.id);
 
       return c.body(null, 204);
     } catch (error) {

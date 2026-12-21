@@ -1,3 +1,4 @@
+import { ForgeCheckbox } from "@forge/ui";
 import type { ReactNode } from "react";
 
 function isSafeMarkdownUrl(url: string) {
@@ -220,7 +221,7 @@ export function renderMarkdownPreview(content: string) {
         <ul className="markdown-task-list" key={`tasks-${index}`}>
           {items.map((item, itemIndex) => (
             <li key={`${itemIndex}-${item.text}`}>
-              <input checked={item.checked} readOnly type="checkbox" />
+              <ForgeCheckbox checked={item.checked} readOnly />
               <span>{renderMarkdownInline(item.text, `task-${index}-${itemIndex}`)}</span>
             </li>
           ))}

@@ -45,25 +45,6 @@
   user-select: none;
 }
 
-.codex-trace-summary::-webkit-details-marker {
-  display: none;
-}
-
-.codex-trace-summary::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  margin-left: auto;
-  border-right: 1px solid var(--forge-ink-muted);
-  border-bottom: 1px solid var(--forge-ink-muted);
-  transform: rotate(45deg);
-  transition: transform var(--forge-duration-fast) var(--forge-ease);
-}
-
-.codex-trace-box[open] > .codex-trace-summary::after {
-  transform: rotate(225deg);
-}
-
 .codex-trace-summary-text {
   overflow: hidden;
   text-overflow: ellipsis;

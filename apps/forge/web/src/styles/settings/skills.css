@@ -90,7 +90,7 @@
   color: var(--forge-ink-heading);
 }
 
-.skill-library-toolbar span {
+.skill-library-toolbar > div:first-child span {
   color: var(--forge-ink-muted);
 }
 
