@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { createCliStreamAccumulator } from "../index.js";
 
 describe("CLI stream parser", () => {
+  it("keeps the model reported by Claude when its usage identifies one model", () => {
+    const acc = createCliStreamAccumulator("claude", true);
+    acc.pushChunk(JSON.stringify({
+      type: "result", usage: { input_tokens: 3, output_tokens: 5 },
+      modelUsage: { "resolved-model": { inputTokens: 3, outputTokens: 5 } }
+    }) + "\n");
+    expect(acc.flush().trace[0]?.usage).toEqual({ total: 8, model: "resolved-model" });
+  });
+
   it("displays only reported CLI token counts and costs", () => {
     for (const id of ["claude", "codex"] as const) {
       const acc = createCliStreamAccumulator(id, true);

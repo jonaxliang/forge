@@ -9,6 +9,7 @@ import { type ExecutorAssignment } from "../orchestration/task-workflow-runner.j
 import { runVerifyCommands } from "../execution/verify-runner.js";
 import { capturePreview, previewDir } from "../workspace/task-preview.js";
 import {
+  canRecheckTask,
   checkedDirectory,
   checkWorkspace,
   createTaskWorkspace,
@@ -24,8 +25,11 @@ import { readOnlyArgs } from "../execution/workflow-executor.js";
 import { runDirectTaskSchema } from "./task-inputs.js";
 import { type ExecutorResolver } from "../orchestration/executors.js";
 import { type Services } from "../server/services.js";
+import { classifyRequest, resolveTeamMode, routeSmartTeam } from "../orchestration/collaboration.js";
+import { loadRoutingHistory } from "../orchestration/routing-history.js";
 
 export function registerDirectTaskRoutes(api: Hono, {
+    coordinator,
     executionSettings,
     tasks,
     workflowRuns,
@@ -36,10 +40,15 @@ export function registerDirectTaskRoutes(api: Hono, {
     getProjectDefaults
   }: Services & ExecutorResolver) {
   const startingDirectories = new Set<string>();
+  function releaseDirectory(root: string) {
+    startingDirectories.delete(root);
+    coordinator?.release("directory:" + root);
+  }
 
   async function reserveDirectory(root: string) {
     const conflict = "Project directory in use. Wait or choose an isolated worktree.";
     if (startingDirectories.has(root)) throw new Error(conflict);
+    if (coordinator && !coordinator.claim("directory:" + root)) throw new Error(conflict);
     startingDirectories.add(root);
     try {
       for (const other of await tasks.listTasks()) {
@@ -48,7 +57,7 @@ export function registerDirectTaskRoutes(api: Hono, {
         if (path && await checkedDirectory(path).catch(() => null) === root) throw new Error(conflict);
       }
     } catch (error) {
-      startingDirectories.delete(root);
+      releaseDirectory(root);
       throw error;
     }
   }
@@ -93,12 +102,17 @@ export function registerDirectTaskRoutes(api: Hono, {
         const cwd = await checkedDirectory(ws?.path ?? directory);
         if (!ws && task.execution.directory && task.execution.directory !== cwd) throw new Error("Project directory changed.");
         const tree = ws ? await workspaceTree(ws.path) : await gitTreeIfAvailable(cwd);
-        const results = await (verifyCommandRunner ?? runVerifyCommands)({ cwd, commands: task.verifyCommands ?? [] });
+        const commands = task.verifyCommands ?? [];
+        const results = await (verifyCommandRunner ?? runVerifyCommands)({ cwd, commands });
+        if (results.length !== commands.length || results.some((result, i) => result.command !== commands[i])) {
+          throw new Error("Missing or mismatched verification result");
+        }
         const checks = results.map(({ command, passed, stdout, stderr }) => ({
           command, passed, stdout: stdout.slice(-8000), stderr: stderr.slice(-8000)
         }));
         if (tree && tree !== await workspaceTree(cwd)) throw new Error("Files changed during verification.");
-        const rechecked = results.length && results.every(r => r.passed) && !task.execution.previewSelector && task.execution.strategy === "quick";
+        if ((await tasks.getTask(task.id))?.updatedAt !== task.updatedAt) throw new Error("Task changed. Refresh before acceptance.");
+        const rechecked = results.length && results.every(r => r.passed) && canRecheckTask(task);
         await tasks.updateTask({ id: task.id, execution: { ...task.execution, checks,
           verifiedTree: rechecked ? tree : task.execution.verifiedTree } });
         if (["pending_acceptance", "completed"].includes(task.status) && results.some(r => !r.passed)) {
@@ -151,7 +165,7 @@ export function registerDirectTaskRoutes(api: Hono, {
       }
       return c.json({ ...patch, task: updated });
     } catch (error) { return c.json({ error: getErrorMessage(error) }, 409); }
-    finally { if (reserved) startingDirectories.delete(reserved); }
+    finally { if (reserved) releaseDirectory(reserved); }
   });
 
   api.post("/tasks/:id/run", async (c) => {
@@ -220,23 +234,39 @@ export function registerDirectTaskRoutes(api: Hono, {
         );
       }
 
-      const collaborationMode: TaskCollaborationMode =
-        resolvedCollaborators.length <= 1
-          ? "single"
-          : (payload.data.collaborationMode ?? task.collaborationMode) === "parallel"
-            ? "parallel"
-            : "sequential";
+      const collaborationMode: TaskCollaborationMode = resolveTeamMode(
+        payload.data.collaborationMode ?? task.collaborationMode, resolvedCollaborators);
+      if (collaborationMode === "development") {
+        if (execution.strategy !== "quick") throw new Error("Parallel development requires quick execution.");
+        execution.isolated = true;
+      }
       const readOnly = execution.strategy === "analysis" || execution.strategy === "plan";
       const verifyCommands = readOnly ? [] : payload.data.verifyCommands ?? task.verifyCommands ?? [];
-      const review = execution.strategy === "loop" || execution.strategy === "pair";
+      const request = [task.body, payload.data.feedback].join("\n");
+      const { category } = classifyRequest(request);
+      const history = collaborationMode === "smart" && resolvedCollaborators.length > 1 &&
+        category !== "complex" && resolvedCollaborators[0]?.collaborator.objective !== "speed" &&
+        !resolvedCollaborators.some(({ collaborator }) => collaborator.duty === "execute")
+        ? await loadRoutingHistory(tasks, workflowRuns, task, verifyCommands,
+            body => classifyRequest(body).category === category)
+        : undefined;
+      const smart = collaborationMode === "smart"
+        ? routeSmartTeam(resolvedCollaborators, request, readOnly, history)
+        : undefined;
+      if (smart && execution.strategy === "pair") throw new Error("Paired review requires a fixed team.");
+      const review = execution.strategy === "loop" || execution.strategy === "pair" || Boolean(smart?.reviewer);
+      for (const member of [smart?.planner, smart?.reviewer, smart?.onFailure]) {
+        if (member?.executor.executorType === "local-cli") readOnlyArgs(member.executor.localCliPreset);
+      }
       if (execution.strategy === "pair" && resolvedCollaborators.length !== 2) {
         throw new Error("Select exactly two models for paired review.");
       }
-      if (review && !resolvedExitEvaluator) throw new Error("Review evaluator unavailable.");
+      if ((review || smart?.onFailure) && !resolvedExitEvaluator) throw new Error("Review evaluator unavailable.");
       const local = resolvedCollaborators.some(entry => entry.executor.executorType === "local-cli");
       for (const [index, { executor }] of resolvedCollaborators.entries()) {
         if (executor.executorType === "local-cli" &&
-          (readOnly || collaborationMode === "parallel" || (review && (execution.strategy !== "pair" || index === 1)))) {
+          (readOnly || executor.access === "read" || collaborationMode === "parallel" ||
+            (execution.strategy === "loop" && !smart?.reviewer) || (execution.strategy === "pair" && index === 1))) {
           readOnlyArgs(executor.localCliPreset);
         }
       }
@@ -258,7 +288,8 @@ export function registerDirectTaskRoutes(api: Hono, {
           task = await tasks.updateTask({ id: task.id, execution });
         }
       }
-      const maxRetries = payload.data.maxRetries ?? (review ? 2 : verifyCommands.length > 0 ? 1 : 0);
+      const maxRetries = payload.data.maxRetries ?? Math.max(
+        review ? 2 : verifyCommands.length > 0 || smart?.onFailure ? 1 : 0, smart?.upgrades.length ?? 0);
       const existingWorkflowRuns = await workflowRuns.listWorkflowRunsWithNodes(task.id);
       if (execution.workspace) {
         const ws = execution.workspace;
@@ -273,8 +304,8 @@ export function registerDirectTaskRoutes(api: Hono, {
       execution.preview = await capturePreview(execution, "before");
       const conversationHistory: DirectChatHistoryTurn[] = [...(execution.context ?? [])];
       let matchedResumeSessionId: string | null = null;
-      const primaryExecutor =
-        collaborationMode === "single" ? resolvedCollaborators[0]?.executor : null;
+      const primaryExecutor = collaborationMode === "single" || (smart && resolvedCollaborators.length === 1)
+        ? resolvedCollaborators[0]?.executor : null;
       const canResumePrimaryCli =
         primaryExecutor?.executorType === "local-cli" &&
         (primaryExecutor.localCliPreset === "claude" ||
@@ -300,15 +331,20 @@ export function registerDirectTaskRoutes(api: Hono, {
             .find((nodeRun) => Boolean(nodeRun.output?.trim()));
         const assistantText = assistantNode?.output?.trim() ?? "";
 
-        if (canResumePrimaryCli && primaryExecutor) {
+        if (canResumePrimaryCli && primaryExecutor && runIndex === existingWorkflowRuns.length - 1) {
           const executeNode = existingNodeRuns.find((nodeRun) => nodeRun.nodeId === "execute");
           const prevAssignment = (
             existingRun.executorAssignments as Record<string, ExecutorAssignment | undefined>
           )?.execute;
           if (
             executeNode?.sessionId &&
+            existingNodeRuns.length === 1 && executeNode.attemptCount === 1 &&
             prevAssignment?.executorType === "local-cli" &&
             prevAssignment.localCliPreset === primaryExecutor.localCliPreset &&
+            prevAssignment.model === primaryExecutor.model &&
+            prevAssignment.effort === primaryExecutor.effort &&
+            prevAssignment.access === primaryExecutor.access &&
+            (prevAssignment.role ?? null) === (primaryExecutor.role ?? null) &&
             (prevAssignment.modelConfigId ?? null) ===
               (primaryExecutor.modelConfigId ?? null)
           ) {
@@ -327,6 +363,7 @@ export function registerDirectTaskRoutes(api: Hono, {
       const { directWorkflow, executorAssignments } = buildDirectTaskWorkflowPlan({
         collaborationMode: execution.strategy === "pair" ? "single" : collaborationMode,
         collaborators: resolvedCollaborators,
+        smart,
         conversationHistory,
         feedback: payload.data.feedback ?? (execution.parentId ? task.title : undefined),
         maxRetries,
@@ -335,9 +372,11 @@ export function registerDirectTaskRoutes(api: Hono, {
         task,
         verifyCommands
       });
-      if (review) {
+      if (smart?.onFailure) executorAssignments.failureReviewer = { ...smart.onFailure.executor, access: "read" };
+      if (smart?.reviewer) executorAssignments.reviewer = { ...smart.reviewer.executor, access: "read" };
+      if (review || smart?.onFailure) {
         const exit = directWorkflow.nodes.at(-1)!.exit;
-        exit.review = "model";
+        if (review) exit.review = "model";
         exit.criteria = [
           "Check the implementation against the task and inspect the actual changes when available.",
           "Check regressions, verification evidence and unresolved risks. Give actionable feedback for any failure."
@@ -400,7 +439,7 @@ export function registerDirectTaskRoutes(api: Hono, {
     } catch (error) {
       return c.json({ error: getErrorMessage(error) }, 400);
     } finally {
-      if (reservedRoot) startingDirectories.delete(reservedRoot);
+      if (reservedRoot) releaseDirectory(reservedRoot);
     }
   });
 }

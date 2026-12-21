@@ -17,6 +17,18 @@ import {
 } from "./providers.js";
 import { generateText, streamText } from "ai";
 import { type LocalCliExecutionResult } from "./local-cli-runner.js";
+import type { ExecutorAssignment } from "../orchestration/workflow-runner-types.js";
+
+function cliArgs(preset: LocalCliPresetId, args?: string, effort?: ExecutorAssignment["effort"]) {
+  if (!effort) return args;
+  if (preset !== "codex" && preset !== "claude") throw new Error("Unsupported CLI reasoning effort.");
+  const flag = preset === "codex" ? `-c model_reasoning_effort=${effort}` : `--effort ${effort}`;
+  return [args, flag].filter(Boolean).join(" ");
+}
+
+function apiOptions(effort: ExecutorAssignment["effort"], temperature: number) {
+  return effort ? { providerOptions: { openai: { reasoningEffort: effort } } } : { temperature };
+}
 
 type TaskWorkflowNodeExecutionRequestInput = {
   node: Parameters<TaskWorkflowNodeExecutor>[0]["node"];
@@ -62,7 +74,7 @@ export function buildTaskWorkflowNodeExecutionRequest({
   return {
     prompt: JSON.stringify({
       task: {
-        body: task.body,
+        body: workflowFile.id === "direct-task" && node.instruction?.text?.includes(task.body) ? undefined : task.body,
         title: task.title
       },
       workflow: {
@@ -76,6 +88,7 @@ export function buildTaskWorkflowNodeExecutionRequest({
         inputArtifacts: resolveWorkflowNodeInputArtifacts({
           node,
           nodeRuns,
+          workflowFile,
           workflow
         }),
         inputs: node.inputs,
@@ -126,7 +139,7 @@ export async function executeTaskWorkflowNodeWithExecutor(
     const presetId = (executor.localCliPreset ||
       effectiveSettings.defaultLocalCliPreset ||
       "custom") as LocalCliPresetId;
-    const readOnly = workflowFile.id === "direct-task" && (
+    const readOnly = executor.access === "read" || workflowFile.id === "direct-task" && (
       task.execution?.strategy === "analysis" || task.execution?.strategy === "plan" || node.type === "parallel-agent"
     );
     const supportsStreamJson = presetId === "claude" || presetId === "codex";
@@ -140,7 +153,7 @@ export async function executeTaskWorkflowNodeWithExecutor(
       runLocalCli({
         commandOverride: effectiveSettings.localCliCommandOverride || undefined,
         cwd: workspacePath ?? undefined,
-        extraArgs: readOnly ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined,
+        extraArgs: cliArgs(presetId, readOnly ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined, executor.effort),
         model: effectiveSettings.localCliModel || undefined,
         onProgress: onProgress
           ? (snapshot) => {
@@ -188,16 +201,16 @@ export async function executeTaskWorkflowNodeWithExecutor(
       output: normalizeArtifactOutput(result.stdout),
       sessionId: result.sessionId ?? null,
       trace: [...(result.trace ?? []).map(item => item.usage
-        ? { ...item, usage: { ...item.usage, model: effectiveSettings.localCliModel || undefined } }
+        ? { ...item, usage: { ...item.usage, model: item.usage.model || effectiveSettings.localCliModel || undefined } }
         : item), ...(resumed ? [{ id: "resumed", kind: "status" as const, status: "succeeded" as const, title: "Session resumed" }] : [])]
     };
   }
 
-  function withUsage(text: string, total: number | undefined) {
+  function withUsage(text: string, total: number | undefined, model?: string) {
     return {
       output: normalizeArtifactOutput(text),
       trace: [{ id: "usage", kind: "status" as const, status: "succeeded" as const,
-        usage: total === undefined ? undefined : { total, model: effectiveSettings.modelName },
+        usage: total === undefined ? undefined : { total, model: model || effectiveSettings.modelName },
         title: "Tokens · " + (total ?? "—") }]
     };
   }
@@ -208,7 +221,7 @@ export async function executeTaskWorkflowNodeWithExecutor(
       model: createPlanningLanguageModel(effectiveSettings),
       prompt: executionRequest.prompt,
       system: executionRequest.system,
-      temperature: 0.2
+      ...apiOptions(executor?.effort, 0.2)
     });
     let accumulated = "";
     for await (const delta of streamed.textStream) {
@@ -216,18 +229,18 @@ export async function executeTaskWorkflowNodeWithExecutor(
       onProgress({ output: accumulated });
     }
     const finalText = accumulated || (await streamed.text);
-    return withUsage(finalText, (await streamed.totalUsage).totalTokens);
+    return withUsage(finalText, (await streamed.totalUsage).totalTokens, (await streamed.response)?.modelId);
   }
 
-  const { text, totalUsage } = await generateText({
+  const { text, totalUsage, response } = await generateText({
     abortSignal: signal,
     model: createPlanningLanguageModel(effectiveSettings),
     prompt: executionRequest.prompt,
     system: executionRequest.system,
-    temperature: 0.2
+    ...apiOptions(executor?.effort, 0.2)
   });
 
-  return withUsage(text, totalUsage?.totalTokens);
+  return withUsage(text, totalUsage?.totalTokens, response?.modelId);
 }
 
 export async function evaluateTaskWorkflowNodeExit(
@@ -241,7 +254,9 @@ export async function evaluateTaskWorkflowNodeExit(
   const reviewWorkspace = input.task.execution?.workspace;
   const changes = reviewWorkspace ? await taskPatch(reviewWorkspace, "diff") : null;
   const evalPrompt = buildExitEvaluationPrompt({
-    criteria: input.node.exit.criteria,
+    criteria: input.executor?.role
+      ? [...input.node.exit.criteria, `Review focus: ${input.executor.role}`]
+      : input.node.exit.criteria,
     nodeDescription: input.node.description,
     nodeId: input.node.id,
     nodeType: input.node.type,
@@ -258,9 +273,11 @@ export async function evaluateTaskWorkflowNodeExit(
     const result = await runLocalCli({
       commandOverride: effectiveSettings.localCliCommandOverride || undefined,
       cwd: input.workspacePath ?? undefined,
-      extraArgs: input.task.mode === "direct" ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined,
+      extraArgs: cliArgs(presetId, input.task.mode === "direct" || input.executor.access === "read"
+        ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined, input.executor.effort),
+      streamJson: presetId === "codex" || presetId === "claude",
       model: effectiveSettings.localCliModel || undefined,
-      permissionMode: input.task.mode === "direct" ? "default" : effectiveSettings.localCliPermissionMode,
+      permissionMode: input.task.mode === "direct" || input.executor.access === "read" ? "default" : effectiveSettings.localCliPermissionMode,
       presetId,
       prompt: evalPrompt.prompt,
       signal: input.signal,
@@ -268,7 +285,11 @@ export async function evaluateTaskWorkflowNodeExit(
       timeoutMs: Math.max(30, effectiveSettings.nodeTimeoutSeconds) * 1000
     });
 
-    return parseExitEvaluationResponse(result.stdout);
+    const usage = result.trace?.find(item => item.usage)?.usage;
+    return {
+      ...parseExitEvaluationResponse(result.stdout),
+      usage: { totalTokens: usage?.total, model: usage?.model || effectiveSettings.localCliModel || undefined }
+    };
   }
 
   if (!isModelConfigured(effectiveSettings)) {
@@ -280,22 +301,26 @@ export async function evaluateTaskWorkflowNodeExit(
     };
   }
 
-  const { text } = await generateText({
+  const { text, totalUsage, response } = await generateText({
     abortSignal: input.signal,
     model: createPlanningLanguageModel(effectiveSettings),
     prompt: evalPrompt.prompt,
     system: evalPrompt.system,
-    temperature: 0
+    ...apiOptions(input.executor?.effort, 0)
   });
 
-  return parseExitEvaluationResponse(text);
+  return {
+    ...parseExitEvaluationResponse(text),
+    usage: { totalTokens: totalUsage?.totalTokens, model: response?.modelId || effectiveSettings.modelName }
+  };
 }
 
 function resolveWorkflowNodeInputArtifacts({
   node,
   nodeRuns,
+  workflowFile,
   workflow
-}: Pick<TaskWorkflowNodeExecutionRequestInput, "node" | "nodeRuns" | "workflow">) {
+}: Pick<TaskWorkflowNodeExecutionRequestInput, "node" | "nodeRuns" | "workflow" | "workflowFile">) {
   const nodeRunByNodeId = new Map(
     nodeRuns
       .filter(
@@ -308,12 +333,13 @@ function resolveWorkflowNodeInputArtifacts({
   );
 
   return node.inputs.flatMap((input) => {
-    if (!input.startsWith("artifact:")) {
+    if (!input.startsWith("artifact:") && workflowFile.id !== "direct-task") {
       return [];
     }
 
     const sourceNode = workflow.nodes.find((candidate) =>
-      candidate.outputs.some((output) => getWorkflowNodeOutputLabel(output) === input)
+      candidate.outputs.some((output) => getWorkflowNodeOutputLabel(output) === input ||
+        ("artifact" in output && output.artifact === input))
     );
     const sourceNodeRun = sourceNode ? nodeRunByNodeId.get(sourceNode.id) : null;
 

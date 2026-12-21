@@ -6,6 +6,7 @@ import { MascotLaneEmpty, getNodeRunTone, type StatusTone } from "../../shared/c
 import { formatManagementTimestamp } from "../../shared/time";
 import { getOrderedWorkflowRuns, getWorkflowTemplateDisplayName } from "../workflows";
 import { areTaskDependenciesSatisfied, canStartTaskWorkflow } from "./board";
+import { getStatusText } from "./task-presentation";
 
 const taskStatuses = [
   "init",
@@ -110,22 +111,17 @@ export function TaskBoard({
       eyebrow={t.workspace.taskDetails} closeLabel={t.workbench.close} onClose={close}>
       <div className="task-card-header">
         <div>
-          <p>{task.body}</p>
-          <p>
-            {t.workspace.sourceLabel}{" "}
-            {sourceRequirement ??
-              task.requirementId}
-          </p>
-          <p>
-            {t.workspace.executorLabel}{" "}
-            {task.executorLabel}
-          </p>
-          {dependencyLabels.length > 0 ? (
-            <p>
-              {t.workspace.taskDependenciesLabel}{" "}
-              {dependencyLabels.join(", ")}
-            </p>
-          ) : null}
+          {task.body && task.body.trim() !== task.title.trim() && <p>{task.body}</p>}
+          <dl className="workflow-task-meta">
+            <dt>{t.workspace.sourceLabel}</dt>
+            <dd>{sourceRequirement ?? task.requirementId}</dd>
+            <dt>{t.workspace.executorLabel}</dt>
+            <dd>{task.executorLabel}</dd>
+            {dependencyLabels.length > 0 && <>
+              <dt>{t.workspace.taskDependenciesLabel}</dt>
+              <dd>{dependencyLabels.join(", ")}</dd>
+            </>}
+          </dl>
         </div>
         <StatusBadge tone={getTaskStatusTone(task.status)}>
           {t.taskStatus[task.status]}
@@ -212,7 +208,7 @@ export function TaskBoard({
                     <div className="run-group-title">
                       <span>{t.workspace.workflowRun}</span>
                       <strong>
-                        {run.workflowRun.status}
+                        {getStatusText(run.workflowRun.status, t.locale === "zh")}
                       </strong>
                     </div>
                     <span className="run-group-scope">
@@ -262,7 +258,7 @@ export function TaskBoard({
                             {nodeRun.nodeId}
                           </span>
                           <strong className="node-run-status">
-                            {nodeRun.status}
+                            {getStatusText(nodeRun.status, t.locale === "zh")}
                           </strong>
                         </div>
                       );

@@ -6,24 +6,21 @@
   background: var(--forge-surface-base);
 }
 
+.project-artifact-list { gap: 0; }
 .project-artifact-row {
-  border: 1px solid var(--forge-border-default);
-  border-radius: var(--forge-radius-card);
-  background: var(--forge-surface-raised);
-  box-shadow: var(--forge-specular-top);
-  padding: 12px 14px;
-  transition:
-    border-color var(--forge-duration-fast) var(--forge-ease),
-    background var(--forge-duration-fast) var(--forge-ease);
-}
-
-.project-artifact-row:hover {
-  border-color: var(--forge-border-strong);
-  background: var(--forge-surface-hover);
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  border-top: 1px solid var(--forge-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 0;
 }
 
 .project-artifact-meta {
   color: var(--forge-ink-muted);
+  gap: 4px 16px;
+  overflow-wrap: anywhere;
+  padding-inline-start: 42px;
 }
 
 .artifact-file-button {
@@ -57,11 +54,21 @@
   font-weight: 650;
 }
 
-.project-artifact-format {
-  border: 1px solid var(--forge-info-border);
-  background: var(--forge-info-bg);
-  color: var(--forge-info-fg);
-  font-weight: 650;
+.project-artifact-main .project-artifact-file {
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.project-artifact-file .artifact-file-name {
+  font-size: 15px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.project-artifact-file .artifact-file-extension {
+  border: 0;
+  color: var(--forge-ink-secondary);
+  background: var(--forge-surface-raised);
 }
 
 .artifact-preview-backdrop {

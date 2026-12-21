@@ -6,6 +6,17 @@ import {
 } from "./port-guard.js";
 
 describe("port-guard", () => {
+  it.each([[18666, "--forge-bootstrap"], [19761, "--forge-daemon"]] as const)("protects the managed process on port %i even in auto mode", async (port, flag) => {
+    const killProcess = vi.fn();
+    const result = await ensurePortAvailable({
+      port, mode: "auto", killProcess, errorLog: vi.fn(),
+      isPortFree: async () => false,
+      findOccupants: () => [{ pid: 42, command: "node", args: "node dist/index.js " + flag }]
+    });
+    expect(result.reason).toBe("bootstrap_protected");
+    expect(killProcess).not.toHaveBeenCalled();
+  });
+
   it("resolves port conflict mode from env and cli flags", () => {
     expect(resolvePortConflictMode({}, [])).toBe("prompt");
     expect(resolvePortConflictMode({ FORGE_AUTO_KILL_PORT: "1" }, [])).toBe("auto");
@@ -23,7 +34,7 @@ describe("port-guard", () => {
     ).toBe(true);
     expect(
       isForgeServerProcess({
-        args: "python3 -m http.server 3001",
+        args: "python3 -m http.server 8666",
         command: "python3",
         pid: 101
       })
@@ -43,7 +54,7 @@ describe("port-guard", () => {
       },
       log: vi.fn(),
       mode: "prompt",
-      port: 3001,
+      port: 8666,
       promptConfirm: async () => true,
       sleep: async () => {}
     });
@@ -61,7 +72,7 @@ describe("port-guard", () => {
       killProcess: killMock,
       log: vi.fn(),
       mode: "prompt",
-      port: 3001,
+      port: 8666,
       promptConfirm: async () => false,
       sleep: async () => {}
     });
@@ -84,7 +95,7 @@ describe("port-guard", () => {
       },
       log: vi.fn(),
       mode: "prompt",
-      port: 3001,
+      port: 8666,
       sleep: async () => {}
     });
     expect(forgeResult.ready).toBe(true);
@@ -93,13 +104,13 @@ describe("port-guard", () => {
     const otherResult = await ensurePortAvailable({
       errorLog: vi.fn(),
       findOccupants: () => [
-        { args: "postgres -p 3001", command: "postgres", pid: 5002 }
+        { args: "postgres -p 8666", command: "postgres", pid: 5002 }
       ],
       isInteractive: false,
       isPortFree: async () => false,
       killProcess: otherKill,
       mode: "prompt",
-      port: 3001,
+      port: 8666,
       sleep: async () => {}
     });
     expect(otherResult.ready).toBe(false);

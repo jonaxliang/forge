@@ -306,6 +306,7 @@ label {
 .project-switcher-control {
   display: inline-flex;
   align-items: center;
+  height: 36px;
   width: 100%;
   gap: 0;
   border: 1px solid var(--forge-border-default);
@@ -314,19 +315,36 @@ label {
   overflow: hidden;
 }
 
-.project-create-button {
+.project-create-button,
+.project-manage-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
   width: 34px;
   min-width: 34px;
-  min-height: 36px;
+  height: 100%;
+  min-height: 0;
   padding: 0;
   border: none;
-  border-right: 1px solid var(--forge-border-subtle);
   border-radius: 0;
   background: transparent;
-  color: var(--forge-accent);
+  color: var(--forge-ink-muted);
   box-shadow: none;
   flex-shrink: 0;
 }
+
+.project-create-button { color: var(--forge-accent); }
+.project-create-button::after,
+.project-manage-button::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  width: 1px;
+  background: var(--forge-border-default);
+}
+.project-create-button::after { right: 0; }
+.project-manage-button::before { left: 0; }
 
 .project-create-button:hover:not(:disabled) {
   background: var(--forge-accent-soft);
@@ -339,8 +357,8 @@ label {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  height: 36px;
-  min-height: 36px;
+  height: 100%;
+  min-height: 0;
   border: none;
   border-radius: 0;
   background: transparent;
@@ -348,23 +366,6 @@ label {
   font-size: 13px;
   font-weight: 600;
   padding: 0 24px 0 10px;
-}
-
-.project-manage-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  min-width: 34px;
-  min-height: 36px;
-  padding: 0;
-  border: none;
-  border-left: 1px solid var(--forge-border-subtle);
-  border-radius: 0;
-  background: transparent;
-  color: var(--forge-ink-muted);
-  box-shadow: none;
-  flex-shrink: 0;
 }
 
 .project-manage-button:hover:not(:disabled) {
@@ -379,8 +380,8 @@ label {
 }
 
 .project-manage-icon {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   display: block;
 }
 

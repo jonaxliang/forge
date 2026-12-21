@@ -117,7 +117,7 @@ export function buildSuggestedBranchName(activeTaskTitle?: string | null): strin
   return `feat/task-${stamp}`;
 }
 
-function renderColorizedDiff(diffText: string) {
+export function renderColorizedDiff(diffText: string) {
   const lines = diffText.split(/\r?\n/);
   return (
     <div className="git-diff-code" role="region" aria-label="Unified diff">

@@ -128,15 +128,20 @@ export function createWorkflowRunRepository(
         if (!at || !trace) continue;
         try {
           const items = JSON.parse(trace) as NodeRun["trace"];
-          const entry = items?.find(item => item.id === "usage" && item.kind === "status");
-          if (!entry) continue;
-          // Older CLI and Model API runs only persisted the display title.
-          const counts = entry.title.split(" · ").slice(1)
-            .filter(part => /^(?:[↑↓] )?\d+$/.test(part));
-          const total = entry.usage?.total ?? (counts.length
-            ? counts.reduce((sum, part) => sum + Number(part.replace(/^[↑↓] /, "")), 0) : undefined);
-          if (typeof total === "number" && Number.isSafeInteger(total) && total >= 0) {
-            result.push({ taskId, at, total, model: entry.usage?.model });
+          const seen = new Set<string>();
+          for (const entry of items ?? []) {
+            if (entry?.kind !== "status" || seen.has(entry.id)) continue;
+            let total = entry.usage?.total;
+            // Older CLI and Model API runs only persisted the display title.
+            if (total === undefined && entry.id === "usage" && typeof entry.title === "string") {
+              const counts = entry.title.split(" · ").slice(1)
+                .filter(part => /^(?:[↑↓] )?\d+$/.test(part));
+              if (counts.length) total = counts.reduce((sum, part) => sum + Number(part.replace(/^[↑↓] /, "")), 0);
+            }
+            if (typeof total === "number" && Number.isSafeInteger(total) && total >= 0) {
+              seen.add(entry.id);
+              result.push({ taskId, at, total, model: entry.usage?.model });
+            }
           }
         } catch {
           // Ignore unreadable legacy traces.

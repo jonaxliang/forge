@@ -18,12 +18,14 @@ import { type Services } from "../server/services.js";
 import { type WorkflowStarter } from "./workflow-start.js";
 
 export function createRequirementLoop({
+    coordinator,
     executionSettings,
     decompositionResults,
     dispatchProjectPublishers,
     requirements,
     realtimeEvents,
     tasks,
+    workflowRuns,
     workflowFiles,
     planner,
     getExecutorAssignment,
@@ -118,11 +120,17 @@ export function createRequirementLoop({
       ...questions.map((question) => `- ${question}`)
     ].join("\n");
 
-    return requirements.updateRequirementStatus({
+    const failed = await requirements.updateRequirementStatus({
       errorMessage,
       id: input.requirement.id,
       status: "decomposition_failed"
     });
+    if (!failed.autoLoop || failed.loopStatus !== "running") return failed;
+    const waiting = await requirements.updateRequirementLoop({
+      id: failed.id, loopStatus: "waiting_human"
+    });
+    realtimeEvents.publish({ requirement: waiting, type: "requirement.updated" });
+    return waiting;
   }
 
   async function handlePlannedDecomposition(input: {
@@ -161,6 +169,8 @@ export function createRequirementLoop({
     settings: ExecutionSettings;
     workflowFile: WorkflowFileMetadata;
   }) {
+    const key = "planning:" + input.requirement.id;
+    if (coordinator && !coordinator.claim(key)) return;
     void (async () => {
       try {
         const projectDefaults = await getProjectDefaults(input.requirement);
@@ -193,6 +203,8 @@ export function createRequirementLoop({
           requirement: failed,
           type: "requirement.updated"
         });
+      } finally {
+        coordinator?.release(key);
       }
     })();
   }
@@ -205,6 +217,7 @@ export function createRequirementLoop({
       requested.add(key);
       return requirements.getRequirement(requirementId);
     }
+    if (coordinator && !coordinator.claim(key)) return requirements.getRequirement(requirementId);
     advancing.add(key);
     try {
       let result;
@@ -216,6 +229,7 @@ export function createRequirementLoop({
     } finally {
       advancing.delete(key);
       requested.delete(key);
+      coordinator?.release(key);
     }
   }
 
@@ -300,9 +314,17 @@ export function createRequirementLoop({
     const refreshedTasks = accepted.tasks;
     if (accepted.closed) {
       const finishedLoop = accepted.requirement;
+      const latest = await workflowRuns.listLatestWorkflowRuns(refreshedTasks.map(task => task.id));
+      const byTask = new Map(latest.map(entry => [entry.workflowRun.taskId, entry]));
+      const details = refreshedTasks.map(task => {
+        const run = byTask.get(task.id);
+        if (!run || run.workflowRun.status !== "succeeded") return `- ${task.title}: no successful latest run`;
+        const recorded = run.nodeRuns.filter(node => node.status === "succeeded" && node.verificationOutput).length;
+        return `- ${task.title}: verification records for ${recorded}/${run.nodeRuns.length} nodes (${run.workflowRun.id})`;
+      });
       await dispatchProjectPublishers({
         branchSlug: finishedLoop.title,
-        details: refreshedTasks.map((t) => `- ${t.title}`).join("\n"),
+        details: details.join("\n"),
         event: "requirement.completed",
         projectId: finishedLoop.projectId,
         summary: `Requirement "${finishedLoop.title}" completed (${refreshedTasks.length} tasks).`,

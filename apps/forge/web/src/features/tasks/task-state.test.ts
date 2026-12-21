@@ -23,6 +23,17 @@ const empty = { tasks: [], workflowRunsByTaskId: {}, deletedIds: new Set<string>
 const initial = reduce(empty, { type: "merge", tasks: [task], runs: { task: [run] } });
 
 describe("task synchronization", () => {
+  it("accepts restores via SSE and fresh snapshots, ignoring pre-delete snapshots", () => {
+    const deleted = reduce(initial, { type: "task.deleted", taskId: task.id });
+    const restored = { ...task, updatedAt };
+    const snapshot = { type: "merge" as const, tasks: [restored], baseline: deleted.tasks };
+    expect(reduce(deleted, { ...snapshot, deletedAtStart: initial.deletedIds }).tasks).toEqual([]);
+    expect(reduce(deleted, { ...snapshot, deletedAtStart: deleted.deletedIds }).tasks).toEqual([restored]);
+    const live = reduce(deleted, { type: "task.restored", task: restored });
+    expect(live.tasks).toEqual([restored]);
+    expect(live.deletedIds.has(task.id)).toBe(false);
+  });
+
   it("merges HTTP and SSE creation in both orders and keeps run history", () => {
     const creation = { type: "task.created", task } as const;
     const generated = { type: "merge" as const, tasks: [task] };

@@ -1,12 +1,33 @@
 import { type TaskCollaborationMode, type TaskCollaborator } from "@forge/db";
 import { type Hono } from "hono";
 import { getErrorMessage } from "../shared/errors.js";
-import { checkedDirectory, checkWorkspace, workspaceTree } from "../workspace/task-workspace.js";
+import { z } from "zod";
+import { acceptanceChanges, canRecheckTask, checkedDirectory, checkWorkspace, workspaceTree } from "../workspace/task-workspace.js";
 import { createDirectTaskSchema, updateDirectTaskSchema } from "./task-inputs.js";
 import { type ExecutorResolver } from "../orchestration/executors.js";
 import { type Services } from "../server/services.js";
+import { resolveTeamMode } from "../orchestration/collaboration.js";
 
-export function registerTaskRoutes(api: Hono, { executionSettings, tasks, dispatchProjectPublishers, resolveTaskCollaborators, getProjectDefaults }: Services & ExecutorResolver) {
+export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projects, dispatchProjectPublishers, resolveTaskCollaborators, getProjectDefaults }: Services & ExecutorResolver) {
+  api.use("/projects/:projectId/deleted-tasks/*", async (c, next) => {
+    const projectId = c.req.param("projectId");
+    if (!(await projects.listProjects()).some(project => project.id === projectId)) {
+      return c.json({ error: "Project not found" }, 404);
+    }
+    return next();
+  });
+
+  api.get("/projects/:projectId/deleted-tasks", async (c) => {
+    const deleted = await tasks.listDeletedDirectTasks(c.req.param("projectId"));
+    return c.json({ tasks: deleted.map(({ id, title, deletedAt }) => ({ id, title, deletedAt })) });
+  });
+
+  api.post("/projects/:projectId/deleted-tasks/:id/restore", async (c) => {
+    const task = await tasks.restoreDirectTask(c.req.param("projectId"), c.req.param("id"));
+    if (!task) return c.json({ error: "Deleted Task not found" }, 404);
+    return c.json({ task });
+  });
+
   api.post("/tasks", async (c) => {
     const payload = createDirectTaskSchema.safeParse(
       await c.req.json().catch(() => null)
@@ -31,19 +52,18 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, dispat
         projectDefaults
       );
       const primary = resolvedCollaborators[0]!;
-      const collaborationMode: TaskCollaborationMode =
-        resolvedCollaborators.length <= 1
-          ? "single"
-          : payload.data.collaborationMode === "parallel"
-            ? "parallel"
-            : "sequential";
+      const collaborationMode = resolveTeamMode(payload.data.collaborationMode, resolvedCollaborators);
+      if ((collaborationMode === "development" && payload.data.strategy !== "quick") ||
+          (collaborationMode === "smart" && payload.data.strategy === "pair")) {
+        throw new Error("Incompatible collaboration mode and task strategy.");
+      }
       const executorLabel =
         resolvedCollaborators.length > 1
           ? resolvedCollaborators.map((entry) => entry.collaborator.label).join(" + ")
           : primary.executor.executorLabel;
       const task = await tasks.createDirectTask({
         execution: {
-          strategy: payload.data.strategy, isolated: payload.data.isolated, pending: [],
+          strategy: payload.data.strategy, isolated: collaborationMode === "development" || payload.data.isolated, pending: [],
           snapshot: payload.data.snapshot ?? true, setupCommand: payload.data.setupCommand,
           previewUrl: payload.data.previewUrl, previewSelector: payload.data.previewSelector
         },
@@ -113,12 +133,7 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, dispat
           projectDefaults
         );
         const primary = resolvedCollaborators[0]!;
-        const collaborationMode: TaskCollaborationMode =
-          resolvedCollaborators.length <= 1
-            ? "single"
-            : (payload.data.collaborationMode ?? existing.collaborationMode) === "parallel"
-              ? "parallel"
-              : "sequential";
+        const collaborationMode = resolveTeamMode(payload.data.collaborationMode ?? existing.collaborationMode, resolvedCollaborators);
         executorPatch = {
           collaborationMode,
           collaborators: resolvedCollaborators.map((entry) => entry.collaborator),
@@ -180,37 +195,57 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, dispat
         return c.json({ error: "Task not found" }, 404);
       }
 
-      if (!task.execution?.workspace && task.execution?.directory && task.execution.verifiedTree) {
-        const root = await checkedDirectory((await getProjectDefaults(task))?.workspacePath);
-        if (root !== task.execution.directory || task.execution.verifiedTree !== await workspaceTree(root)) {
-          return c.json({ error: "Project changed. Run verification before acceptance." }, 409);
-        }
-      }
-      if (task.execution?.workspace) {
-        await checkWorkspace(task.execution.workspace, (await getProjectDefaults(task))?.workspacePath);
-        if (task.execution.verifiedTree !== await workspaceTree(task.execution.workspace.path)) {
-          return c.json({ error: "Code changed since verification. Run again before acceptance." }, 409);
-        }
-      }
       if (task.execution?.pending.length) return c.json({ error: "Resolve pending instructions first." }, 409);
       if (task.status !== "pending_acceptance") {
         return c.json({ error: "Task is not pending acceptance" }, 409);
       }
 
+      const body = await c.req.text();
+      const input = z.object({ reviewedRevision: z.string().min(1).optional() }).strict()
+        .safeParse(body === "" ? {} : await c.req.json().catch(() => null));
+      if (!input.success) return c.json({ error: "Invalid acceptance request" }, 400);
+      const execution = task.execution;
+      const ws = execution?.workspace;
+      const verified = execution?.verifiedTree;
+      let reviewedTree: string | undefined;
+      if (ws || (execution?.directory && verified)) {
+        const directory = (await getProjectDefaults(task))?.workspacePath;
+        if (ws) await checkWorkspace(ws, directory);
+        const path = ws?.path ?? await checkedDirectory(directory);
+        if (!ws && path !== execution?.directory) return c.json({ error: "Project directory changed." }, 409);
+        if (!verified) return c.json({ error: "Run again to verify this version." }, 409);
+        const current = await workspaceTree(path);
+        if (current !== verified) {
+          const quick = canRecheckTask(task);
+          const commands = task.verifyCommands?.length;
+          const { manual, ...changes } = await acceptanceChanges(path, verified, current,
+            quick && !commands && !ws?.applied ? ws?.base : undefined);
+          const revision = [task.updatedAt, verified, current].join("/");
+          if (!manual || input.data.reviewedRevision !== revision) {
+            return c.json({
+              error: "Code changed since verification. Review changes before acceptance.",
+              review: { ...changes, revision, action: manual ? "manual" : quick && commands ? "verify" : "rerun" }
+            }, 409);
+          }
+          if (await workspaceTree(path) !== current) return c.json({ error: "Task changed. Refresh before acceptance." }, 409);
+          reviewedTree = current;
+        }
+      }
+      if (input.data.reviewedRevision && !reviewedTree) {
+        return c.json({ error: "Task changed. Refresh before acceptance." }, 409);
+      }
       const acceptedTask = await tasks.updateTaskStatus({
-        expectedUpdatedAt: task.updatedAt,
         id: task.id,
+        expectedUpdatedAt: task.updatedAt,
+        reviewedTree,
         status: "completed"
       });
 
       if (acceptedTask.mode === "direct") {
-        const execution = task.execution;
-        const ws = execution?.workspace;
-        const verified = execution?.verifiedTree;
         await dispatchProjectPublishers({
           event: "task.accepted", title: task.title, projectId: task.projectId,
           summary: "Direct Task accepted.", branchSlug: task.id,
-          delivery: ws && verified && !execution?.snapshot
+          delivery: ws && verified && !execution?.snapshot && !reviewedTree
             ? { tree: verified, base: ws.base, root: ws.root } : undefined
         });
       }

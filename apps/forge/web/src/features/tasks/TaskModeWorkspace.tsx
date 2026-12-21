@@ -1,15 +1,18 @@
 import { userError } from "../../shared/user-error";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { getMessages } from "../../i18n";
 import {
+  AcceptanceReviewRequired, taskWorkspaceAction, type AcceptanceReview,
   acceptTask, cancelTaskWorkflowRun, deleteDirectTask, getProjectGitStatus,
   listTaskWorkflowRuns, runDirectTask, submitTaskFeedback,
   type DetectedLocalCli, type ExecutionSettings, type Project, type ProjectGitStatus,
   type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
-import { ForgeAlert, ForgeButton } from "@forge/ui";
+import { ForgeAlert, ForgeButton, ForgeDialog } from "@forge/ui";
 import { useViewTransition } from "../../shared/components/Motion";
 import { TaskReview } from "./TaskReview";
-import { GitChangesPanel } from "../workspace";
+import { GitChangesPanel, renderColorizedDiff } from "../workspace";
 import { TaskThreadHeader } from "./TaskThreadHeader";
 import { TaskModelSwitcher, useTaskModelSwitcher } from "./TaskModelSwitcher";
 import { TaskWorkspaceBar } from "./TaskWorkspaceBar";
@@ -93,6 +96,8 @@ export function TaskModeWorkspace({
 
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState<TaskNotice>(null);
+  const [review, setReview] = useState<(AcceptanceReview & { id: string; refreshed: boolean }) | null>(null);
+  const labels = getMessages(locale).taskViews;
 
   // Workspace directory & Git Changes state
   const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null);
@@ -227,6 +232,7 @@ export function TaskModeWorkspace({
   }
 
   function handleOpenNewTaskCanvas() {
+    setReview(null);
     setIsComposingNew(true);
     setNotice(null);
     setTimeout(() => {
@@ -235,6 +241,7 @@ export function TaskModeWorkspace({
   }
 
   function handleSelectTaskThread(taskId: string) {
+    setReview(null);
     setIsComposingNew(false);
     setSelectedTaskId(taskId);
     setNotice(null);
@@ -275,16 +282,41 @@ export function TaskModeWorkspace({
     }
   }
 
-  async function handleAcceptTask(task: Task) {
+  async function handleAcceptTask(task: Task, revision?: string) {
     setTaskBusy(task.id, true);
+    setNotice(null);
     try {
-      const accepted = await acceptTask(task.id);
+      const accepted = await acceptTask(task.id, "", revision);
+      setReview(null);
       onTaskUpdated(accepted);
     } catch (error) {
+      if (error instanceof AcceptanceReviewRequired) {
+        setReview({ ...error.review, id: task.id, refreshed: Boolean(revision) });
+        return;
+      }
+      setReview(null);
       setNotice({
         tone: "danger",
         text: userError(error, locale, isZh ? "验收任务失败" : "Failed to accept task")
       });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
+  async function resolveReview(task: Task, changes: AcceptanceReview) {
+    if (changes.action === "manual") return handleAcceptTask(task, changes.revision);
+    setReview(null);
+    if (changes.action === "rerun") return handleRunTask(task);
+    setTaskBusy(task.id, true);
+    try {
+      const result = await taskWorkspaceAction(task.id, "verify");
+      onTaskUpdated(result.task);
+      setNotice(result.results?.length && result.results.every(check => check.passed)
+        ? { tone: "success", text: labels.passedChecks }
+        : { tone: "danger", text: labels.failedChecks });
+    } catch (error) {
+      setNotice({ tone: "danger", text: userError(error, locale, labels.failedChecks) });
     } finally {
       setTaskBusy(task.id, false);
     }
@@ -330,6 +362,9 @@ export function TaskModeWorkspace({
   return (
     <div className="codex-workspace" data-testid="task-mode-workspace">
       <TaskList
+        modelChoices={modelChoices}
+        busyTaskIds={busyTaskIds}
+        onDelete={handleDeleteTask}
         automations={<Automations project={project} locale={locale} templates={templates}
           version={automationVersion + (reconnectVersion ?? 0)} models={modelChoices} />}
         isZh={isZh}
@@ -424,6 +459,30 @@ export function TaskModeWorkspace({
                     {notice.text}
                   </ForgeAlert>
                 ) : null}
+
+                {review?.id === selectedTask.id && selectedTask.status === "pending_acceptance" && createPortal(
+                  <ForgeDialog key={review.revision} open size="lg" title={labels.changesTitle}
+                    eyebrow={selectedTask.title} closeLabel={labels.closeChanges}
+                    onClose={() => setReview(null)}
+                    footer={<>
+                      <ForgeButton onClick={() => setReview(null)}>{labels.closeChanges}</ForgeButton>
+                      <ForgeButton variant="ember" disabled={busyTaskIds.has(selectedTask.id)}
+                        onClick={() => void resolveReview(selectedTask, review)}>
+                        {review.action === "manual" ? labels.manualAccept :
+                          review.action === "verify" ? labels.verifyNow : labels.rerunNow}
+                      </ForgeButton>
+                    </>}>
+                    <div className="acceptance-changes">
+                      {review.refreshed && <p role="alert">{labels.changedAgain}</p>}
+                      <div>{review.action === "manual" ? labels.manualHint :
+                        review.action === "verify" ? labels.verifyHint : labels.rerunHint}</div>
+                      {review.action === "verify" && <code>{selectedTask.verifyCommands?.join(" · ")}</code>}
+                      <strong>{review.files.join(" · ")}</strong>
+                      {review.truncated && <div>{labels.incompleteDiff}</div>}
+                      {renderColorizedDiff(review.diff)}
+                    </div>
+                  </ForgeDialog>, document.body
+                )}
 
                 <TaskConversation
                   scope={scope}

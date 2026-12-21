@@ -71,6 +71,7 @@ export type TaskEnvironment = {
   previewSelector?: string;
 };
 export type ProjectTaskDefaults = TaskEnvironment & {
+  collaborators?: TaskCollaborator[];
   strategy: TaskStrategy;
   isolated: boolean;
   commands: string;
@@ -428,6 +429,16 @@ export type CreateTasksFromDecompositionResultInput = Pick<
 export type TaskMode = "workflow" | "direct";
 
 export type TaskCollaborator = {
+  model?: string;
+  effort?: "low" | "medium" | "high";
+  access?: "read" | "write";
+  tier?: "fast" | "standard" | "powerful";
+  scope?: string[];
+  objective?: "cost" | "balanced" | "speed" | "quality";
+  tokenBudget?: number;
+  maxUpgrades?: number;
+  condition?: "always" | "risk" | "failure";
+  duty?: "plan" | "execute" | "review";
   id: string;
   executorType: ExecutorType;
   localCliPreset?: string | null;
@@ -515,6 +526,8 @@ export type TaskRepository = {
     input: CreateTasksFromDecompositionResultInput
   ): Promise<Task[]>;
   deleteTask(id: string): Promise<void>;
+  listDeletedDirectTasks(projectId: string): Promise<Task[]>;
+  restoreDirectTask(projectId: string, id: string): Promise<Task | null>;
   deleteTasksForRequirement(requirementId: string): Promise<void>;
   getTask(id: string): Promise<Task | null>;
   listTasksForRequirement(requirementId: string): Promise<Task[]>;
@@ -522,7 +535,11 @@ export type TaskRepository = {
   listTaskIds(projectId?: string): Promise<string[]>;
   listTasks(projectId?: string): Promise<Task[]>;
   updateTask(input: UpdateTaskInput): Promise<Task>;
-  updateTaskStatus(input: { id: string; status: TaskStatus; expectedUpdatedAt?: string }): Promise<Task>;
+  updateTaskStatus(input: {
+    id: string; status: TaskStatus;
+    expectedUpdatedAt?: string;
+    reviewedTree?: string;
+  }): Promise<Task>;
 };
 
 export type WorkflowRun = {

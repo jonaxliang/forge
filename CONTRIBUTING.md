@@ -8,7 +8,7 @@ pnpm install --frozen-lockfile
 pnpm start
 ```
 
-Open http://localhost:3001. For watch mode use `pnpm --filter @forge/forge dev` instead.
+Open http://localhost:8666. For watch mode use `pnpm --filter @forge/forge dev` instead.
 Both commands serve the Web app and API together. Check for active work before restarting.
 
 ## Develop and verify

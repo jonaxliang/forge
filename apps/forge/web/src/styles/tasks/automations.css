@@ -5,13 +5,14 @@
   overflow-wrap: anywhere;
 }
 .automation-content p { margin: 0; white-space: pre-wrap; line-height: 1.6; }
-.automation-content small { color: var(--forge-text-secondary); }
+.automation-content small { color: var(--forge-ink-muted); font-size: 12px; line-height: 1.5; }
 .automation-card {
-  background: var(--forge-surface-inset);
-  border: 1px solid var(--forge-border-default);
-  border-radius: var(--forge-radius-card);
-  padding: 14px;
+  border-top: 1px solid var(--forge-border-subtle);
+  padding: 12px 0 4px;
+  gap: 6px;
 }
+.automation-card strong { color: var(--forge-ink-heading); font-size: 15px; }
+.automation-card p { color: var(--forge-ink-secondary); font-size: 13px; }
 .automation-card section { border-top: 1px solid var(--forge-border-subtle); padding-top: 10px; }
 .automation-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .automation-actions label { min-width: 0; max-width: 100%; font-size: 12.5px; font-weight: 600; }

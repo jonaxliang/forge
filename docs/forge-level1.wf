@@ -1,0 +1,74 @@
+name: Forge 自举开发
+version: "1.1"
+inputs:
+  - { id: task, type: task, required: true }
+skills:
+  - { id: planning, ref: "skill:implementation-planning" }
+  - { id: coding, ref: "skill:code-change" }
+  - { id: verification, ref: "skill:verification" }
+  - { id: review, ref: "skill:code-review" }
+agents:
+  - { id: planner, role: implementation-planner }
+  - { id: coder, role: software-engineer }
+  - { id: tester, role: verification-engineer }
+  - { id: reviewer, role: code-reviewer }
+artifacts:
+  - { id: plan, type: markdown, path: plan.md }
+  - { id: changes, type: markdown, path: changes.md }
+  - { id: verification, type: report, path: verification.md }
+  - { id: review, type: report, path: review.md }
+nodes:
+  - id: plan
+    type: implementation-plan
+    uses: ["skill:planning"]
+    inputs: [task]
+    instruction:
+      text: 只读检查 AGENTS.md、调用方、测试和已有改动。确认项目目录是 Forge 源码仓库，标明已有改动和冲突。禁止访问 .forge、重启服务、提交或推送。
+    outputs: [{ artifact: plan }]
+    exit:
+      maxRetries: 1
+      review: none
+      criteria: [列出工作树、改动范围、验收条件和验证命令。]
+      retryInstruction: 补充缺失的执行边界和验证步骤。
+  - id: implement
+    type: code-change
+    dependsOn: [plan]
+    uses: ["skill:coding"]
+    inputs: [task, "artifact:plan"]
+    instruction:
+      text: 仅在项目目录按 AGENTS.md 实施最小修改和测试。若计划有阻塞、目录不符或改动冲突则停止并说明。禁止访问 .forge、重启服务、提交或推送。
+    outputs: [{ artifact: changes }]
+    exit:
+      maxRetries: 0
+      review: none
+      criteria: [逐文件说明实际修改及未完成项。]
+      retryInstruction: 先核对当前差异再修正遗漏。
+  - id: verify
+    type: test-and-typecheck
+    dependsOn: [implement]
+    uses: ["skill:verification"]
+    inputs: [task, "artifact:plan", "artifact:changes"]
+    instruction:
+      text: 在项目目录执行相关测试和 git diff --check，按影响范围运行 pnpm lint、typecheck、test、build。只用隔离测试数据，不改源码、不访问 .forge、不操作在线服务。阻塞时说明原因。
+    outputs: [{ artifact: verification }]
+    exit:
+      maxRetries: 0
+      review: none
+      criteria: [记录命令、结果及未验证项，明确标出失败或阻塞。]
+      retryInstruction: 复核失败原因并重新验证。
+  - id: review
+    type: code-review
+    dependsOn: [verify]
+    uses: ["skill:review"]
+    inputs: [task, "artifact:plan", "artifact:changes", "artifact:verification"]
+    instruction:
+      text: 只读审查实际差异和新增文件，核对验收条件。禁止访问 .forge、重启服务、提交或推送。若有阻塞、验证失败或关键覆盖缺失，明确建议退回。
+    outputs: [{ artifact: review }]
+    humanReview:
+      required: true
+      reason: 由负责人核对差异与验证结果，决定是否接受。
+    exit:
+      maxRetries: 0
+      review: human
+      criteria: [列出问题位置、剩余风险和验收建议。]
+      retryInstruction: 对照反馈重新审查当前差异。

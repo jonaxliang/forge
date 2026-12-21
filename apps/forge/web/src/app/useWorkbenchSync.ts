@@ -32,7 +32,7 @@ export function useWorkbenchSync(
       requirements, refreshPlanning, setSelectedRequirementWorkflowId,
       setSelectedDecompositionExecutorValue
     },
-    board: { tasks, refreshTasks, setAttentionInboxItems }
+    board: { tasks, refreshTasks, setAttentionInboxItems, workspaceVersion, reconnectVersion }
   }: Pick<WorkbenchState, "navigation" | "templates" | "projects" | "settings" | "planning" | "board">
 ) {
   async function refreshLocalClis() {
@@ -79,6 +79,26 @@ export function useWorkbenchSync(
   useEffect(() => {
     void refreshLocalClis();
   }, []);
+
+  useEffect(() => {
+    if (!workspaceVersion && !reconnectVersion) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void listProjects().then(next => {
+        if (!active) return;
+        setProjects(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+        setSelectedProjectId(current => next.some(p => p.id === current) ? current : next[0]?.id ?? "");
+      }).catch(() => {});
+      void getExecutionSettings().then(next => { if (active) setExecutionSettings(next); }).catch(() => {});
+      void listWorkflowFiles().then(next => { if (active) setWorkflowFiles(next); }).catch(() => {});
+      void listSkills(selectedProjectId).then(next => { if (active) setSkills(next); }).catch(() => {});
+      void refreshPlanning().catch(() => {});
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [workspaceVersion, reconnectVersion, selectedProjectId]);
 
   useEffect(() => {
     void refreshAttentionInbox(selectedProjectId || null);

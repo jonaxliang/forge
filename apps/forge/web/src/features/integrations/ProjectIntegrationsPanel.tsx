@@ -341,7 +341,7 @@ export function ProjectIntegrationsPanel({
   const origin =
     typeof window !== "undefined" && window.location?.origin
       ? window.location.origin
-      : "http://localhost:3001";
+      : "http://localhost:8666";
 
 
   const prWarning = isZh

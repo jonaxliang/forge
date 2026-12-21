@@ -14,6 +14,12 @@ export function getStatusTone(
 export function getStatusText(status: string, isZh: boolean): string {
   if (!isZh) return status.replaceAll("_", " ");
   switch (status) {
+    case "idle":
+      return "未开始";
+    case "waiting":
+      return "等待中";
+    case "reviewing":
+      return "待评审";
     case "todo":
     case "init":
     case "queued":
@@ -30,8 +36,9 @@ export function getStatusText(status: string, isZh: boolean): string {
     case "blocked":
       return "阻塞";
     case "cancelled":
-    case "skipped":
       return "已中止";
+    case "skipped":
+      return "已跳过";
     default:
       return status;
   }
@@ -39,15 +46,15 @@ export function getStatusText(status: string, isZh: boolean): string {
 
 export function getTaskProtocolKind(task: Task): ExecutorProtocolKind {
   if ((task.collaborators?.length ?? 1) > 1 && task.collaborationMode !== "single") {
-    return task.collaborationMode === "parallel" ? "parallel" : "handoff";
+    return task.collaborationMode === "parallel" || task.collaborationMode === "development" ? "parallel" : "handoff";
   }
   return task.executorType === "local-cli" ? "local-cli" : "model-api";
 }
 
 export function renderTaskModelSummary(task: Task): string {
   if (task.collaborators && task.collaborators.length > 1) {
-    const joiner = task.collaborationMode === "parallel" ? " ∥ " : " → ";
-    return task.collaborators.map((c) => c.label).join(joiner);
+    const joiner = task.collaborationMode === "smart" ? " · " : task.collaborationMode === "sequential" ? " → " : " ∥ ";
+    return task.collaborators.map((c) => c.model || c.label).join(joiner);
   }
   return task.executorLabel.replace(/^(Local CLI|Model API)\s*·\s*/, "");
 }

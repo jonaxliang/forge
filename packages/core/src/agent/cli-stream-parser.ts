@@ -460,13 +460,15 @@ export class CliStreamAccumulator {
     if (typeof usage?.output_tokens === "number") parts.push("↓ " + usage.output_tokens);
     if (typeof event.total_cost_usd === "number") parts.push("$" + event.total_cost_usd.toFixed(4));
     if (!parts.length) return false;
+    const models = event.modelUsage && typeof event.modelUsage === "object" ? Object.keys(event.modelUsage) : [];
+    const model = typeof event.model === "string" ? event.model : models.length === 1 ? models[0] : undefined;
     const total = [usage?.input_tokens, usage?.output_tokens, usage?.cache_creation_input_tokens,
       usage?.cache_read_input_tokens].reduce<number>((sum, count) =>
         sum + (typeof count === "number" ? count : 0), 0);
     return this.upsertTraceItem({
       id: "usage", kind: "status", title: "Tokens · " + parts.join(" · "), status: "succeeded",
       usage: typeof usage?.input_tokens === "number" || typeof usage?.output_tokens === "number"
-        ? { total } : undefined
+        ? { total, ...(model ? { model } : {}) } : undefined
     });
   }
 

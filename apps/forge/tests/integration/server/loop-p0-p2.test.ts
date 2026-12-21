@@ -218,6 +218,9 @@ nodes:
     expect(publishCalls).toHaveLength(1);
     expect(publishCalls[0].url).toBe("https://open.feishu.cn/hook/demo");
     expect(publishCalls[0].body).toContain("End-to-End Loop Feature");
+    expect(publishCalls[0].body).toContain("Task 1: verification records for 1/1 nodes");
+    expect(publishCalls[0].body).toContain("Task 2: verification records for 1/1 nodes");
+    expect(publishCalls[0].body).not.toContain("Delivered via Local CLI");
   });
 
   it("handles GitHub webhook trigger, Attention Inbox for humanReview, and review approval", async () => {

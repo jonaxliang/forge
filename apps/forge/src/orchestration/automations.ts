@@ -118,9 +118,18 @@ export function createAutomations(services: Services & ExecutorResolver) {
       finishedAt: null, status: "running", unread: false,
       result: { summary: "", findings: [], mode: item.config.mode }
     };
-    if (!automations.start(run, scheduledAt && nextAt(item.config.intervalMinutes, scheduledAt.getTime()))) return false;
+    const key = "automation:" + item.id;
+    if (services.coordinator && !services.coordinator.claim(key)) return false;
+    let started = false;
+    try {
+      started = automations.start(run, scheduledAt && nextAt(item.config.intervalMinutes, scheduledAt.getTime()));
+      if (!started) return false;
+    } finally {
+      if (!started) services.coordinator?.release(key);
+    }
     changed(item.projectId);
-    void execute(item, run).catch(() => console.error("Automation persistence or notification failed"));
+    void execute(item, run).catch(() => console.error("Automation persistence or notification failed"))
+      .finally(() => services.coordinator?.release(key));
     return true;
   }
 

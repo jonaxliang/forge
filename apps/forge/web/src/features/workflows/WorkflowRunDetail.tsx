@@ -4,6 +4,7 @@ import type { Messages } from "../../i18n/messages";
 import { MotionModalBackdrop, MotionModalPanel } from "../../shared/components/Motion";
 import { getNodeRunTone } from "../../shared/components/Feedback";
 import { formatManagementTimestamp } from "../../shared/time";
+import { getStatusText } from "../tasks";
 import { getWorkflowOutputLabel, getWorkflowTemplateDisplayName, parseWorkflowDefinition } from "./templates";
 import { getOrderedNodeRuns, getWorkflowRunProgress, getWorkflowRunNoProcessDetailsMessage } from "./runs";
 
@@ -46,14 +47,10 @@ export function WorkflowRunDetail({
       >
         <div className="modal-heading-row workflow-run-detail-header">
           <div>
-            <p className="eyebrow">{t.workspace.workflowRun}</p>
+            <p className="eyebrow">{t.workspace.workflowRunDetailsTitle}</p>
             <h2 id="workflow-run-detail-dialog-title">
-              {t.workspace.workflowRunDetailsTitle}
+              {task?.title ?? run.workflowRun.taskId}
             </h2>
-            <p>
-              {task?.title ??
-                run.workflowRun.taskId}
-            </p>
           </div>
           <ForgeButton variant="custom"
             className="button-secondary modal-close"
@@ -88,7 +85,7 @@ export function WorkflowRunDetail({
           <StatusBadge
             tone={getNodeRunTone(run.workflowRun.status)}
           >
-            {run.workflowRun.status}
+            {getStatusText(run.workflowRun.status, locale === "zh")}
           </StatusBadge>
           {run.workflowRun.status === "running" ? (
             <ForgeButton
@@ -119,7 +116,7 @@ export function WorkflowRunDetail({
               );
 
               return dependencyRun
-                ? `${dependencyId} · ${dependencyRun.status}`
+                ? `${dependencyId} · ${getStatusText(dependencyRun.status, locale === "zh")}`
                 : dependencyId;
             });
             const inputs = nodeDefinition?.inputs ?? [];
@@ -158,7 +155,7 @@ export function WorkflowRunDetail({
                       </span>
                     ) : null}
                     <StatusBadge tone={getNodeRunTone(nodeRun.status)}>
-                      {nodeRun.status}
+                      {getStatusText(nodeRun.status, locale === "zh")}
                     </StatusBadge>
                   </div>
                 </div>

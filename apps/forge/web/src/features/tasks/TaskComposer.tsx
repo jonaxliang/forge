@@ -2,7 +2,7 @@ import { goalStrategy } from "./goal-strategy";
 import {
   createDirectTask, runDirectTask, updateProject,
   type TaskStrategy, type TaskCollaborationMode, type Project, type ProjectGitStatus,
-  type ExecutionSettings, type Task, type WorkflowRunWithNodes
+  type ProjectTaskDefaults, type ExecutionSettings, type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
 import {
   ForgeAlert,
@@ -20,7 +20,7 @@ import { userError } from "../../shared/user-error";
 import { ForgeCatCompanion } from "../../shared/components/ForgeCatCompanion";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { useDraft } from "./task-drafts";
-import type { ModelChoice, useTaskModels } from "./task-models";
+import { choiceId, type ModelChoice, type useTaskModels } from "./task-models";
 
 function CodeWave({ hasPrompt }: { hasPrompt: boolean }) {
   const id = useId();
@@ -83,12 +83,12 @@ export function useTaskComposerDraft(
   localCliCount: number
 ) {
   const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const [defaults, setDefaults] = useState(() => project?.taskDefaults ?? {
+  const [defaults, setDefaults] = useState<ProjectTaskDefaults>(() => project?.taskDefaults ?? {
     strategy: "quick" as TaskStrategy, isolated: true, commands: "",
-    models: [] as string[], mode: "single" as TaskCollaborationMode
+    models: [] as string[], mode: "smart" as TaskCollaborationMode
   });
   const [strategy, setStrategy] = useState(defaults.strategy);
-  const [roles, setRoles] = useState<Record<string, string>>({});
+  const [members, setMembers] = useState(defaults.collaborators);
   const [isolated, setIsolated] = useState(defaults.isolated);
   const [snapshot, setSnapshot] = useState(project?.taskDefaults?.snapshot ?? true);
   const [setupCommand, setSetupCommand] = useState(project?.taskDefaults?.setupCommand ?? "");
@@ -146,7 +146,7 @@ export function useTaskComposerDraft(
 
   return {
     title: deriveTaskTitle(prompt, customTitle),
-    roles, setRoles,
+    members, setMembers,
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
     strategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
     setupCommand, setSetupCommand, previewUrl, setPreviewUrl, previewSelector, setPreviewSelector,
@@ -174,7 +174,7 @@ export function TaskComposer({
 }) {
   const isZh = locale === "zh";
   const { modelChoices, buildCollaboratorsPayload } = models;
-  const { roles, setRoles } = draft;
+  const { members, setMembers } = draft;
   const views = getMessages(locale).taskViews;
   const [automatic, setAutomatic] = useState(false);
   const {
@@ -194,20 +194,35 @@ export function TaskComposer({
   const selectedModels = selectedModelIds
     .map((id) => modelChoices.find((choice) => choice.id === id))
     .filter((choice): choice is ModelChoice => Boolean(choice));
-  const effectiveCollaborationMode: TaskCollaborationMode =
-    selectedModels.length <= 1
-      ? "single"
-      : collaborationMode === "parallel"
-        ? "parallel"
-        : "sequential";
+  const collaborators = members ?? buildCollaboratorsPayload(selectedModelIds);
+  const modeLabel = {
+    single: views.team,
+    smart: views.smart,
+    development: views.development,
+    parallel: isZh ? "并行" : "Parallel",
+    sequential: isZh ? "接力" : "Handoff"
+  }[collaborationMode];
+  const agentSummary = collaborators.map(member => member.model || member.label)
+    .join(collaborationMode === "sequential" ? " → " : collaborationMode === "smart" ? " · " : " ∥ ");
+  const pickerHint = collaborationMode === "parallel"
+    ? agentSummary + (isZh ? " → 首位汇总" : " → First agent synthesizes")
+    : agentSummary;
+  const primaryModel = selectedModels[0];
   const usesCli = selectedModels.some(model => model.executorType === "local-cli");
   const readOnly = strategy === "plan" || strategy === "analysis";
   const needsDirectory = usesCli || (!readOnly && Boolean(verifyCommandInput.trim()));
-  const useWorktree = needsDirectory && !readOnly && isolated && Boolean(gitStatus?.isGitRepo);
+  const useWorktree = needsDirectory && !readOnly && (isolated || collaborationMode === "development") && Boolean(gitStatus?.isGitRepo);
   const invalidPair = strategy === "pair" && selectedModels.length !== 2;
-  const teamError = invalidPair
+  const teamError = collaborationMode === "development" && !useWorktree
+    ? isZh ? "并行开发需要 Git 工作树和快速执行策略" : "Parallel development requires a Git worktree and Quick strategy"
+    : members && (members.length !== selectedModels.length ||
+        members.some((item, index) => choiceId(item) !== selectedModels[index]?.id))
+    ? isZh ? "请重新选择可用成员" : "Reselect available members"
+    : invalidPair
     ? isZh ? "配对评审需要两位 Agent" : "Paired review requires two agents"
-    : collaborationMode !== "single" && (selectedModels.length < 2 || selectedModels.some(model => !model.ready))
+    : collaborationMode === "smart" && selectedModels.some(model => !model.ready)
+      ? isZh ? "请配置可用的 Agent" : "Configure an available agent"
+    : collaborationMode !== "single" && collaborationMode !== "smart" && (selectedModels.length < 2 || selectedModels.some(model => !model.ready))
       ? isZh ? "请选择至少两位可用的 Agent" : "Select at least two available agents"
       : null;
 
@@ -236,8 +251,6 @@ export function TaskComposer({
         .split(/\r?\n/)
         .map((cmd) => cmd.trim())
         .filter(Boolean);
-      const collaborators = buildCollaboratorsPayload(selectedModelIds,
-        collaborationMode === "single" || strategy === "pair" ? undefined : roles);
       const primary = selectedModels[0]!;
 
       const created = await createDirectTask({
@@ -245,7 +258,7 @@ export function TaskComposer({
         isolated: useWorktree, snapshot, setupCommand: useWorktree ? setupCommand : "",
         previewUrl, previewSelector,
         body: trimmedBody,
-        collaborationMode: effectiveCollaborationMode,
+        collaborationMode,
         collaborators,
         executorType: primary.executorType,
         localCliPreset: primary.localCliPreset ?? null,
@@ -256,7 +269,7 @@ export function TaskComposer({
 
       onCreated(created);
       setPrompt("");
-      setRoles({});
+      setMembers(defaults.collaborators);
       setCustomTitle("");
       setVerifyCommandInput(defaults.commands);
       setAutomatic(false);
@@ -272,7 +285,7 @@ export function TaskComposer({
 
       if (runImmediately) {
         const started = await runDirectTask(created.id, {
-          collaborationMode: effectiveCollaborationMode,
+          collaborationMode,
           collaborators,
           executorType: primary.executorType,
           localCliPreset: primary.localCliPreset ?? null,
@@ -321,7 +334,7 @@ export function TaskComposer({
 
       <div className="codex-composer-dock">
         <ForgeCatCompanion
-          collaborationMode={effectiveCollaborationMode}
+          collaborationMode={collaborationMode}
           isFocused={isPromptFocused}
           isSubmitting={isSubmitting}
           isZh={isZh}
@@ -330,9 +343,7 @@ export function TaskComposer({
         />
 
         <ForgeForm
-          className={`codex-composer-card${
-            isPromptFocused ? " is-focused" : ""
-          }${isSubmitting ? " is-submitting" : ""}`}
+          className={`codex-composer-card${isSubmitting ? " is-submitting" : ""}`}
           onSubmit={handleComposerSubmit}
         >
           <div className="codex-composer-input-wrap">
@@ -361,14 +372,18 @@ export function TaskComposer({
           <div className="codex-composer-footer">
             <div className="composer-pickers">
               <ForgeButton variant="custom" type="button" aria-haspopup="dialog" disabled={isSubmitting} aria-expanded={panel === "models" || panel === "pair"} data-testid="agent-picker"
+                data-forge-hint={pickerHint || undefined}
                 onClick={event => { event.currentTarget.focus(); setPanel("models"); }}>
-                <ModelLogo brand={collaborationMode === "single"
-                  ? selectedModels[0]?.localCliPreset ?? selectedModels[0]?.modelProvider : undefined}
+                <ModelLogo brand={primaryModel?.localCliPreset ?? primaryModel?.modelProvider}
                   fallback={<WorkspaceIcon name="tasks" />} />
-                <span>{collaborationMode !== "single"
-                  ? `${collaborationMode === "parallel" ? (isZh ? "并行" : "Parallel") : (isZh ? "接力" : "Handoff")} · ${selectedModels.length}`
-                  : selectedModels[0]?.label ?? (isZh ? "选择模型" : "Select model")}</span>
-                {collaborationMode === "single" && `· ${views.team}`}
+                {selectedModels.length > 1 ? (
+                  <span>{modeLabel} · {selectedModels.length}</span>
+                ) : (
+                  <>
+                    <span>{primaryModel?.label ?? (isZh ? "选择模型" : "Select model")}</span>
+                    <span className="composer-agent-mode">{modeLabel}</span>
+                  </>
+                )}
                 <WorkspaceIcon name="arrow" />
               </ForgeButton>
               <ForgeButton variant="custom" type="button" ref={strategyRef} aria-haspopup="dialog" disabled={isSubmitting} aria-expanded={panel === "strategy"}
@@ -418,23 +433,18 @@ export function TaskComposer({
             </div>
           </div>
 
-          {teamError ? <div className="agent-warning">
-            {teamError}
-          </div> : collaborationMode !== "single" && (
-            <div className="agent-summary">
-              {selectedModels.map(model => model.label).join(collaborationMode === "parallel" ? " ∥ " : " → ")}
-              {collaborationMode === "parallel" && (isZh ? " → 首位汇总" : " → First agent synthesizes")}
-            </div>
-          )}        </ForgeForm>
+          {teamError && <div className="agent-warning">{teamError}</div>}
+        </ForgeForm>
         {(panel === "models" || panel === "pair") && (
           <ComposerModelsDialog locale={locale} modelChoices={modelChoices}
-            initial={{ roles, selectedModelIds, strategy: panel === "pair" ? "pair" : strategy,
+            initial={{ members: collaborators, strategy: panel === "pair" ? "pair" : strategy,
               collaborationMode: panel === "pair" ? "sequential" : collaborationMode }}
             onClose={() => setPanel(null)}
             onOpenSettings={() => { setPanel(null); onOpenSettings(); }}
             onApply={next => {
-              setRoles(next.roles);
-              setSelectedModelIds(next.selectedModelIds);
+              setMembers(next.members);
+              setSelectedModelIds(next.members.map(choiceId));
+              if (next.collaborationMode === "development") setIsolated(true);
               setAutomatic(false);
               setStrategy(next.strategy);
               setCollaborationMode(next.collaborationMode);
@@ -445,7 +455,7 @@ export function TaskComposer({
           <AnchoredPanel anchor={strategyRef} label={isZh ? "执行策略" : "Strategy"} onClose={() => setPanel(null)}>
             <div className="task-strategy-menu">
               <ForgeButton variant={automatic ? "secondary" : "ghost"} active={automatic}
-                disabled={selectedStrategy === "pair"}
+                disabled={collaborationMode === "development" || selectedStrategy === "pair"}
                 aria-pressed={automatic} onClick={() => {
                   setAutomatic(true);
                   setPanel(null);
@@ -465,7 +475,8 @@ export function TaskComposer({
                     }
                     setPanel(null);
                     setStrategy(value);
-                    if (strategy === "pair") {
+                    if (strategy === "pair" || collaborationMode === "development" && value !== "quick") {
+                      setMembers(undefined);
                       setCollaborationMode("single");
                       setSelectedModelIds(current => current.slice(0, 1));
                     }
@@ -483,7 +494,7 @@ export function TaskComposer({
           {strategy === "loop" && <small>{isZh ? "执行后自动验证和评审，未通过时最多重试两次。" : "Verify and review the result, with up to two retries."}</small>}
           {readOnly && <small>{isZh ? "禁用验证命令，仅支持 Codex、Claude 和模型 API" : "No verification commands. Codex, Claude or Model API only."}</small>}
           {strategy === "pair" && <small>{isZh ? "第一位实现，第二位评审" : "First implements, second reviews"}</small>}
-          {needsDirectory && !readOnly && gitStatus?.isGitRepo && !isolated && <small>{isZh ? "直接修改当前目录" : "Edit current directory"}</small>}
+          {needsDirectory && !readOnly && gitStatus?.isGitRepo && !isolated && collaborationMode !== "development" && <small>{isZh ? "直接修改当前目录" : "Edit current directory"}</small>}
           {useWorktree && setupCommand && <small>{isZh ? "初始化" : "Setup"} · {setupCommand}</small>}
           {!readOnly && verifyCommandInput.trim() && <small>{isZh ? "自动验证" : "Verify"} · {verifyCommandInput}</small>}
         </div>
@@ -500,14 +511,15 @@ export function TaskComposer({
           onClose={() => setSettingsOpen(false)}
           onApply={async ({ customTitle, ...settings }, saveDefaults) => {
             if (saveDefaults) {
-              const value = { ...settings, strategy, models: selectedModelIds, mode: collaborationMode };
+              const value = { ...settings, isolated: collaborationMode === "development" || settings.isolated,
+                strategy, models: selectedModelIds, collaborators, mode: collaborationMode };
               const saved = await updateProject(project.id, { taskDefaults: value });
               onProjectUpdated?.(saved);
               setDefaults(value);
               setNotice({ tone: "success", text: isZh ? "已保存项目默认配置" : "Project defaults saved" });
             }
             setCustomTitle(customTitle);
-            setIsolated(settings.isolated);
+            setIsolated(collaborationMode === "development" || settings.isolated);
             setSnapshot(settings.snapshot);
             setSetupCommand(settings.setupCommand);
             setPreviewUrl(settings.previewUrl);

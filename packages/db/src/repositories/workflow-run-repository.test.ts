@@ -33,6 +33,26 @@ describe("WorkflowRunRepository", () => {
     expect(await repository.listNodeUsage("2026-12-21")).toEqual([]);
   });
 
+  it("counts each execution attempt and review once, ignoring unreported usage", async () => {
+    const repository = createInMemoryWorkflowRunRepository();
+    const { nodeRuns } = await repository.createWorkflowRunWithNodes(input);
+    const finishedAt = "2026-12-20T00:00:00.000Z";
+    const base = { kind: "status", status: "succeeded", title: "Review · 123" } as const;
+    const first = { ...base, id: "attempt:1:usage", usage: { total: 100, model: "fast" } };
+    await repository.updateNodeRunStatus({
+      id: nodeRuns[0]!.id, finishedAt, status: "succeeded",
+      trace: [
+        first, first,
+        { ...base, id: "review:1", usage: { total: 23, model: "reviewer" } },
+        { ...base, id: "attempt:2:usage", usage: { total: 150, model: "strong" } },
+        { ...base, id: "review:2" }
+      ]
+    });
+    expect(await repository.listNodeUsage(finishedAt)).toMatchObject([
+      { total: 100, model: "fast" }, { total: 23, model: "reviewer" }, { total: 150, model: "strong" }
+    ]);
+  });
+
   it("creates the Workflow Run and all Node Runs together", async () => {
     const repository = createInMemoryWorkflowRunRepository();
     const result = await repository.createWorkflowRunWithNodes(input);

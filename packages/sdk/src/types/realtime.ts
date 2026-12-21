@@ -4,12 +4,15 @@ import type { Task } from "./tasks.js";
 import type { Requirement } from "./requirements.js";
 
 export type ServerHealth = ReturnType<typeof createHealthPayload>;
+export type InstanceStatus = { port: number; busy: boolean };
 
 export type RealtimeEvent =
+  | { type: "instance.changed" }
+  | { type: "workspace.updated" }
   | { type: "automation.updated"; projectId: string }
   | {
       task: Task;
-      type: "task.created" | "task.updated";
+      type: "task.created" | "task.updated" | "task.restored";
     }
   | {
       type: "task.deleted";

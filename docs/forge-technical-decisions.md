@@ -68,7 +68,7 @@ packages/ui
 ## 执行与恢复
 
 ```text
-浏览器 → Forge Server（HTTP + SSE，端口 3001）
+浏览器 → Forge Server（HTTP + SSE，端口 8666）
            ├── SQLite
            └── 任务工作流编排 → 模型 API / 本机 Agent CLI
 ```

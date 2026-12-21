@@ -46,8 +46,9 @@ export function createAutomationRepository(sqlite: Database.Database) {
     update(run: AutomationRun) {
       db.update(automationRuns).set(run).where(eq(automationRuns.id, run.id)).run();
     },
-    recover() {
+    recover(shouldRecover: (id: string) => boolean = () => true) {
       for (const run of db.select().from(automationRuns).where(running).all()) {
+        if (!shouldRecover(run.automationId)) continue;
         const item = db.select().from(automations).where(eq(automations.id, run.automationId)).get();
         if (run.result.mode === "execute") {
           db.update(automations).set({ enabled: false }).where(eq(automations.id, run.automationId)).run();

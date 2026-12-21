@@ -1,5 +1,7 @@
 import { canCancelWorkflowRun, getRunnableNodeRuns, type WorkflowNode } from "@forge/core";
 import type { NodeRun, Task } from "@forge/db";
+import { getErrorMessage } from "../shared/errors.js";
+import { createParallelWorkspaces } from "./parallel-workspaces.js";
 import { createNodeExecution } from "./workflow-node-execution.js";
 import { createReviewActions } from "./workflow-review.js";
 import type {
@@ -48,11 +50,46 @@ export function getWorkflowRunOutcome(nodes: NodeRun[]) {
 export function createTaskWorkflowRunner(options: TaskWorkflowRunnerInput) {
   const { onWorkflowEvent, tasks, workflowRuns } = options;
   const activeControllers = new Map<string, Set<AbortController>>();
+  const development = new Map<string, Awaited<ReturnType<typeof createParallelWorkspaces>>>();
   const advanceLocks = new Map<string, Promise<unknown>>();
   const { prepareRetry, applyReview } = createReviewActions(options);
   const executeNodeAndAdvance = createNodeExecution({
-    ...options, activeControllers, advanceTaskWorkflowRun, emitWorkflowEvent, failTaskWorkflowRun
+    ...options, activeControllers, advanceTaskWorkflowRun, emitWorkflowEvent, failTaskWorkflowRun,
+    async taskNodeExecutor(input) {
+      if (input.workflowFile.id === "direct-task" && input.node.type === "development-merge") {
+        const group = development.get(input.workflowRun.id);
+        if (!group) throw new Error("Parallel workspaces unavailable. Restart the task.");
+        await group.merge(input.signal);
+        return input.nodeRuns.filter(run => input.node.dependsOn.includes(run.nodeId))
+          .map(run => `## ${run.nodeId}\n${run.output ?? ""}`).join("\n\n");
+      }
+      return options.taskNodeExecutor(input);
+    }
   });
+
+  async function runDevelopmentBatch(inputs: ExecuteNodeAndAdvanceInput[]) {
+    const { task, workflowRun, node, nodeRun } = inputs[0]!;
+    const id = workflowRun.id;
+    try {
+      if (!task.execution?.isolated || !task.execution.workspace) {
+        throw new Error("Parallel development requires an isolated task workspace.");
+      }
+      const group = await createParallelWorkspaces(task.execution.workspace.path, inputs.map(input => ({
+        nodeId: input.node.id, paths: input.executor.scope ?? []
+      })));
+      development.set(id, group);
+      // The last worker recursively advances the merge and verification before returning.
+      await Promise.all(inputs.map(input => executeNodeAndAdvance({
+        ...input, workspacePath: group.pathFor(input.node.id)
+      })));
+    } catch (error) {
+      await failTaskWorkflowRun({ workflowRunId: id, node, nodeRun, task, errorMessage: getErrorMessage(error) });
+    } finally {
+      const group = development.get(id);
+      development.delete(id);
+      await group?.cleanup().catch(() => console.warn("Failed to remove parallel worktrees for run", id));
+    }
+  }
 
   async function withAdvanceLock<T>(
     workflowRunId: string,
@@ -109,6 +146,15 @@ export function createTaskWorkflowRunner(options: TaskWorkflowRunnerInput) {
         id: input.workflowRunId,
         status: "failed"
       });
+      if (development.has(run.id) || (run.workflowFileId === "direct-task" && input.node?.type === "development-worker")) {
+        for (const controller of activeControllers.get(run.id) ?? []) controller.abort();
+        for (const other of await workflowRuns.listNodeRuns(run.id)) {
+          if (other.status === "running" || other.status === "queued") {
+            await workflowRuns.updateNodeRunStatus({ id: other.id, status: "skipped", finishedAt,
+              errorMessage: "Parallel development stopped after a failure." });
+          }
+        }
+      }
       const resolvedTaskId = input.task?.id ?? input.taskId;
       const updatedTask = resolvedTaskId
         ? await tasks.updateTaskStatus({
@@ -248,6 +294,15 @@ export function createTaskWorkflowRunner(options: TaskWorkflowRunnerInput) {
 
     if (scheduled.runInputs.length === 0) {
       return scheduled.nodeRuns;
+    }
+
+    if (input.workflowFile.id === "direct-task" && scheduled.runInputs.every(item => item.node.type === "development-worker")) {
+      if (input.deferModelExecution) {
+        setTimeout(() => void runDevelopmentBatch(scheduled.runInputs), 0);
+        return scheduled.nodeRuns;
+      }
+      await runDevelopmentBatch(scheduled.runInputs);
+      return workflowRuns.listNodeRuns(input.workflowRun.id);
     }
 
     if (input.deferModelExecution) {

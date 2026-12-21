@@ -14,6 +14,7 @@ export const nodeExecutorAssignmentSchema = z.object({
 }).strict();
 
 export function createWorkflowStarter({
+    coordinator,
     executionSettings,
     tasks,
     workflowRuns,
@@ -22,7 +23,7 @@ export function createWorkflowStarter({
     getExecutorAssignment,
     getProjectDefaults
   }: Services & ExecutorResolver) {
-  async function startTaskWorkflowExecution(input: {
+  async function start(input: {
     deferModelExecution?: boolean;
     nodeExecutorAssignments?: Array<z.infer<typeof nodeExecutorAssignmentSchema>>;
     task: Task;
@@ -130,6 +131,20 @@ export function createWorkflowStarter({
     };
   }
 
+  async function startTaskWorkflowExecution(input: Parameters<typeof start>[0]) {
+    if (!coordinator) return start(input);
+    const key = "task:" + input.task.id;
+    if (!coordinator.enter(key)) throw Object.assign(new Error("Task is already in use"), { statusCode: 409 });
+    try {
+      const task = await tasks.getTask(input.task.id);
+      if (!task || task.status === "running") {
+        throw Object.assign(new Error("Task is unavailable or running"), { statusCode: 409 });
+      }
+      return await start({ ...input, task });
+    } finally {
+      coordinator.leave(key, (await tasks.getTask(input.task.id))?.status === "running");
+    }
+  }
   return { startTaskWorkflowExecution };
 }
 

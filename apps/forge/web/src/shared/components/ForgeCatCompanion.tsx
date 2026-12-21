@@ -42,6 +42,8 @@ export function ForgeCatCompanion({
       return isZh ? "喵~ 随时待命" : "Purr~ Ready to forge";
     }
     if (isMultiModel) {
+      if (collaborationMode === "smart") return isZh ? "智能分配" : "Smart routing";
+      if (collaborationMode === "development") return isZh ? "并行开发" : "Parallel development";
       return collaborationMode === "parallel"
         ? isZh
           ? `${modelCount} 只黑猫工匠已就位 · 并行出方案`

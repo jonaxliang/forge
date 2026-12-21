@@ -1,11 +1,11 @@
 @media (prefers-reduced-motion: no-preference) {
+  .studio-shell {
+    overflow-x: clip;
+  }
+
   /* Keep list rows and control hit areas stationary during a press. */
   :where(button:enabled, summary, .forge-list-item.is-interactive):active {
     animation: forgePress 100ms ease-out forwards;
-  }
-
-  .forge-segmented__item.is-active::after {
-    animation: forgeIndicatorIn var(--forge-duration-base) var(--forge-ease);
   }
 
   .composer-pickers .workspace-icon:last-child {
@@ -41,6 +41,30 @@
   to { filter: brightness(0.84); }
 }
 
-@keyframes forgeIndicatorIn {
-  from { opacity: 0; scale: 0.4 1; }
+.workflow-nav a, .settings-sidebar .settings-nav-item, .workspace-picker-tab {
+  position: relative;
+}
+
+.tab-indicator {
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--forge-accent);
+  box-shadow: 0 0 10px var(--forge-accent-border);
+}
+
+.settings-sidebar .tab-indicator {
+  inset: 22% auto 22% 0;
+  width: 3px;
+  height: auto;
+}
+
+.workspace-picker-tab .tab-indicator {
+  inset: auto 12% 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator { transform: none !important; }
 }

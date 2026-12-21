@@ -22,9 +22,7 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
     >
       <div className="template-page-heading-row">
         <div className="section-heading">
-          <p className="studio-label">{t.templatePage.eyebrow}</p>
           <h2 id="workflow-templates-heading">{t.templatePage.title}</h2>
-          <p>{t.templatePage.description}</p>
         </div>
         <div className="template-page-actions">
           <ForgeButton variant="ember"
@@ -42,21 +40,11 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
           </ForgeButton>
         </div>
       </div>
-      <div className="template-overview-grid">
-        <article className="template-stat">
-          <span>{t.templatePage.totalTemplates}</span>
-          <strong>{visibleWorkflowTemplateCount}</strong>
-        </article>
-        <article className="template-stat">
-          <span>{t.templatePage.totalWorkflowNodes}</span>
-          <strong>{visibleWorkflowNodeCount}</strong>
-        </article>
-      </div>
       <section className="template-library-panel template-library-panel-thin">
-        <div className="section-heading">
-          <p className="studio-label">{t.templatePage.libraryEyebrow}</p>
+        <div className="template-library-summary">
           <h3>{t.templatePage.libraryTitle}</h3>
-          <p>{t.templatePage.libraryDescription}</p>
+          <span>{t.templatePage.totalTemplates} {visibleWorkflowTemplateCount}</span>
+          <span>{t.templatePage.totalWorkflowNodes} {visibleWorkflowNodeCount}</span>
         </div>
         <div className="template-card-list template-thin-list">
           {defaultWorkflowTemplates.map((template) => (

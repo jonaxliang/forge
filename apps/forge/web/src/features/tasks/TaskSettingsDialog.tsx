@@ -134,7 +134,7 @@ export function TaskSettingsDialog({
           <small>{zh ? "请先在任务目录启动服务。执行前后会截取桌面和手机画面。" : "Start the server in the task directory for desktop and mobile captures before and after execution."}</small>
           <label>
             {zh ? "本地预览地址" : "Local preview URL"}
-            <ForgeInput type="url" value={draft.previewUrl} placeholder="http://localhost:3001/tasks"
+            <ForgeInput type="url" value={draft.previewUrl} placeholder="http://localhost:8666/tasks"
               onChange={e => change({ previewUrl: e.target.value })} />
           </label>
           {previewUrl && <label>

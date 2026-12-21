@@ -23,6 +23,7 @@ import { createTriggerRepository, createPublisherRepository } from "./repositori
 
 import { createAutomationRepository } from "./repositories/automation-repository.js";
 export * from "./domain.js";
+export { createInstanceCoordinator, type InstanceCoordinator } from "./instance-coordinator.js";
 export * from "./model-providers.js";
 export type * from "./contracts.js";
 export { TaskGenerationConflictError } from "./repositories/task-repository.js";

@@ -180,7 +180,18 @@ export function TaskReview({
       mono: true,
       value: retries
     });
-    for (const usageItem of trace.filter((t) => t.id === "usage")) {
+    const usage = trace.flatMap(item => item.usage ? [item.usage.total] : []);
+    if (usage.length) {
+      const budget = task.collaborators?.[0]?.tokenBudget;
+      metrics.push({
+        label: zh("已上报 Token", "Reported tokens"),
+        hint: hints.total,
+        mono: true,
+        value: usage.reduce((sum, count) => sum + count, 0).toLocaleString() +
+          (budget ? " / " + budget.toLocaleString() : "")
+      });
+    }
+    for (const usageItem of trace.filter((t) => t.id === "usage" && !t.usage)) {
       const usageHints = [];
       if (/[↑↓]/.test(usageItem.title)) usageHints.push(hints.usage);
       if (usageItem.title.includes("$")) usageHints.push(hints.cost);
@@ -235,7 +246,10 @@ export function TaskReview({
   const hasFooterActions =
     showFixWithLogs || showVerifyAgain || showWorktreeActions;
 
+  const showRouting = run && (trace.some(item => item.id.startsWith("routing:") || item.usage) ||
+    task.collaborationMode === "smart" || task.collaborationMode === "development");
   const hasBodyContent = Boolean(
+    showRouting ||
     runningCommands.length > 0 ||
       task.execution?.parentId ||
       pending.length > 0 ||
@@ -352,6 +366,22 @@ export function TaskReview({
     >
       {hasBodyContent ? (
         <>
+          {showRouting && <ForgeDetails className="agent-team">
+            <ForgeSummary>{zh("模型分配与用量", "Model routing and usage")}</ForgeSummary>
+            {run.nodeRuns.map(node => {
+              const rows = (node.trace ?? []).filter(item => item.id.startsWith("routing:") || item.usage);
+              return <div key={node.id}>
+                <strong>{node.nodeId}</strong>
+                {node.startedAt && node.finishedAt &&
+                  " · " + ((Date.parse(node.finishedAt) - Date.parse(node.startedAt)) / 1000).toFixed(1) + "s"}
+                {rows.map((item, index) => <p key={index}>
+                  {item.title}{item.usage?.model && " · " + item.usage.model}
+                  {item.detail && " · " + item.detail}
+                </p>)}
+                {!rows.some(item => item.usage) && <p>{zh("Token 用量未知", "Token usage unknown")}</p>}
+              </div>;
+            })}
+          </ForgeDetails>}
           {runningCommands.length > 0 ? (
             <div className="forge-receipt__live-cmds">
               {runningCommands.map((cmd) => (

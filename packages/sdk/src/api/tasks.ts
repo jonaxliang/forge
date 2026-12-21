@@ -61,6 +61,21 @@ export async function updateDirectTask(
   return body.task;
 }
 
+export async function listDeletedDirectTasks(projectId: string, baseUrl = "") {
+  const response = await fetch(apiUrl(baseUrl, `/projects/${encodeURIComponent(projectId)}/deleted-tasks`));
+  if (!response.ok) throw new Error("Failed to load deleted tasks");
+  const body = await response.json() as { tasks: Pick<Task, "id" | "title" | "deletedAt">[] };
+  return body.tasks;
+}
+
+export async function restoreDirectTask(projectId: string, taskId: string, baseUrl = "") {
+  const response = await fetch(apiUrl(baseUrl,
+    `/projects/${encodeURIComponent(projectId)}/deleted-tasks/${encodeURIComponent(taskId)}/restore`
+  ), { method: "POST" });
+  if (!response.ok) throw new Error("Failed to restore task");
+  return (await response.json() as { task: Task }).task;
+}
+
 export async function deleteDirectTask(
   taskId: string,
   baseUrl = ""
@@ -123,16 +138,38 @@ export async function submitTaskFeedback(taskId: string, input: { feedback: stri
   return result;
 }
 
-export async function acceptTask(taskId: string, baseUrl = ""): Promise<Task> {
+export type AcceptanceReview = {
+  action: "manual" | "verify" | "rerun";
+  revision: string;
+  files: string[];
+  diff: string;
+  truncated: boolean;
+};
+
+export class AcceptanceReviewRequired extends Error {
+  constructor(message: string, readonly review: AcceptanceReview) {
+    super(message);
+  }
+}
+
+export async function acceptTask(taskId: string, baseUrl = "", reviewedRevision?: string): Promise<Task> {
   const response = await fetch(apiUrl(baseUrl, `/tasks/${taskId}/acceptance`), {
-    method: "POST"
+    method: "POST",
+    ...(reviewedRevision && {
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reviewedRevision })
+    })
   });
 
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
       error?: string;
+      review?: AcceptanceReview;
     } | null;
 
+    if (response.status === 409 && body?.review) {
+      throw new AcceptanceReviewRequired(body.error ?? "Review changes", body.review);
+    }
     throw new Error(body?.error ?? "Task acceptance failed");
   }
 

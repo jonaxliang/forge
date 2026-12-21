@@ -2,6 +2,42 @@ import { describe, expect, it } from "vitest";
 import { createInMemoryTaskRepository } from "../index.js";
 
 describe("TaskRepository", () => {
+  it("only restores deleted direct tasks in their original project", async () => {
+    const repository = createInMemoryTaskRepository();
+    const input = { title: "Task", body: "Test", executorLabel: "CLI", executorType: "local-cli" as const };
+    const task = await repository.createDirectTask({ ...input, projectId: "p" });
+    const [workflow] = await repository.createTasksFromDecompositionResult({
+      items: [{ ...input, sortOrder: 0 }], projectId: "p", requirementId: "req"
+    });
+    await repository.deleteTask(workflow!.id);
+    await repository.deleteTask(task.id);
+    expect(await repository.listDeletedDirectTasks("p")).toMatchObject([{ id: task.id }]);
+    expect(await repository.restoreDirectTask("p", workflow!.id)).toBeNull();
+    expect(await repository.restoreDirectTask("other", task.id)).toBeNull();
+    expect(await repository.restoreDirectTask("p", task.id)).toMatchObject({ id: task.id, deletedAt: null });
+    expect(await repository.restoreDirectTask("p", task.id)).toBeNull();
+    expect(await repository.listDeletedDirectTasks("p")).toEqual([]);
+  });
+
+  it("preserves smart routing and per-role settings across task reloads", async () => {
+    const repository = createInMemoryTaskRepository();
+    const member = {
+      executorType: "local-cli" as const, localCliPreset: "codex", model: "fast-model",
+      tier: "fast" as const, effort: "low" as const, access: "write" as const,
+      tokenBudget: 25000, objective: "cost" as const, maxUpgrades: 1, scope: ["apps/web"]
+    };
+    const collaborators = [
+      { ...member, id: "a", label: "Implement", duty: "execute" as const },
+      { ...member, id: "b", label: "Review", model: "large", access: "read" as const,
+        condition: "risk" as const, duty: "review" as const }
+    ];
+    const created = await repository.createDirectTask({
+      body: "Task", collaborationMode: "smart", collaborators, executorLabel: "Codex CLI",
+      executorType: "local-cli", projectId: null, title: "Smart"
+    });
+    expect(await repository.getTask(created.id)).toMatchObject({ collaborationMode: "smart", collaborators });
+  });
+
   it("creates initialized tasks from decomposition result items", async () => {
     const repository = createInMemoryTaskRepository();
     const tasks = await repository.createTasksFromDecompositionResult({

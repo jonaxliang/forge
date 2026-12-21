@@ -1,5 +1,93 @@
 /* 5. Requirement Composer, Clarification, Decomposition & Action Menus */
 
+.requirements-page .requirements-management-list { gap: 0; }
+
+.requirements-management-list .requirement-management-row {
+  gap: 10px;
+  padding: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--forge-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.requirement-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.requirement-heading h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.requirement-heading p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--forge-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.requirement-management-row .requirement-management-details,
+.requirement-management-row .requirement-management-metrics,
+.requirement-management-row .requirement-management-details dl div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.requirement-management-row .requirement-management-metrics:empty { display: none; }
+.requirement-management-row .requirement-management-details dl div { gap: 5px; }
+.requirement-management-row .requirement-management-details dt,
+.requirement-management-row .requirement-management-details dd,
+.requirement-management-details summary {
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+  color: var(--forge-ink-muted);
+}
+.requirement-management-row .requirement-management-details dd { color: var(--forge-ink-secondary); }
+.requirement-management-details summary { cursor: pointer; width: fit-content; }
+.requirement-management-details summary:hover { color: var(--forge-ink-primary); }
+.requirement-management-details details[open] { width: 100%; }
+.requirement-management-details .requirement-management-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  border: 0;
+  padding: 10px 0 0;
+}
+.requirements-page .requirement-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.requirement-row-actions .requirement-actions-menu,
+.requirements-page .requirement-row-actions > button { width: auto; }
+.requirement-row-actions .requirement-actions-menu summary {
+  min-width: 32px;
+  min-height: 32px;
+}
+@media (min-width: 960px) {
+  .requirements-management-list .requirement-management-row:not(:has(form)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 24px;
+  }
+  .requirement-management-row:not(:has(form)) > .requirement-row-actions {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+    max-width: 440px;
+  }
+}
+
 .composer-form label {
   color: var(--forge-ink-secondary);
 }

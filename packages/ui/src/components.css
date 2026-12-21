@@ -795,13 +795,42 @@ button.button-secondary.codex-more-btn svg,
   transform: none;
 }
 
-/* Signature Ember Calibration Indicator on Active Keycap */
-.forge-segmented button.forge-segmented__item.is-active::after {
-  content: "";
+.forge-segmented__indicator {
   position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.forge-segmented__item.is-active > .forge-segmented__indicator {
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .forge-segmented__indicator {
+    background: linear-gradient(110deg,
+      transparent 34%, var(--forge-accent-soft) 46%, var(--forge-accent-border) 50%,
+      var(--forge-accent-soft) 54%, transparent 66%) 100% 50% / 400% 100% no-repeat;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forge-segmented button.forge-segmented__item {
+    transition: none;
+  }
+
+  .forge-segmented__indicator > span {
+    transform: none !important;
+  }
+}
+
+/* Signature Ember Calibration Indicator on Active Keycap */
+.forge-segmented__indicator > span {
+  position: absolute;
+  z-index: 1;
   bottom: 2px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: calc(50% - 7px);
   width: 14px;
   height: 2px;
   border-radius: 999px;

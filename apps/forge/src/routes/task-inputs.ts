@@ -11,6 +11,16 @@ export const taskEnvironment = {
 };
 
 export const taskCollaboratorSchema = z.object({
+  model: z.string().trim().min(1).max(256).regex(/^[^\s-]\S*$/).optional(),
+  effort: z.enum(["low", "medium", "high"]).optional(),
+  access: z.enum(["read", "write"]).optional(),
+  tier: z.enum(["fast", "standard", "powerful"]).optional(),
+  scope: z.array(z.string().trim().min(1).max(1024)).max(64).optional(),
+  objective: z.enum(["cost", "balanced", "speed", "quality"]).optional(),
+  tokenBudget: z.number().int().positive().optional(),
+  maxUpgrades: z.number().int().min(0).max(2).optional(),
+  condition: z.enum(["always", "risk", "failure"]).optional(),
+  duty: z.enum(["plan", "execute", "review"]).optional(),
   executorType: z.enum(executorTypes),
   id: z.string().trim().min(1).optional(),
   label: z.string().trim().min(1).optional(),

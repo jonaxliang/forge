@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
-import type { TaskExecution } from "@forge/db";
+import type { Task, TaskExecution } from "@forge/db";
 
 type Workspace = NonNullable<TaskExecution["workspace"]>;
 const exec = promisify(execFile);
@@ -48,6 +48,28 @@ export async function workspaceTree(path: string) {
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
+}
+
+export function canRecheckTask(task: Task) {
+  const execution = task.execution;
+  return execution?.strategy === "quick" && !execution.previewSelector && !execution.previewUrl &&
+    task.collaborationMode !== "smart" && task.collaborationMode !== "development";
+}
+
+export async function acceptanceChanges(path: string, verified: string, current: string, base?: string) {
+  const args = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color"];
+  const raw = (from: string, to: string) => git(path, [...args, "--raw", "-z", from, to]);
+  const records = (await raw(verified, current)).split("\0").slice(0, -1);
+  const files = records.filter((_, index) => index % 2 === 1);
+  const diff = await git(path, [...args, verified, current]);
+  const truncated = Buffer.byteLength(diff) > 200_000;
+  // Check the original deliverable too, so a later README edit cannot bypass code verification.
+  const docsOnly = (entries: string[]) => entries.every((entry, index) => index % 2 === 0
+    ? /^:(?:100644|000000) (?:100644|000000) /.test(entry)
+    : /^(?:docs\/.+|[^/]+)\.(?:md|txt)$/i.test(entry));
+  const manual = Boolean(base && files.length && !truncated && !diff.includes("\uFFFD") && !/^Binary files /m.test(diff)
+    && docsOnly(records) && docsOnly((await raw(base, verified)).split("\0").slice(0, -1)));
+  return { files, diff: Buffer.from(diff).subarray(0, 200_000).toString(), truncated, manual };
 }
 
 async function snapshotCommit(path: string, tree: string) {

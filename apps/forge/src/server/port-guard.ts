@@ -105,7 +105,7 @@ function readProcessDetails(pid: number): PortOccupant {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"]
     }).trim();
-    const args = execFileSync("ps", ["-p", String(pid), "-o", "args="], {
+    const args = execFileSync("ps", ["-ww", "-p", String(pid), "-o", "args="], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"]
     }).trim();
@@ -162,6 +162,10 @@ export async function ensurePortAvailable(
   }
 
   const occupants = findOccupants(options.port);
+  if (occupants.some(({ args }) => /(?:^|\s)--forge-(bootstrap|daemon)(?:\s|$)/.test(args))) {
+    errorLog(`Port ${options.port} belongs to a managed Forge instance. Use ./forge.sh stop --daemon.`);
+    return { killedPids: [], ready: false, reason: "bootstrap_protected" };
+  }
   const occupantSummary =
     occupants.length > 0
       ? occupants.map((item) => `  - PID ${item.pid}: ${item.args}`).join("\n")

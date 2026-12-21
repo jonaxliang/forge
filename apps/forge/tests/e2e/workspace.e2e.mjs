@@ -330,6 +330,33 @@ test("navigation, task and dialog controls stay in place on hover", async t => {
   await assertStableHover(page.getByRole("button", { name: "New Requirement", exact: true }));
 });
 
+test("compact task rows support deletion and restoration from project settings", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t, ["codex"]);
+  const response = await context.request.post("/api/tasks", {
+    data: { title: "Inspect", body: "Test", projectId: project.id, executorType: "local-cli", localCliPreset: "codex" }
+  });
+  assert.equal(response.status(), 201);
+  const page = await open("/tasks", 1400);
+  const row = page.locator(".thread-row");
+  await row.locator('img[src="/brand/models/codex.svg"]').waitFor();
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await assertStableHover(row);
+    assert.ok((await row.boundingBox()).height <= 44);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.match(await page.locator(".thread-summary").innerText(), /Queued 1/);
+  }
+  await row.getByRole("button", { name: "Delete task · Inspect" }).click();
+  await row.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "View deleted tasks" }).click();
+  await page.getByRole("button", { name: "Restore · Inspect" }).click();
+  await page.getByText("Task restored", { exact: true }).waitFor();
+  await page.goBack();
+  await row.getByText("Inspect").waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test("hovering a scrollable task list keeps the session row in place", async (t) => {
   const { context, open, project } = await setupWorkspace(t, [], { ignoreDefaultArgs: ["--hide-scrollbars"] });
   for (let i = 0; i < 15; i++) {
@@ -364,7 +391,7 @@ test("composer matches model logos by provider and CLI preset at both widths", a
   const page = await open("/tasks", 1400);
   await page.locator(".composer-pickers button").first().click();
   const pills = page.getByRole("group", { name: "Select Models" });
-  await pills.getByRole("button", { name: "My model", exact: true }).waitFor();
+  await pills.getByRole("button", { name: /My model$/ }).waitFor();
   const logos = pills.locator("img");
   assert.deepEqual(await logos.evaluateAll(images => images.map(image => image.getAttribute("src"))),
     ["deepseek", "codex", "claude", "opencode", "antigravity", "cursor", "gemini"]
@@ -374,6 +401,79 @@ test("composer matches model logos by provider and CLI preset at both widths", a
     await page.setViewportSize({ width, height: 850 });
     assert.ok(await pills.evaluate(el => el.scrollWidth <= el.clientWidth));
   }
+});
+
+test("smart collaboration reuses a CLI across tiers and restores the personal preset", async t => {
+  const { open, errors } = await setupWorkspace(t, ["codex"]);
+  const page = await open("/tasks", 1400);
+  const picker = page.getByTestId("agent-picker");
+  const prompt = page.getByLabel("Task prompt");
+  const field = await prompt.evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.borderTopWidth, style.backgroundColor, style.borderColor];
+  });
+  assert.equal(field[0], "1px");
+  assert.notEqual(field[1], "rgba(0, 0, 0, 0)");
+  await prompt.click();
+  await page.waitForFunction(color => getComputedStyle(document.querySelector("#codex-task-prompt")).borderColor !== color, field[2]);
+  await picker.click();
+  const dialog = page.getByRole("dialog", { name: "Models and collaboration" });
+  await dialog.getByRole("button", { name: "Solo", exact: true }).click();
+  await dialog.getByRole("group", { name: "Select Models" }).getByRole("button", { name: "codex", exact: true }).click();
+  await dialog.getByRole("button", { name: "Smart", exact: true }).click();
+  await dialog.getByText(/Using one model/).waitFor();
+  assert.equal(await dialog.getByLabel("Upgrade limit").count(), 0);
+  assert.equal(await dialog.getByLabel("Tier").count(), 0);
+  assert.equal(await dialog.getByRole("button", { name: /Move up/ }).count(), 0);
+  assert.ok(await dialog.getByLabel(/Token budget/).isHidden());
+  const options = dialog.locator("summary").filter({ hasText: "Budget and presets" });
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await picker.locator('img[src="/brand/models/codex.svg"]').waitFor();
+  assert.match(await picker.innerText(), /codex/i);
+  assert.equal(await page.locator(".codex-composer-card .agent-summary").count(), 0);
+  await picker.click();
+  await dialog.getByLabel("Add role").selectOption("local-cli:codex");
+  const agents = dialog.locator(".agent-member");
+  await agents.first().getByLabel("Model", { exact: true }).fill("example-mini");
+  await agents.first().getByLabel("Tier").selectOption("fast");
+  await agents.last().getByLabel("Model", { exact: true }).fill("example-full");
+  await agents.last().getByLabel("Effort").selectOption("high");
+  await options.click();
+  await dialog.getByLabel(/Token budget/).fill("5000");
+  await dialog.getByRole("button", { name: "Save personal preset" }).click();
+  await dialog.getByRole("button", { name: "Solo", exact: true }).click();
+  await dialog.getByRole("button", { name: "Load preset" }).click();
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  assert.match(await picker.innerText(), /Smart · 2/);
+  assert.match(await picker.getAttribute("data-forge-hint"), /example-mini · example-full/);
+  await picker.click();
+  assert.equal(await agents.count(), 2);
+  assert.equal(await agents.first().getByLabel("Model", { exact: true }).inputValue(), "example-mini");
+  assert.equal(await agents.last().getByLabel("Effort").inputValue(), "high");
+  await options.click();
+  assert.equal(await dialog.getByLabel(/Token budget/).inputValue(), "5000");
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.deepEqual(errors, []);
+});
+
+test("parallel development requires non-overlapping paths on a narrow screen", async t => {
+  const { open, errors } = await setupWorkspace(t, ["codex", "claude"]);
+  const page = await open("/tasks", 320);
+  await page.getByTestId("agent-picker").click();
+  const dialog = page.getByRole("dialog", { name: "Models and collaboration" });
+  await dialog.getByRole("button", { name: "Parallel", exact: true }).click();
+  await dialog.getByLabel("Parallel method").selectOption("development");
+  const paths = dialog.getByLabel(/Files or directories/);
+  const apply = dialog.getByRole("button", { name: "Apply" });
+  assert.ok(await apply.isDisabled());
+  await paths.first().fill("web");
+  await paths.last().fill("web/src");
+  assert.ok(await apply.isDisabled());
+  await paths.last().fill("server");
+  assert.ok(await apply.isEnabled());
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.ok(await dialog.locator(".codex-model-section").evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.deepEqual(errors, []);
 });
 
 test("agent focus follows the agent when reordering and incomplete teams cannot run", async t => {
@@ -407,6 +507,40 @@ test("agent focus follows the agent when reordering and incomplete teams cannot 
   await picker.click();
   assert.equal(await dialog.getByLabel("Focus for codex").inputValue(), "Check latency");
   await page.keyboard.press("Escape");
+  assert.deepEqual(errors, []);
+});
+
+test("acceptance shows the latest document diff and requires renewed confirmation", async t => {
+  const { context, project, open, errors } = await setupWorkspace(t);
+  const response = await context.request.post("/api/tasks", {
+    data: { projectId: project.id, title: "Update docs", body: "Review", executorType: "model-api" }
+  });
+  const { task } = await response.json();
+  task.status = "pending_acceptance";
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks: [task] } }));
+  const revisions = [];
+  await context.route("**/api/tasks/*/acceptance", route => {
+    const revision = route.request().postDataJSON()?.reviewedRevision;
+    revisions.push(revision);
+    if (revision === "second") return route.fulfill({ json: { task: { ...task, status: "completed" } } });
+    const next = revision ? "second" : "first";
+    return route.fulfill({ status: 409, json: { error: "Code changed since verification.", review: {
+      revision: next, action: "manual", files: ["docs/guide.md"], diff: "-original\n+" + next, truncated: false
+    } } });
+  });
+  const page = await open("/tasks", 1400);
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Files changed after verification" });
+  await dialog.getByText("docs/guide.md").waitFor();
+  await dialog.getByText("+first").waitFor();
+  const confirm = dialog.getByRole("button", { name: "Accept reviewed version" });
+  await confirm.click();
+  await dialog.getByText("+second").waitFor();
+  await page.setViewportSize({ width: 320, height: 850 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await confirm.click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(revisions, [undefined, "first", "second"]);
   assert.deepEqual(errors, []);
 });
 
@@ -588,6 +722,42 @@ test("strategy and branch pickers fit the viewport without shifting their trigge
   assert.deepEqual(errors, []);
 });
 
+test("requirement rows keep secondary details collapsed and open the matching next step", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t);
+  const now = new Date().toISOString();
+  const base = { projectId: project.id, createdAt: now, updatedAt: now, deletedAt: null };
+  const requirements = ["Review proposal", "Publish report"].map((title, i) => ({
+    ...base, id: "req_" + i, title, body: "Prepare a document for the team.",
+    status: "tasks_generated", workflowFileId: "plan", errorMessage: null
+  }));
+  const tasks = requirements.map((req, i) => ({
+    ...base, id: "task_" + i, title: "Task for " + req.title, body: req.body, mode: "workflow",
+    dependsOn: [], requirementId: req.id, executorLabel: "Model API", executorType: "model-api",
+    status: i ? "init" : "completed"
+  }));
+  await context.route("**/api/requirements", route => route.fulfill({ json: { requirements } }));
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks } }));
+  for (const width of [1160, 320]) {
+    const page = await open("/requirements", width);
+    const rows = page.locator(".requirement-management-row");
+    const first = rows.first();
+    await first.waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.ok(await first.locator(".requirement-management-summary").isHidden());
+    await first.getByText("Requirement details").click();
+    await first.locator(".requirement-management-summary").waitFor();
+    await first.getByRole("button", { name: "Accept", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Review proposal", { exact: true }).first().waitFor();
+    await dialog.getByRole("button", { name: /Close/ }).first().click();
+    await rows.last().getByRole("button", { name: "Track generated Tasks" }).click();
+    await page.waitForURL("**/main");
+    await page.locator(".workflow-focus").getByText("Task for Publish report").waitFor();
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("workflow overview scopes tasks to a requirement and opens details on demand", async t => {
   const { context, open, project, errors } = await setupWorkspace(t);
   const now = new Date().toISOString();
@@ -730,6 +900,37 @@ test("direct tasks stay in Task Mode across live updates and mode switches", asy
   await board.waitForURL(url => url.pathname === "/tasks");
   await board.getByTestId("new-task-button").waitFor();
   assert.equal(await board.evaluate(() => document.documentElement.scrollWidth), 320);
+  assert.deepEqual(errors, []);
+});
+
+test("mode and tab indicators follow navigation and respect reduced motion", async t => {
+  const { open, errors } = await setupWorkspace(t);
+  for (const width of [1400, 320]) {
+    const page = await open("/tasks", width);
+    const buttons = page.locator(".mode-segment-btn");
+    const bar = page.locator(".mode-segment-btn.is-active .forge-segmented__indicator");
+    const hasMotion = () => bar.evaluate(el => el.getAnimations({ subtree: true }).some(animation =>
+      animation.effect.getKeyframes().some(frame => frame.transform || frame.backgroundPosition)
+    ));
+    assert.equal(await hasMotion(), false);
+    await buttons.last().press("Enter");
+    assert.equal(await hasMotion(), true);
+    assert.equal(await buttons.last().evaluate(el => el === document.activeElement), true);
+    const tabs = page.locator(".workflow-nav a");
+    await tabs.nth(1).press("Enter");
+    await tabs.nth(1).locator(".tab-indicator").waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await page.locator(".settings-icon-button").click();
+    const model = page.locator('[aria-controls="settings-model"]');
+    await model.click();
+    await model.locator(".tab-indicator").waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await buttons.first().click();
+    await buttons.last().click();
+    assert.equal(await hasMotion(), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await page.close();
+  }
   assert.deepEqual(errors, []);
 });
 

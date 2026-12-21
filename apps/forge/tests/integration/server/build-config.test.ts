@@ -42,7 +42,7 @@ describe("Forge build configuration", () => {
     expect(forgePackage.scripts?.dev).toBe(
       "pnpm run build:web && sh -c 'pnpm run dev:server & pnpm run dev:web & wait'"
     );
-    expect(forgePackage.scripts?.["dev:server"]).toContain("3001");
+    expect(forgePackage.scripts?.["dev:server"]).toBe("tsx watch --conditions development src/index.ts");
     expect(forgePackage.scripts?.["dev:web"]).toBe(
       "vite build --config web/vite.config.ts --watch"
     );

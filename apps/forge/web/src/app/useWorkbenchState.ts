@@ -113,8 +113,12 @@ export function useWorkbenchState({
   );
   const [activeSettingsSection, setActiveSettingsSection] =
     useState<SettingsSection>(initialSettingsSection);
-  const pageRef = useViewTransition<HTMLElement>(activePage);
-  const settingsRef = useViewTransition<HTMLDivElement>(activeSettingsSection);
+  const pageRef = useViewTransition<HTMLElement>(activePage, "x",
+    ["tasks", "control-room", "requirements", "artifacts", "workflow-templates", "settings"].indexOf(activePage)
+  );
+  const settingsRef = useViewTransition<HTMLDivElement>(activeSettingsSection, "y",
+    ["basic", "model", "skills", "integrations", "analytics"].indexOf(activeSettingsSection)
+  );
   const [activeWorkbenchAction, setActiveWorkbenchAction] =
     useState<ActiveWorkbenchAction>(initialWorkbenchAction);
   const [activeWorkflowTemplateDialog, setActiveWorkflowTemplateDialog] =

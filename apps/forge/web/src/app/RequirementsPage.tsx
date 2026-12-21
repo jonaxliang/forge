@@ -6,6 +6,7 @@ import {
   getRequirementClarificationPrompt
 } from "../features/requirements/planning";
 import { RequirementDetails } from "../features/requirements/RequirementDetails";
+import { getRequirementUnfinishedTaskCount } from "../features/tasks";
 import type { Workbench } from "./useWorkbench";
 import { requirementControls } from "./requirementControls";
 
@@ -16,13 +17,15 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
     planning: {
       editedRequirementTitles, setEditedRequirementTitles, editedRequirementBodies,
       setEditedRequirementBodies, editingRequirementId, setEditingRequirementId, requirementStatus,
-      autoLoopBusyRequirementIds, projectRequirements, decompositionResultByRequirementId
+      autoLoopBusyRequirementIds, projectRequirements, decompositionResultByRequirementId,
+      setRequirementAcceptanceDialogRequirementId
     },
     requirementActions: {
       handleStartRequirementAutoLoop, handleStopRequirementAutoLoop, openDecompositionDialog,
       openClarificationDialog, handleGenerateTasksFromDecompositionResult, handleUpdateRequirement
     },
-    board: { projectTasks }
+    board: { projectTasks, setFocusedRequirementId, setWorkflowView },
+    sync: { handleNavigatePage }
   } = workbench;
   const { renderRequirementActionsMenu, renderDecompositionResultEditor } = requirementControls(workbench);
   const editableRequirementList =
@@ -49,6 +52,8 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
           );
           const clarificationPrompt =
             getRequirementClarificationPrompt(requirement);
+          const hasWork = requirement.status !== "completed" && linkedTasks.length > 0;
+          const readyForAcceptance = hasWork && !getRequirementUnfinishedTaskCount(linkedTasks);
           const canGenerateTasks =
             requirement.status === "ready_to_generate_tasks" &&
             decompositionResult !== undefined &&
@@ -157,7 +162,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                           {locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop"}
                         </ForgeButton>
                       ) : (
-                        <ForgeButton variant="ember"
+                        <ForgeButton variant="ghost"
                           disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                           onClick={() =>
                             void handleStartRequirementAutoLoop(requirement.id)
@@ -206,14 +211,12 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                 </ForgeForm>
               ) : (
                 <>
-                  <div className="record-header">
-                    <div>
-                      <h3>{requirement.title}</h3>
-                      <p>{requirement.errorMessage ?? requirement.body}</p>
-                    </div>
+                  <div className="requirement-heading">
+                    <h3>{requirement.title}</h3>
                     <StatusBadge tone={getNodeRunTone(requirement.status)}>
                       {getRequirementStatusLabel(t, requirement.status)}
                     </StatusBadge>
+                    <p>{requirement.errorMessage ?? requirement.body}</p>
                   </div>
                   <RequirementDetails
                     t={t}
@@ -226,6 +229,19 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     ? renderDecompositionResultEditor(decompositionResult)
                     : null}
                   <div className="requirement-row-actions">
+                    {hasWork && !clarificationPrompt && (
+                      <ForgeButton size="sm" onClick={() => {
+                        if (readyForAcceptance) {
+                          setRequirementAcceptanceDialogRequirementId(requirement.id);
+                        } else {
+                          setFocusedRequirementId(requirement.id);
+                          setWorkflowView("requirements");
+                          handleNavigatePage("control-room");
+                        }
+                      }}>
+                        {readyForAcceptance ? t.workspace.acceptRequirement : t.workspace.nextActionTrackTasks}
+                      </ForgeButton>
+                    )}
                     {clarificationPrompt ? (
                       <ForgeButton
                         variant="secondary"
@@ -270,7 +286,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                           {locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop"}
                         </ForgeButton>
                       ) : (
-                        <ForgeButton variant="ember"
+                        <ForgeButton variant="ghost"
                           disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                           onClick={() =>
                             void handleStartRequirementAutoLoop(requirement.id)
@@ -297,7 +313,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                       </ForgeButton>
                     ) : null}
                     <ForgeButton
-                      variant="secondary"
+                      variant="ghost"
                       onClick={() => {
                         setEditedRequirementTitles((currentTitles) => ({
                           ...currentTitles,

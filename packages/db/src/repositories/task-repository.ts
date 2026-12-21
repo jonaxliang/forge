@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { taskNumberAllocator } from "../short-ids.js";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { initializeSqliteSchema } from "../migrations/sqlite.js";
 import { nextTimestamp } from "../timestamp.js";
@@ -81,6 +81,8 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
 
   const activeTasks = (projectId?: string) =>
     and(isNull(tasks.deletedAt), projectId === undefined ? undefined : eq(tasks.projectId, projectId));
+  const deletedDirectTasks = (projectId: string) =>
+    and(eq(tasks.projectId, projectId), eq(tasks.mode, "direct"), isNotNull(tasks.deletedAt));
 
   return {
     async acceptDelivery({ requirementId, automatic, versions }) {
@@ -220,6 +222,23 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
           .set({ status: "tasks_generated", errorMessage: null, updatedAt: nextTimestamp(row.updatedAt) })
           .where(eq(requirements.id, input.requirementId)).returning().get();
         return { tasks: generated, requirement: toRequirement(updated) };
+      }).immediate();
+    },
+
+    async listDeletedDirectTasks(projectId) {
+      return db.select().from(tasks).where(deletedDirectTasks(projectId))
+        .orderBy(desc(tasks.deletedAt)).all().map(toTask);
+    },
+
+    async restoreDirectTask(projectId, id) {
+      return sqlite.transaction(() => {
+        const filter = and(deletedDirectTasks(projectId), eq(tasks.id, id));
+        const previous = db.select({ updatedAt: tasks.updatedAt }).from(tasks).where(filter).get();
+        if (!previous) return null;
+        const row = db.update(tasks)
+          .set({ deletedAt: null, updatedAt: nextTimestamp(previous.updatedAt) })
+          .where(filter).returning().get();
+        return row ? toTask(row) : null;
       }).immediate();
     },
 
@@ -378,10 +397,12 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
       }
 
       const updatedAt = nextTimestamp(row.updatedAt);
+      const execution = input.reviewedTree ? toTask(row).execution : undefined;
       const updated = db
         .update(tasks)
         .set({
           status: input.status,
+          executionJson: execution ? JSON.stringify({ ...execution, verifiedTree: input.reviewedTree }) : undefined,
           updatedAt
         })
         .where(and(eq(tasks.id, input.id), isNull(tasks.deletedAt),

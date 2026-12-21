@@ -5,7 +5,9 @@
 | 想了解什么 | 从哪里开始 |
 | --- | --- |
 | 当前功能、配置和限制 | [中文 README](../README.zh-CN.md) · [English README](../README.md) |
+| 模型选择、智能分配、预算和并行开发 | [配置任务协作](task-collaboration.md) |
 | 本地开发、测试和提交 PR | [贡献指南](../CONTRIBUTING.md) · [Agent 工作约定](../AGENTS.md) |
+| 用 Forge 开发 Forge | [自举开发指南](forge-level1.md) · [工作流模板](forge-level1.wf) |
 | 模块边界、执行链路与技术选型 | [系统架构](../ARCHITECTURE.md) · [技术决策](forge-technical-decisions.md) |
 | 界面与用户文案 | [术语表](terminology.md) · [UI 规范](forge-ui-spec.md) |
 

@@ -10,6 +10,7 @@ import {
   createInMemoryTriggerRepository,
   createInMemoryWorkflowFileRepository,
   type ExecutionSettings,
+  type InstanceCoordinator,
   type ExecutionSettingsRepository,
   type DecompositionResultRepository,
   type ProjectRepository,
@@ -41,6 +42,7 @@ import { executeTaskWorkflowNodeWithExecutor, evaluateTaskWorkflowNodeExit } fro
 
 type LocalCliDetector = () => Promise<DetectedLocalCli[]>;
 export type AppDependencies = {
+  coordinator?: InstanceCoordinator;
   automationRepository?: ReturnType<typeof createSqliteAutomationRepository>;
   apiToken?: string;
   decompositionResultRepository?: DecompositionResultRepository;
@@ -72,6 +74,7 @@ export type AppDependencies = {
 type ModelApiTester = (settings: ExecutionSettings) => Promise<void>;
 
 export function createServices({
+  coordinator,
   automationRepository,
   decompositionResultRepository,
   executionSettingsRepository,
@@ -108,7 +111,12 @@ export function createServices({
   const publishers = publisherRepository ?? createInMemoryPublisherRepository();
   const resolvedSkillStorageRoot =
     skillStorageRoot?.trim() || join(homedir(), ".forge", "skills");
-  const realtimeEvents = createRealtimeEventHub();
+  const realtimeEvents = createRealtimeEventHub(event => {
+    coordinator?.changed();
+    if (event.type === "task.updated" && event.task.status !== "running") {
+      coordinator?.release("task:" + event.task.id);
+    }
+  });
   const tasks = createRealtimeTaskRepository(
     taskRepository ?? memory!.tasks,
     realtimeEvents.publish
@@ -155,6 +163,7 @@ export function createServices({
   const testModelApi = modelApiTester ?? testModelApiWithProvider;
   const skillSourceFetcher = fetchSkillSource ?? fetch;
   return {
+    coordinator,
     automations: automationRepository ?? createSqliteAutomationRepository(),
     dispatchProjectPublishers: createProjectPublisher(projects, publishers, publishFetcher),
     verifyCommandRunner,

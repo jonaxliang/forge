@@ -1,6 +1,7 @@
 import { ForgeButton, ForgeSearch } from "@forge/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { userError } from "../../shared/user-error";
+import { useTabIndicator } from "../../shared/components/Motion";
 import {
   discoverWorkspaces,
   type WorkspaceDirectoryEntry,
@@ -46,6 +47,7 @@ export function WorkspaceDirectoryPicker({
 
   const [hasEditedState, setHasEditedState] = useState(false);
   const [tab, setTab] = useState<"repos" | "browse">("repos");
+  const indicator = useTabIndicator();
   const [filterText, setFilterText] = useState("");
   const [discovery, setDiscovery] = useState<WorkspaceDiscoveryResult | null>(
     null
@@ -286,6 +288,7 @@ export function WorkspaceDirectoryPicker({
             {isZh
               ? `本地 Git 仓库 (${repoCountLabel})`
               : `Git Repos (${repoCountLabel})`}
+            {tab === "repos" && indicator}
           </ForgeButton>
           <ForgeButton variant="custom"
             aria-selected={tab === "browse"}
@@ -295,6 +298,7 @@ export function WorkspaceDirectoryPicker({
             type="button"
           >
             {isZh ? "浏览文件夹" : "Browse Folders"}
+            {tab === "browse" && indicator}
           </ForgeButton>
         </div>
 

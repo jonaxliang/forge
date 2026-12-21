@@ -10,6 +10,7 @@ import { registerApiAccess, registerWebRoutes } from "./server/http.js";
 import { type AppDependencies, createServices } from "./server/services.js";
 import { createWorkflowStarter } from "./orchestration/workflow-start.js";
 import { createRecovery } from "./orchestration/recovery.js";
+import { instanceLifecycle, registerInstanceRoutes } from "./server/instances.js";
 import { createRequirementLoop } from "./orchestration/requirements.js";
 import { createWorkflowEvents } from "./orchestration/events.js";
 import { createTriggerScheduler } from "./integrations/triggers.js";
@@ -46,17 +47,19 @@ export function createApp(options: AppDependencies = {}) {
     })
   );
   const scheduler = createTriggerScheduler(loop);
-  const { recoverWorkflows } = createRecovery(resolved);
+  const { recoverWorkflows } = createRecovery(loop);
 
   const automations = createAutomations(resolved);
-  if (options.enableCronScheduler) {
-    const cronTimer = setInterval(() => {
-      void scheduler.runDueCronTriggers();
-    }, 30_000);
-    cronTimer.unref();
-  }
 
   registerApiAccess(app, requireApiToken, normalizedApiToken);
+  registerInstanceRoutes(api, services);
+  api.use("*", async (c, next) => {
+    await next();
+    if (c.res.ok && ["POST", "PATCH", "PUT", "DELETE"].includes(c.req.method) &&
+        /^\/(?:api\/)?(?:projects|execution-settings|skills|workflow-files|requirements|decomposition-results)(?:\/|$)/.test(c.req.path)) {
+      realtimeEvents.publish({ type: "workspace.updated" });
+    }
+  });
   api.get("/events", (c) => {
     return new Response(realtimeEvents.createStream(c.req.raw.signal), {
       headers: {
@@ -87,16 +90,5 @@ export function createApp(options: AppDependencies = {}) {
   app.all("/api/*", (c) => c.json({ error: "API route not found" }, 404));
   registerWebRoutes(app, requireApiToken, normalizedApiToken, releaseAssetsRoot, webAssetsRoot);
 
-  async function recover() {
-    await recoverWorkflows();
-    if (options.enableCronScheduler) {
-      services.automations.recover();
-      automations.tick();
-      setInterval(() => automations.tick(), 30000).unref();
-    }
-  }
-  let recovery: Promise<void> | undefined;
-  return Object.assign(app, {
-    recoverWorkflows: () => recovery ??= recover()
-  });
+  return Object.assign(app, instanceLifecycle(services, recoverWorkflows, scheduler, automations, !!options.enableCronScheduler));
 }

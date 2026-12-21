@@ -4,6 +4,7 @@ import type {
   NodeRun,
   NodeRunTraceItem,
   Task,
+  TaskCollaborator,
   TaskRepository,
   WorkflowFileMetadata,
   WorkflowRun,
@@ -11,11 +12,8 @@ import type {
 } from "@forge/db";
 import type { VerifyCommandRunner } from "../execution/verify-runner.js";
 
-export type ExecutorAssignment = {
+export type ExecutorAssignment = Omit<TaskCollaborator, "id" | "label"> & {
   executorLabel: string;
-  executorType: "model-api" | "local-cli";
-  localCliPreset?: string | null;
-  modelConfigId?: string | null;
   resumeSessionId?: string | null;
   resumePrompt?: string | null;
 };
@@ -79,7 +77,7 @@ export type TaskWorkflowExitEvaluatorInput = {
 
 export type TaskWorkflowExitEvaluator = (
   input: TaskWorkflowExitEvaluatorInput
-) => Promise<ExitEvaluationResult>;
+) => Promise<ExitEvaluationResult & { usage?: { totalTokens?: number; model?: string } }>;
 
 export type TaskWorkflowRunnerEvent =
   | {

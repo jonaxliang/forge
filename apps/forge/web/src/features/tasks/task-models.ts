@@ -10,6 +10,8 @@ export type ModelChoice = {
   modelProvider?: ExecutionSettings["modelProvider"];
   modelConfigId?: string | null;
   ready: boolean;
+  defaultModel?: string;
+  supportsModel?: boolean;
 };
 
 export function getChoiceIdFromTask(task: Task): string {
@@ -19,11 +21,20 @@ export function getChoiceIdFromTask(task: Task): string {
   return "model-api";
 }
 
-export function getCollaboratorIdsFromTask(task: Task): string[] {
-  if (task.collaborators && task.collaborators.length > 0) {
-    return task.collaborators.map((c) => c.id);
-  }
-  return [getChoiceIdFromTask(task)];
+export function choiceId(member: TaskCollaborator): string {
+  return member.modelConfigId ? `model-config:${member.modelConfigId}` :
+    member.executorType === "local-cli" ? `local-cli:${member.localCliPreset || "custom"}` : "model-api";
+}
+
+export function newMember(choice: ModelChoice, members: TaskCollaborator[]): TaskCollaborator {
+  let id = choice.id;
+  for (let i = 2; members.some(item => item.id === id); i++) id = `${choice.id}:${i}`;
+  return {
+    id, label: choice.label, executorType: choice.executorType,
+    localCliPreset: choice.localCliPreset ?? null,
+    ...(choice.modelConfigId ? { modelConfigId: choice.modelConfigId } : {}),
+    role: null
+  };
 }
 
 export function useTaskModels(
@@ -47,6 +58,8 @@ export function useTaskModels(
           id: `model-config:${config.id}`,
           label: config.name,
           localCliPreset: preset,
+          defaultModel: config.localCliModel,
+          supportsModel: cliInfo?.supportsModelFlag,
           modelConfigId: config.id,
           ready:
             preset === "custom"
@@ -65,6 +78,7 @@ export function useTaskModels(
           id: `model-config:${config.id}`,
           label: config.name,
           modelProvider: config.modelProvider,
+          defaultModel: config.modelName,
           modelConfigId: config.id,
           ready: config.configured,
           sublabel: config.configured
@@ -100,6 +114,7 @@ export function useTaskModels(
           id: `local-cli:${cli.id}`,
           label: cli.name,
           localCliPreset: cli.id,
+          supportsModel: cli.supportsModelFlag,
           ready: true,
           sublabel: cli.version || cli.binary
         });
@@ -111,6 +126,7 @@ export function useTaskModels(
         executorType: "model-api",
         id: "model-api",
         modelProvider: executionSettings?.modelProvider,
+        defaultModel: executionSettings?.modelName,
         label: executionSettings?.modelName
           ? `Model API · ${executionSettings.modelName}`
           : "Model API",

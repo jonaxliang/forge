@@ -7,6 +7,7 @@ import {
 } from "@forge/core";
 import { type ExecutionSettings, type Task, type TaskCollaborator, type WorkflowRun } from "@forge/db";
 import { readExecutorAssignments, type ExecutorAssignment } from "./task-workflow-runner.js";
+import { resolveSettingsForExecutor } from "../execution/providers.js";
 import { type Services } from "../server/services.js";
 
 export type ExecutorSelection = {
@@ -52,6 +53,7 @@ export function createExecutorResolver({ projects, detectLocalClis }: Services) 
           modelConfigId: matchedConfig.id
         };
       }
+      throw new Error("Selected model configuration no longer exists. Select another model.");
     }
 
     const executorType =
@@ -99,16 +101,7 @@ export function createExecutorResolver({ projects, detectLocalClis }: Services) 
 
   async function resolveTaskCollaborators(
     settings: ExecutionSettings,
-    requestedCollaborators:
-      | Array<{
-          id?: string;
-          executorType: "model-api" | "local-cli";
-          localCliPreset?: string | null;
-          modelConfigId?: string | null;
-          label?: string;
-          role?: string | null;
-        }>
-      | undefined,
+    requestedCollaborators: Array<Omit<TaskCollaborator, "id" | "label"> & { id?: string; label?: string }> | undefined,
     fallbackSelection: ExecutorSelection,
     projectDefaults: {
       defaultExecutorType: "model-api" | "local-cli";
@@ -153,31 +146,43 @@ export function createExecutorResolver({ projects, detectLocalClis }: Services) 
     }> = [];
 
     for (const item of requestedCollaborators) {
-      const executor = await getExecutorAssignment(
-        settings,
-        {
-          executorType: item.executorType,
-          localCliPreset: item.localCliPreset,
-          modelConfigId: item.modelConfigId
-        },
-        projectDefaults
-      );
-      const id =
-        item.id?.trim() ||
+      const { id: memberId, label, executorType, localCliPreset, modelConfigId, ...options } = item;
+      if (executorType === "local-cli" && localCliPreset && !isLocalCliPresetId(localCliPreset)) {
+        throw new Error("Unknown Local CLI preset. Select another agent.");
+      }
+      const assignment = await getExecutorAssignment(settings, { executorType, localCliPreset, modelConfigId }, projectDefaults);
+      if (assignment.executorType !== executorType ||
+          (executorType === "local-cli" && localCliPreset && assignment.localCliPreset !== localCliPreset)) {
+        throw new Error("Selected model configuration has changed. Select the agent again.");
+      }
+      const executor = { ...assignment, ...options };
+      const effective = resolveSettingsForExecutor(settings, executor);
+      if (executor.executorType === "local-cli") {
+        const preset = getLocalCliPreset(executor.localCliPreset);
+        if (item.model && !preset?.supportsModelFlag) throw new Error("This CLI cannot select a model.");
+        if ((item.effort || item.access === "read") && preset?.id !== "codex" && preset?.id !== "claude") {
+          throw new Error("Read-only access and effort require Codex CLI or Claude Code.");
+        }
+      } else if (item.effort && effective.modelProvider !== "openai") {
+        throw new Error("This Model API does not support reasoning effort.");
+      }
+      const baseId =
+        memberId?.trim() ||
         (executor.modelConfigId
           ? `model-config:${executor.modelConfigId}`
           : executor.executorType === "local-cli"
             ? `local-cli:${executor.localCliPreset || "custom"}`
             : "model-api");
-      if (seen.has(id)) {
-        continue;
-      }
+      if (memberId && seen.has(baseId)) throw new Error("Each collaborator needs a unique ID.");
+      let id = baseId;
+      for (let i = 2; seen.has(id); i++) id = `${baseId}:${i}`;
       seen.add(id);
       resolved.push({
         collaborator: {
+          ...options,
           executorType: executor.executorType,
           id,
-          label: item.label?.trim() || shortExecutorLabel(executor),
+          label: label?.trim() || shortExecutorLabel(executor),
           localCliPreset: executor.localCliPreset ?? null,
           ...(executor.modelConfigId ? { modelConfigId: executor.modelConfigId } : {}),
           role: item.role?.trim() || null

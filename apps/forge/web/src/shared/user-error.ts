@@ -44,6 +44,8 @@ const guidance: [RegExp, string, string][] = [
     "请先检查并移除任务的隔离工作区。", "Review and remove the isolated worktree first."],
   [/^Stop running tasks and remove isolated worktrees first\.$/,
     "请先停止运行中的任务，检查并移除隔离工作区。", "Stop running Tasks, then review and remove isolated worktrees."],
+  [/^Task changed\. Refresh before acceptance\./,
+    "任务已变化，请重新点击验收并核对差异。", "Task changed. Select Accept again to review the latest changes."],
   [/^(Code changed since verification|Project changed)\./,
     "代码有变化，请重新验证后再验收。", "Code changed. Run verification again before acceptance."],
   [/^Resolve pending instructions first\.$/,

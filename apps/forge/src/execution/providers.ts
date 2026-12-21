@@ -53,25 +53,19 @@ export function resolveSettingsForExecutor(
   if (!executor) {
     return settings;
   }
-  if (executor.modelConfigId) {
-    const matched = settings.modelConfigs.find(
-      (item) => item.id === executor.modelConfigId
-    );
-    if (matched) {
-      return applyModelConfigOverride(settings, matched);
-    }
+  const matched = executor.modelConfigId
+    ? settings.modelConfigs.find(item => item.id === executor.modelConfigId)
+    : executor.executorType === "local-cli" && executor.localCliPreset
+      ? settings.modelConfigs.find(item => item.kind === "local-cli" && item.localCliPreset === executor.localCliPreset)
+      : undefined;
+  if (executor.modelConfigId && !matched) {
+    throw new Error("Selected model configuration no longer exists. Select another model.");
   }
-  if (executor.executorType === "local-cli" && executor.localCliPreset) {
-    const matched = settings.modelConfigs.find(
-      (item) =>
-        item.kind === "local-cli" &&
-        item.localCliPreset === executor.localCliPreset
-    );
-    if (matched) {
-      return applyModelConfigOverride(settings, matched);
-    }
-  }
-  return settings;
+  const effective = applyModelConfigOverride(settings, matched);
+  if (!executor.model) return effective;
+  return executor.executorType === "local-cli"
+    ? { ...effective, localCliModel: executor.model }
+    : { ...effective, modelName: executor.model };
 }
 
 export function isModelConfigured(settings: ExecutionSettings) {

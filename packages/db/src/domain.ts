@@ -18,7 +18,7 @@ export const taskStatuses = [
 ] as const;
 export const workflowRunStatuses = ["running", "succeeded", "failed", "cancelled"] as const;
 export const executorTypes = ["model-api", "local-cli"] as const;
-export const taskCollaborationModes = ["single", "sequential", "parallel"] as const;
+export const taskCollaborationModes = ["single", "sequential", "parallel", "smart", "development"] as const;
 export const autonomyModes = ["manual", "auto"] as const;
 export const requirementLoopStatuses = [
   "idle",

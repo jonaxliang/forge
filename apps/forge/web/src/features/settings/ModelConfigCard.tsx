@@ -146,7 +146,7 @@ export function ModelConfigCard({
         <div className="model-config-card-actions">
           {!isDefault ? (
             <ForgeButton
-              variant="secondary"
+              variant="ghost"
               disabled={Boolean(busyAction)}
               onClick={() => void handleSetDefault(config)}
               type="button"
@@ -161,7 +161,7 @@ export function ModelConfigCard({
             </ForgeButton>
           ) : null}
           <ForgeButton
-            variant="secondary"
+            variant="ghost"
             disabled={Boolean(busyAction)}
             onClick={() => void handleTestSavedConfig(config)}
             type="button"

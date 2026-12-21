@@ -122,7 +122,14 @@
   border-top: 1px solid var(--forge-border-subtle);
 }
 
-form.preference-row { align-items: start; }
+@media (min-width: 681px) {
+  form.preference-row { row-gap: 8px; }
+  form.preference-row :is(.preference-copy, .preference-editor) {
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: inherit;
+  }
+}
 .preference-copy {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
@@ -138,7 +145,7 @@ form.preference-row { align-items: start; }
 }
 .preference-copy p { grid-column: 2; }
 .preference-editor { display: grid; gap: 12px; }
-.preference-editor input { width: 100%; height: 38px; }
+.preference-editor input { width: 100%; height: 36px; }
 .preference-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: end; }
 .preference-row > select { width: min(100%, 200px); justify-self: end; }
 .preference-row > code {
@@ -149,6 +156,25 @@ form.preference-row { align-items: start; }
   border-radius: 7px;
   font-size: 13px;
 }
+
+.task-trash { row-gap: 12px; }
+.task-trash > button { justify-self: end; }
+.task-trash > :is(.trash-entry, span) {
+  grid-column: 1 / -1;
+  color: var(--forge-ink-muted);
+  font-size: 13px;
+}
+.trash-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--forge-border-subtle);
+}
+.trash-entry strong { overflow-wrap: anywhere; color: var(--forge-ink-primary); }
+.trash-entry time { grid-column: 1; font-size: 12px; }
+.trash-entry button { grid-area: 1 / 2 / 3; }
 
 .settings-content .model-config-header-row { align-items: center; }
 .settings-content .model-config-list-header { padding-top: 22px; }

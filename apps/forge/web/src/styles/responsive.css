@@ -328,8 +328,6 @@
     grid-template-columns: 38px minmax(0, 1fr);
   }
 
-  .project-create-button,
-  .project-switcher select,
   .settings-icon-button,
   .nav-actions .nav-button {
     min-height: 38px !important;

@@ -1,4 +1,5 @@
 import {
+  createInstanceCoordinator,
   createSqliteAutomationRepository,
   createSqliteDecompositionResultRepository,
   createSqliteExecutionSettingsRepository,
@@ -15,7 +16,6 @@ import { serve } from "@hono/node-server";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
-import { recoverInterruptedTasks } from "./orchestration/recovery.js";
 import { loadForgeConfig } from "./config/forge-config.js";
 import { ensurePortAvailable } from "./server/port-guard.js";
 import { resolveReleaseAssetsRoot } from "./server/release-assets.js";
@@ -23,7 +23,7 @@ import { resolveForgeServerSecurity } from "./server/server-security.js";
 import { resolveForgeSqlitePath } from "./config/sqlite-path.js";
 import { resolveWebAssetsRoot } from "./server/web-assets.js";
 
-const port = Number(process.env.PORT ?? 3001);
+const port = Number(process.env.PORT ?? 8666);
 const serverSecurity = resolveForgeServerSecurity({
   configuredHost: process.env.FORGE_HOST,
   configuredToken: process.env.FORGE_AUTH_TOKEN
@@ -38,9 +38,16 @@ const forgeConfig = loadForgeConfig({
 });
 const releaseAssetsRoot = getReleaseAssetsRoot();
 const webAssetsRoot = getWebAssetsRoot();
+const portResult = await ensurePortAvailable({ host: serverSecurity.host, port });
+if (!portResult.ready) process.exit(1);
+
+// A nested CLI must not inherit the server's listener or database overrides.
+for (const key of ["FORGE_SQLITE_PATH", "FORGE_WEB_ASSETS_ROOT", "PORT"]) delete process.env[key];
+
 const taskRepository = createSqliteTaskRepository(sqlitePath);
 const workflowRunRepository = createSqliteWorkflowRunRepository(sqlitePath);
 const app = createApp({
+  coordinator: createInstanceCoordinator(sqlitePath, port),
   apiToken: serverSecurity.authToken,
   decompositionResultRepository:
     createSqliteDecompositionResultRepository(sqlitePath),
@@ -61,24 +68,8 @@ const app = createApp({
   webAssetsRoot
 });
 
-const portResult = await ensurePortAvailable({
-  host: serverSecurity.host,
-  port
-});
-
-if (!portResult.ready) {
-  process.exit(1);
-}
-
-// Only recover after the previous server has released its port.
-await recoverInterruptedTasks(taskRepository, workflowRunRepository);
 await app.recoverWorkflows();
-
-serve({
-  fetch: app.fetch,
-  hostname: serverSecurity.host,
-  port
-});
+serve({ fetch: app.fetch, hostname: serverSecurity.host, port });
 
 const browserHost =
   serverSecurity.host.includes(":")

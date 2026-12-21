@@ -34,7 +34,6 @@ export function ProjectArtifacts({
     >
       <div className="section-heading section-heading-with-action">
         <div>
-          <p className="studio-label">{t.workspace.projectArtifactsEyebrow}</p>
           <h2 id="project-artifacts-heading">
             {t.workspace.projectArtifactsHeading}
           </h2>
@@ -79,7 +78,7 @@ export function ProjectArtifacts({
             <article className="project-artifact-row" key={artifact.id}>
               <div className="project-artifact-main">
                 <ForgeButton variant="custom"
-                  aria-label={`Preview ${artifact.label}`}
+                  aria-label={`${t.templatePage.previewEyebrow} ${artifact.label}`}
                   className="artifact-file-button project-artifact-file"
                   onClick={() =>
                     setArtifactPreviewDialog({
@@ -92,7 +91,7 @@ export function ProjectArtifacts({
                   }
                   type="button"
                 >
-                  <span className="artifact-file-extension">
+                  <span className="artifact-file-extension" data-forge-hint={getArtifactFormatDisplayName(artifact.format)}>
                     {getArtifactFileBadge(artifact.format, artifact.label)}
                   </span>
                   <span className="artifact-file-name">{artifact.label}</span>
@@ -108,9 +107,6 @@ export function ProjectArtifacts({
                   </span>
                 </div>
               </div>
-              <span className="project-artifact-format">
-                {getArtifactFormatDisplayName(artifact.format)}
-              </span>
             </article>
           ))
         )}

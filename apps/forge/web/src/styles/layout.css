@@ -429,12 +429,6 @@ h3 {
   transform: none;
 }
 
-.project-create-icon {
-  font-size: 20px;
-  font-weight: 800;
-  line-height: 1;
-}
-
 .project-switcher select {
   height: 40px;
   min-height: 40px;

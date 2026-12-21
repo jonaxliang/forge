@@ -3,6 +3,7 @@ import { ExecutorBadge, ForgeButton, ForgeSelect, SegmentedControl } from "@forg
 import { getProviderLabel } from "../features/settings";
 import type { getMessages } from "../i18n";
 import { getModelLogo } from "../shared/components/ModelLogo";
+import { useTabIndicator } from "../shared/components/Motion";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
 import { getPageMode, getPathForPage, type ActivePage } from "./routes";
 
@@ -83,6 +84,7 @@ export function AppNavigation({
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
   const { executionSettings, defaultExecutorType, defaultLocalCliPreset, localClis } = executor;
   const mode = getPageMode(activePage);
+  const indicator = useTabIndicator();
   const workflowPages = [
     { label: t.nav.overview, page: "control-room" },
     { label: t.nav.requirements, page: "requirements" },
@@ -158,9 +160,7 @@ export function AppNavigation({
               data-forge-hint={t.workbench.newProject}
               type="button"
             >
-              <span aria-hidden="true" className="project-create-icon">
-                +
-              </span>
+              <WorkspaceIcon name="plus" />
             </ForgeButton>
             <ForgeSelect
               aria-label={t.workbench.currentProject}
@@ -253,6 +253,7 @@ export function AppNavigation({
               }}
             >
               {label}
+              {page === activePage && indicator}
             </a>
           ))}
         </nav>

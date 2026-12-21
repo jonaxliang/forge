@@ -47,6 +47,8 @@ export function TaskThreadHeader({
 
   function getCollaborationBadge(task: Task): string {
     const count = task.collaborators?.length ?? 1;
+    if (task.collaborationMode === "smart") return isZh ? "智能分配" : "Smart";
+    if (task.collaborationMode === "development") return isZh ? "并行开发" : "Parallel development";
     if (count <= 1 || task.collaborationMode === "single") {
       return isZh ? "单模型" : "Single";
     }
@@ -156,7 +158,7 @@ export function TaskThreadHeader({
               {selectedTask.mode === "direct" ? (
                 <ForgeButton variant="custom"
                   className="is-danger"
-                  disabled={busy}
+                  disabled={busy || selectedTask.status === "running" || Boolean(selectedTask.execution?.workspace)}
                   onClick={() => {
                     setIsMoreMenuOpen(false);
                     void handleDeleteTask(selectedTask);

@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import type { AriaRole, MouseEventHandler, ReactNode } from "react";
 
 type MotionModalBackdropProps = {
@@ -28,23 +28,44 @@ function canUseDomMotion() {
 const useViewEffect = canUseDomMotion() ? useLayoutEffect : useEffect;
 
 // Animate a change of context without remounting inputs or replaying on live updates.
-export function useViewTransition<T extends HTMLElement>(view: string | undefined) {
+export function useViewTransition<T extends HTMLElement>(
+  view: string | undefined,
+  axis: "x" | "y" = "y",
+  index = 0
+) {
   const ref = useRef<T>(null);
-  const previous = useRef(view);
+  const previous = useRef({ view, index });
 
   useViewEffect(() => {
-    const changed = previous.current !== view;
-    previous.current = view;
+    const changed = previous.current.view !== view;
+    const direction = Math.sign(index - previous.current.index);
+    previous.current = { view, index };
     if (!changed || !ref.current?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
+    const translate = axis === "x" ? `${direction * 22}px 0` : `0 ${direction * 12 || 4}px`;
     const animation = ref.current.animate(
-      [{ opacity: 0.55, translate: "0 4px" }, { opacity: 1, translate: "none" }],
-      { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      [{ opacity: 0.55, translate }, { opacity: 1, translate: "none" }],
+      { duration: direction ? 300 : 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
     );
     return () => animation.cancel();
-  }, [view]);
+  }, [view, axis, index]);
 
   return ref;
+}
+
+export function useTabIndicator() {
+  const id = useId();
+  if (!canUseDomMotion() || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    return <span aria-hidden="true" className="tab-indicator" />;
+  }
+  return (
+    <motion.span
+      aria-hidden="true"
+      className="tab-indicator"
+      layoutId={id}
+      transition={{ type: "spring", stiffness: 510, damping: 32 }}
+    />
+  );
 }
 
 export function MotionShell({ children }: { children: ReactNode }) {

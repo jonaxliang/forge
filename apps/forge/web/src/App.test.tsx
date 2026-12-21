@@ -130,7 +130,7 @@ describe("App workbench layout", () => {
     expect(markup).toContain(
       'aria-label="New Project" class="project-create-button"'
     );
-    expect(markup).toContain('class="project-create-icon"');
+    expect(markup).toMatch(/class="project-create-button"[^>]*><svg aria-hidden="true"/);
     expect(markup).toContain(
       'aria-label="Manage Projects" class="project-manage-button"'
     );

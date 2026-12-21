@@ -7,6 +7,25 @@ The planning flow is Requirement → Decomposition Result → Task → Workflow 
 → Node Run → Artifact. Preserve Workflow Node, Exit Criteria and Artifact Version
 as distinct concepts. See the [docs index](docs/README.md) for design proposals.
 
+## Product direction
+
+Give Forge a goal and come back to review the results. Prioritize delivery of
+the whole Requirement and minimize the time people spend supervising agents.
+Keep these P0 goals in scope when changing orchestration or user flows.
+
+- Turn a short goal into executable Tasks using project defaults. Ask only for
+  decisions that materially change scope, authorization or acceptance.
+- Feed failed checks back into bounded repair attempts and verify the new result.
+  Respect budgets, retry limits and human review gates.
+- Link acceptance decisions to Artifact Versions, evidence and remaining gaps.
+  Preserve separate execution and acceptance states. Only explicit Auto-Loop
+  authorization permits automatic acceptance and closure.
+- Resume unattended work from persisted state. Avoid replaying completed work
+  or repeating unsafe side effects. Surface blockers and required decisions.
+
+Evaluate changes by hands-on time, interventions, first-pass acceptance and
+cost per accepted result. Prefer reusing existing Harness capabilities.
+
 ## Find the owner
 
 Read the listed local instructions before editing the corresponding area, even
@@ -30,11 +49,18 @@ when starting from the repository root. Apply them together with this guide.
 - Use NodeNext ESM with relative `.js` imports in server, CLI and workspace packages.
 - Use pnpm and Turborepo. See [contributing](CONTRIBUTING.md) for setup and checks.
 - Start the integrated server with `pnpm start` or `pnpm --filter @forge/forge dev` for watch mode.
-  Web and API share http://localhost:3001. Never direct users to a separate Vite port.
+  Web and API share http://localhost:8666. Never direct users to a separate Vite port.
+- The macOS bootstrap instance at http://localhost:18666 is managed by launchd.
+  Keep it running during development. Never use its database for tests or restart
+  it to pick up local edits. See the README for explicit release management.
 
 ## Data and workspace safety
 
 - Never delete, wipe or overwrite the live database at `apps/forge/.forge/forge.sqlite`.
+- In shared mode the live database is `~/.forge/bootstrap/data/workspace.sqlite`.
+  Protect both original databases and the shared one. Use an isolated temporary
+  `FORGE_SQLITE_PATH` and a free port for backend tests. Both instances run their
+  own API and execution services. Never remove the live database's .instances file.
 - Use `rg` or `rg --files` for searching whenever possible.
 - Before editing a file, inspect the surrounding code, exports, callers, and tests that define the local pattern.
 - Use `apply_patch` for manual edits.
@@ -42,7 +68,7 @@ when starting from the repository root. Apply them together with this guide.
   - When testing Local CLI execution, file writes, or Git worktree behaviors under `TEST-测试项目`, bind `workspacePath` to an isolated temporary directory (such as `/tmp/forge-test-workspace`) rather than real user repositories.
   - Any additional `TEST-*` Project created specifically to test Project lifecycle must be deleted after the test completes; records inside `TEST-测试项目` may be retained for inspection or cleaned up as needed.
   - Never modify, pollute, or treat non-`TEST-` Projects as disposable test data.
-- For live verification on `http://localhost:3001`, remember the single-port server serves bundled web assets. Check for active `running` Tasks or Workflow Runs before restarting: if idle, you may rebuild (`pnpm --filter @forge/forge build`) and restart `:3001` (e.g. with `FORGE_AUTO_KILL_PORT=1`) to verify changes end-to-end; if any Task or Workflow Run is currently running, ask the user before restarting.
+- For live verification on `http://localhost:8666`, remember the single-port server serves bundled web assets. Check for active `running` Tasks or Workflow Runs before restarting: if idle, you may rebuild (`pnpm --filter @forge/forge build`) and restart `:8666` (e.g. with `FORGE_AUTO_KILL_PORT=1`) to verify changes end-to-end; if any Task or Workflow Run is currently running, ask the user before restarting.
 - Never run `git commit` or `git push` unless the user explicitly asks. Do not use destructive git commands such as `git reset --hard` or `git checkout --` unless explicitly requested.
 - Never expose, print, or commit real `model_api_key` secrets, auth tokens, or `.forge/` runtime data.
 - Treat dirty or untracked files as user-owned unless you created them in the current task.

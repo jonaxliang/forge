@@ -9,7 +9,7 @@ type State = {
 
 type Action =
   | RealtimeEvent
-  | { type: "merge"; tasks?: Task[]; runs?: Runs; baseline?: Task[] }
+  | { type: "merge"; tasks?: Task[]; runs?: Runs; baseline?: Task[]; deletedAtStart?: ReadonlySet<string> }
   | { type: "project.deleted"; projectId: string };
 
 function mergeRecords<T extends { id: string; updatedAt: string }>(
@@ -54,7 +54,7 @@ export function applyRealtimeTaskEvent(tasks: Task[], event: RealtimeEvent) {
   if (event.type === "task.deleted") {
     return tasks.filter((task) => task.id !== event.taskId);
   }
-  if (event.type === "task.created" || event.type === "task.updated") {
+  if ("task" in event) {
     return mergeRecords(tasks, [event.task], event.type === "task.updated");
   }
   return tasks;
@@ -88,6 +88,12 @@ function removeTasks(state: State, removed: string[]): State {
 export function taskStateReducer(state: State, action: Action): State {
   const { tasks, workflowRunsByTaskId, deletedIds } = state;
 
+  if (action.type === "task.restored") {
+    const remaining = new Set(deletedIds);
+    remaining.delete(action.task.id);
+    return { ...state, deletedIds: remaining, tasks: applyRealtimeTaskEvent(tasks, action) };
+  }
+
   if (action.type === "task.deleted" || action.type === "tasks.deleted" || action.type === "project.deleted") {
     let removed: string[];
     if (action.type === "task.deleted") {
@@ -106,6 +112,11 @@ export function taskStateReducer(state: State, action: Action): State {
     let next = state;
     // A missing row only represents a deletion if it hasn't changed during the request.
     if (action.baseline && action.tasks) {
+      if (action.deletedAtStart === deletedIds && deletedIds.size) {
+        const remaining = new Set(deletedIds);
+        for (const task of action.tasks) remaining.delete(task.id);
+        next = { ...next, deletedIds: remaining };
+      }
       const before = new Set(action.baseline);
       const ids = new Set(action.tasks.map((task) => task.id));
       const missing = tasks.filter((task) => before.has(task) && !ids.has(task.id));

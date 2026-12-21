@@ -133,10 +133,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
-  border-radius: var(--forge-radius-card);
-  border: 1px solid var(--forge-border-subtle);
-  background: var(--forge-surface-inset);
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .codex-model-section-header {
@@ -275,19 +273,105 @@
 .agent-team p { margin: 0; }
 .agent-member {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+  padding: 12px;
   gap: 8px;
   align-items: center;
 }
-.agent-member > div { grid-column: -2; display: flex; }
-.agent-member input { min-width: 0; width: 100%; font-size: 13px; }
-@container (max-width: 460px) {
-  .agent-member { grid-template-columns: minmax(0, 1fr) auto; }
-  .agent-member > div { grid-row: 1; }
-  .agent-member input { grid-row: 2; grid-column: 1 / -1; }
+.agent-actions { display: flex; }
+.agent-member strong small, .team-options summary span {
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+  font-weight: 400;
 }
+.agent-picker-heading { margin: 4px 0 -4px; font-size: 13px; gap: 4px; }
+.agent-picker-heading strong { margin-inline-end: auto; }
+.agent-picker-heading button { color: var(--forge-ink-secondary); }
+.agent-footer {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 8px;
+}
+.agent-footer .agent-issue {
+  flex: 1 1 235px;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.agent-objective {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+}
+.agent-objective .forge-select, .agent-picker-heading .agent-add {
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  font-size: 12px;
+}
+.agent-picker-heading .agent-add {
+  border-style: dashed;
+  border-radius: 999px;
+  color: var(--forge-ink-secondary);
+  background-color: transparent;
+}
+.agent-options { grid-column: 1 / -1; min-width: 0; }
+.agent-options > summary {
+  color: var(--forge-ink-secondary);
+  font-size: 12px;
+  min-height: 28px;
+  padding-inline-end: 5px;
+}
+.agent-options > summary:hover { color: var(--forge-ink-primary); }
+.agent-options[open] > .agent-fields { margin-top: 8px; }
+.team-options { border-top: 1px solid var(--forge-border-subtle); padding-top: 8px; }
+.team-options > summary { font-size: 13px; }
+.codex-model-section .agent-summary { line-height: 1.5; font-size: 12px; }
+.codex-model-section .agent-summary:empty { display: none; }
+.agent-fields, .agent-focus { grid-column: 1 / -1; }
+.agent-fields {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(124px, 100%), 1fr));
+}
+.agent-fields label, .agent-focus {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+}
+.agent-fields :is(input, select), .codex-model-section-header select {
+  min-width: 0;
+  max-width: 100%;
+}
+@container (min-width: 430px) {
+  .agent-primary { grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: 116px; }
+}
+.codex-model-pill { min-width: 0; max-width: 100%; }
+.codex-model-pill .forge-model-option-card__name { overflow-wrap: anywhere; white-space: normal; }
+.agent-member input { min-width: 0; width: 100%; font-size: 13px; }
 @container (max-width: 400px) {
-  .codex-model-section-header .forge-segmented { width: 100%; }
+  .codex-model-pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .codex-model-pills .codex-model-pill.is-selected { animation: none; }
+  .codex-model-section .codex-model-pills .codex-model-pill {
+    padding: 4px 6px;
+    gap: 4px;
+    height: 100%;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .agent-primary { grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%), 1fr)); }
+  .agent-primary label:first-child { grid-column: 1 / -1; }
+  .codex-model-section-header .forge-segmented { width: 100%; flex-wrap: wrap; }
   .codex-model-section-header .forge-segmented__item { flex: 1; padding-inline: 3px; }
 }
 

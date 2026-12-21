@@ -3,7 +3,7 @@ import { type Hono } from "hono";
 import { z } from "zod";
 import { getErrorMessage } from "../shared/errors.js";
 import { normalizeWorkspacePathInput } from "../workspace/git-workspace.js";
-import { strategySchema, taskEnvironment } from "./task-inputs.js";
+import { strategySchema, taskCollaboratorSchema, taskEnvironment } from "./task-inputs.js";
 import { type Services } from "../server/services.js";
 
 const createProjectSchema = z.object({
@@ -23,6 +23,7 @@ const updateProjectSchema = z.object({
     isolated: z.boolean(),
     commands: z.string(),
     models: z.array(z.string().min(1)),
+    collaborators: z.array(taskCollaboratorSchema.required({ id: true, label: true })).optional(),
     mode: z.enum(taskCollaborationModes)
   }).optional(),
   name: z.string().trim().min(1).optional(),

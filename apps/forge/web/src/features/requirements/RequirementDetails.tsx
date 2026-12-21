@@ -1,4 +1,5 @@
 import type { Project, Task, Requirement, DecompositionResult } from "@forge/sdk";
+import { ForgeDetails, ForgeSummary } from "@forge/ui";
 import type { getMessages } from "../../i18n";
 import { formatManagementTimestamp } from "../../shared/time";
 import { getRequirementUnfinishedTaskCount } from "../tasks";
@@ -60,45 +61,37 @@ export function RequirementDetails({
 
   return (
     <div className="requirement-management-details">
-      <dl className="requirement-management-summary">
-        <div>
-          <dt>{t.workspace.requirementProjectLabel}</dt>
-          <dd>{getRequirementProjectName(requirement)}</dd>
-        </div>
-        <div>
-          <dt>{t.workspace.requirementCreatedLabel}</dt>
-          <dd>{formatManagementTimestamp(requirement.createdAt)}</dd>
-        </div>
-        <div>
-          <dt>{t.workspace.requirementUpdatedLabel}</dt>
-          <dd>{formatManagementTimestamp(requirement.updatedAt)}</dd>
-        </div>
-      </dl>
       <dl className="requirement-management-metrics">
-        <div>
+        {decompositionResult && <div>
           <dt>{t.workspace.decompositionItemsLabel}</dt>
-          <dd>
-            {decompositionResult
-              ? t.workspace.itemsCount(decompositionResult.items.length)
-              : t.workspace.noDecompositionItems}
-          </dd>
-        </div>
-        <div>
+          <dd>{t.workspace.itemsCount(decompositionResult.items.length)}</dd>
+        </div>}
+        {linkedTasks.length > 0 && <div>
           <dt>{t.workspace.linkedTasksLabel}</dt>
           <dd>{t.workspace.tasksCount(linkedTasks.length)}</dd>
-        </div>
-        <div>
-          <dt>{t.workspace.nextActionLabel}</dt>
-          <dd>
-            {getRequirementNextActionLabel(
-              t,
-              requirement,
-              linkedTasks,
-              decompositionResult
-            )}
-          </dd>
-        </div>
+        </div>}
       </dl>
+      <ForgeDetails>
+        <ForgeSummary>{t.workspace.requirementDetailsLabel}</ForgeSummary>
+        <dl className="requirement-management-summary">
+          <div>
+            <dt>{t.workspace.nextActionLabel}</dt>
+            <dd>{getRequirementNextActionLabel(t, requirement, linkedTasks, decompositionResult)}</dd>
+          </div>
+          <div>
+            <dt>{t.workspace.requirementProjectLabel}</dt>
+            <dd>{getRequirementProjectName(requirement)}</dd>
+          </div>
+          <div>
+            <dt>{t.workspace.requirementCreatedLabel}</dt>
+            <dd>{formatManagementTimestamp(requirement.createdAt)}</dd>
+          </div>
+          <div>
+            <dt>{t.workspace.requirementUpdatedLabel}</dt>
+            <dd>{formatManagementTimestamp(requirement.updatedAt)}</dd>
+          </div>
+        </dl>
+      </ForgeDetails>
     </div>
   );
 }

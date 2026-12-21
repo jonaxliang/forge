@@ -30,6 +30,110 @@ async function setup(app: ReturnType<typeof createApp>, options = {}, workspaceP
 }
 
 describe("Direct task execution", () => {
+  it("restores a deleted task with its original run history", async () => {
+    const app = createApp({ taskWorkflowNodeExecutor: async () => ({ output: "done" }) });
+    const { path, run, runs } = await setup(app);
+    expect((await run()).status).toBe(201);
+    await vi.waitFor(async () => expect((await runs())[0]?.workflowRun.status).toBe("succeeded"), { timeout: 5000 });
+    const history = await runs();
+    expect(history).toHaveLength(1);
+    const { tasks: [task] } = await (await app.request("/api/tasks")).json();
+    const trash = `/api/projects/${task.projectId}/deleted-tasks`;
+    expect((await app.request(path, { method: "DELETE" })).status).toBe(200);
+    expect(await (await app.request(trash)).json()).toMatchObject({ tasks: [{ id: task.id }] });
+    const restore = () => app.request(`${trash}/${task.id}/restore`, { method: "POST" });
+    expect((await restore()).status).toBe(200);
+    expect(await runs()).toEqual(history);
+    expect((await restore()).status).toBe(404);
+    expect((await app.request("/api/projects/missing/deleted-tasks")).status).toBe(404);
+  });
+
+  const team = ["fast", "standard", "powerful"].map(tier => ({
+    executorType: "local-cli", id: tier, localCliPreset: "codex", tier, model: "test-" + tier
+  }));
+
+  it("routes simple requests cheaply and upgrades on failed verification with cumulative usage", async ({ onTestFinished }) => {
+    const directory = await mkdtemp(join(tmpdir(), "forge-smart-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const calls: string[] = [];
+    const app = createApp({
+      taskWorkflowNodeExecutor: async ({ executor, retryContext }) => {
+        calls.push(executor!.model!);
+        if (calls.length > 1) expect(retryContext).toContain("broken");
+        return { output: "ok", trace: [{ id: "usage", kind: "status", status: "succeeded",
+          title: "tokens", usage: { total: 12, model: executor!.model } }] };
+      },
+      verifyCommandRunner: async () => [{ command: "check", durationMs: 1, passed: calls.length > 1,
+        stdout: "", stderr: "broken", exitCode: calls.length > 1 ? 0 : 1 }]
+    });
+    const task = await setup(app, { body: "修改按钮文案", collaborationMode: "smart",
+      collaborators: team, verifyCommands: ["check"] }, directory);
+    expect((await task.run()).status).toBe(201);
+    await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"));
+    expect(calls).toEqual(["test-fast", "test-standard"]);
+    const [{ nodeRuns }] = await task.runs();
+    expect(nodeRuns).toHaveLength(1);
+    expect(nodeRuns[0].trace.filter((t: { usage?: unknown }) => t.usage)).toHaveLength(2);
+    expect(nodeRuns[0].trace).toContainEqual(expect.objectContaining({
+      id: "routing:2", detail: expect.stringContaining("verification failed")
+    }));
+  });
+
+  it("retries missing verification evidence and blocks on a mismatched command", async ({ onTestFinished }) => {
+    const directory = await mkdtemp(join(tmpdir(), "forge-missing-check-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const attempts: unknown[] = [];
+    const app = createApp({
+      taskWorkflowNodeExecutor: async ({ retryContext }) => {
+        attempts.push(retryContext);
+        return "done";
+      },
+      verifyCommandRunner: async () => attempts.length === 1 ? [] : [
+        { command: "other", passed: true, durationMs: 1, exitCode: 0, stdout: "", stderr: "" }
+      ]
+    });
+    const task = await setup(app, { verifyCommands: ["check"] }, directory);
+    expect((await task.run()).status).toBe(201);
+    await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("failed"));
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toContain("Missing or mismatched verification result");
+    expect((await task.runs())[0].nodeRuns[0].status).toBe("blocked");
+  });
+
+  it("runs a read-only plan and independent review around the nominated implementer", async () => {
+    const calls: string[] = [];
+    const app = createApp({
+      taskWorkflowNodeExecutor: async ({ node, executor }) => {
+        calls.push([node.id, executor?.model, executor?.access].join("/"));
+        return "done";
+      },
+      exitEvaluator: async ({ executor }) => {
+        calls.push(["review", executor?.model, executor?.access].join("/"));
+        return { passed: true, feedback: "", summary: "ok", failedCriteria: [], usage: { totalTokens: 8 } };
+      }
+    });
+    const task = await setup(app, { body: "数据库迁移", collaborationMode: "smart",
+      collaborators: [{ ...team[0], duty: "execute" }, { ...team[1], duty: "review", condition: "risk" },
+        { ...team[2], duty: "plan" }] });
+    expect((await task.run()).status).toBe(201);
+    await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"));
+    expect(calls).toEqual(["plan/test-powerful/read", "execute/test-fast/", "review/test-standard/read"]);
+    expect((await task.runs())[0].nodeRuns[1].trace.at(-1).usage.total).toBe(8);
+  });
+
+  it("stops before another paid step when reported tokens reach the budget", async () => {
+    const execute = vi.fn(async () => ({ output: "plan", trace: [{ id: "usage", kind: "status" as const,
+      title: "tokens", status: "succeeded" as const, usage: { total: 10 } }] }));
+    const task = await setup(createApp({ taskWorkflowNodeExecutor: execute }), {
+      body: "Implement", collaborationMode: "smart",
+      collaborators: [{ ...team[0], tokenBudget: 10 }, { ...team[1], duty: "plan", condition: "always" }]
+    });
+    expect((await task.run()).status).toBe(201);
+    await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("failed"));
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect((await task.runs())[0].nodeRuns[1].errorMessage).toContain("Token budget");
+  });
+
   it("rejects local execution without a project directory before starting", async () => {
     const task = await setup(createApp(), {}, null);
     expect((await task.run()).status).toBe(400);
@@ -152,6 +256,64 @@ describe("Direct task execution", () => {
       expect((await second.run()).status).toBe(400);
     } finally { release(); }
   });
+
+  it.each([
+    ["README.md", "manual"],
+    ["main.ts", "rerun"],
+    ["guide.md", "verify"]
+  ])("reviews changes since verification for %s", async (file, action) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "forge-accept-")));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "base");
+    const app = createApp({ taskWorkflowNodeExecutor: async ({ workspacePath }) => {
+      await writeFile(join(workspacePath!, file), "original\n");
+      return "done";
+    } });
+    const task = await setup(app, { isolated: true, verifyCommands: action === "verify" ? ["test -s guide.md"] : [] }, root);
+    const accept = (reviewedRevision?: string) => app.request(task.path + "/acceptance", {
+      method: "POST", body: reviewedRevision ? JSON.stringify({ reviewedRevision }) : ""
+    });
+    try {
+      expect((await task.run()).status).toBe(201);
+      await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"), { timeout: 15000 });
+      const { task: before } = await task.action("diff");
+      const path = before.execution.workspace.path;
+      const doc = file === "main.ts" ? "README.md" : file;
+      await writeFile(join(path, doc), "edited\n");
+      const conflict = await accept();
+      expect(conflict.status).toBe(409);
+      const { review } = await conflict.json();
+      expect(review).toMatchObject({ action, files: [doc], diff: expect.stringContaining("+edited") });
+      if (action === "manual") {
+        expect(review.diff).toContain("-original");
+        await writeFile(join(path, doc), "edited again\n");
+        const stale = await accept(review.revision);
+        expect(stale.status).toBe(409);
+        const refreshed = (await stale.json()).review;
+        expect(refreshed.diff).toContain("+edited again");
+        const accepted = await accept(refreshed.revision);
+        expect(accepted.status).toBe(200);
+        expect((await task.action("diff")).task).toMatchObject({
+          status: "completed", execution: { verifiedTree: expect.not.stringMatching(before.execution.verifiedTree) }
+        });
+        expect(git("status", "--short")).toBe("");
+      } else {
+        expect((await accept(review.revision)).status).toBe(409);
+        if (action === "verify") {
+          expect((await task.action("verify")).results[0].passed).toBe(true);
+          expect((await accept()).status).toBe(200);
+        }
+      }
+    } finally {
+      for (const line of git("worktree", "list", "--porcelain").split("\n")) {
+        if (line.startsWith("worktree ") && line.includes("/.forge/worktrees/task-")) {
+          git("worktree", "remove", "--force", line.slice(9));
+        }
+      }
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30000);
 
   it("pins verification, preserves a dirty baseline, continues after apply and restores independent forks", async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "forge-snapshot-")));

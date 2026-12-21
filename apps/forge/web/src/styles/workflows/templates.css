@@ -1,26 +1,19 @@
 /* 3. Workflow Templates Page, Thin List Rows & Badges (/workflow-templates) */
 
-.template-stat {
-  border: 1px solid var(--forge-border-default);
-  border-radius: var(--forge-radius-card);
-  background: var(--forge-surface-raised);
-  box-shadow: var(--forge-specular-top);
-  padding: 14px 16px;
-  min-height: 86px;
-}
-
-.template-stat span {
+.template-library-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
   color: var(--forge-ink-muted);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.template-stat strong {
+.template-library-summary h3 {
+  margin: 0;
   color: var(--forge-ink-heading);
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  font-variant-numeric: tabular-nums;
+  font-size: 15px;
 }
 
 .template-import-panel,
@@ -32,8 +25,45 @@
   box-shadow: none;
 }
 
-.template-library-panel-thin {
-  padding: 16px;
+.template-library-panel-thin,
+.template-library-panel-thin .template-thin-list {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.template-library-panel-thin .template-thin-list {
+  border-top: 1px solid var(--forge-border-subtle);
+}
+
+.template-thin-row .template-row-title h3 { font-size: 15px; }
+.template-thin-row .template-row-title p { font-size: 13px; line-height: 1.5; margin: 0; }
+.template-row-main :is(.template-node-count, .template-type-badge) {
+  color: var(--forge-ink-muted);
+  background: transparent;
+  border: 0;
+  font-weight: 400;
+  min-height: 0;
+  padding: 0;
+}
+@media (min-width: 760px) {
+  :is(.workflow-templates-page, .requirements-page) .template-page-heading-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+@media (max-width: 760px) {
+  .workflow-templates-page .template-page-actions,
+  .template-thin-row .template-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .workflow-templates-page :is(.template-page-actions, .template-row-actions) button { width: auto; }
+  .template-thin-row .template-row-main { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .template-thin-row .template-row-title { width: 100%; }
 }
 
 .template-card:hover {

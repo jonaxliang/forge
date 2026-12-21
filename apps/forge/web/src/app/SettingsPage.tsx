@@ -1,6 +1,8 @@
+import { TaskTrash } from "../features/settings/TaskTrash";
 import { ModelConfigSettingsPanel } from "../features/settings/ModelConfigSettingsPanel";
 import { ProjectIntegrationsPanel } from "../features/integrations/ProjectIntegrationsPanel";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
+import { useTabIndicator } from "../shared/components/Motion";
 import { ForgeButton, ForgeForm, ForgeInput, ForgeSelect } from "@forge/ui";
 import { AnalyticsPanel } from "../features/settings/AnalyticsPanel";
 import { SkillLibrary } from "../features/settings/SkillLibrary";
@@ -8,6 +10,7 @@ import { supportedLocales, type Locale } from "../i18n";
 import type { Workbench } from "./useWorkbench";
 
 export function SettingsPage({ workbench }: { workbench: Workbench }) {
+  const indicator = useTabIndicator();
   const {
     settings: {
       initialModelEditorKind, initialSelectedSkillId, initialSkillContentDialogOpen,
@@ -49,6 +52,7 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
                 leadingIcon={<WorkspaceIcon name={icon} />}
                 onClick={() => setActiveSettingsSection(section)}>
                 {label}
+                {activeSettingsSection === section && indicator}
               </ForgeButton>
             ))}
           </nav>
@@ -132,6 +136,10 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
                 </div>
                 <code>SQLite</code>
               </div>
+              {selectedProjectId && (
+                <TaskTrash key={selectedProjectId} projectId={selectedProjectId} locale={locale}
+                  onRestore={task => workbench.board.dispatchTasks({ type: "task.restored", task })} />
+              )}
             </section>
           ) : null}
           {activeSettingsSection === "skills" ? (

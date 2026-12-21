@@ -23,23 +23,24 @@ export function useTaskWorkspace({
   detailTaskId?: string;
   setRequirements: Dispatch<SetStateAction<Requirement[]>>;
 }) {
-  const [{ tasks, workflowRunsByTaskId }, dispatchTasks] = useReducer(taskStateReducer, {
+  const [{ tasks, workflowRunsByTaskId, deletedIds }, dispatchTasks] = useReducer(taskStateReducer, {
     tasks: initialTasks,
     workflowRunsByTaskId: initialWorkflowRunsByTaskId,
     deletedIds: new Set<string>()
   });
 
   const [automationVersion, refreshAutomations] = useReducer((version: number) => version + 1, 0);
+  const [workspaceVersion, refreshWorkspace] = useReducer((version: number) => version + 1, 0);
   const [reconnectVersion, reconnect] = useReducer((version: number) => version + 1, 0);
-  const latestTasks = useRef(tasks);
-  useEffect(() => { latestTasks.current = tasks; }, [tasks]);
+  const latestTasks = useRef({ tasks, deletedIds });
+  useEffect(() => { latestTasks.current = { tasks, deletedIds }; }, [tasks, deletedIds]);
 
   const request = useRef(0);
   const refreshTasks = useCallback(async () => {
     const id = ++request.current;
-    const baseline = latestTasks.current;
+    const { tasks: baseline, deletedIds: deletedAtStart } = latestTasks.current;
     const snapshot = await listTasks();
-    if (id === request.current) dispatchTasks({ type: "merge", tasks: snapshot, baseline });
+    if (id === request.current) dispatchTasks({ type: "merge", tasks: snapshot, baseline, deletedAtStart });
   }, []);
 
   useEffect(() => {
@@ -73,6 +74,11 @@ export function useTaskWorkspace({
 
     const eventSource = new EventSource("/api/events");
     eventSource.addEventListener("automation.updated", refreshAutomations);
+    eventSource.addEventListener("workspace.updated", refreshWorkspace);
+    eventSource.addEventListener("instance.changed", () => {
+      reconnect();
+      refreshAutomations();
+    });
     let interrupted = false;
     eventSource.addEventListener("error", () => { interrupted = true; });
     eventSource.addEventListener("open", () => {
@@ -81,6 +87,7 @@ export function useTaskWorkspace({
     });
     const eventTypes = [
       "task.created",
+      "task.restored",
       "task.updated",
       "task.deleted",
       "tasks.deleted",
@@ -153,6 +160,7 @@ export function useTaskWorkspace({
     return () => { cancelled = true; };
   }, [detailTaskId, reconnectVersion]);
   return {
+    workspaceVersion,
     automationVersion,
     tasks, workflowRunsByTaskId, dispatchTasks, mergeExecution,
     refreshTasks, reconnectVersion, waitForTaskWorkflowRunCompletion

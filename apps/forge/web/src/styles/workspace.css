@@ -451,6 +451,20 @@ button.button-secondary.git-mini-btn.is-danger:hover:not(:disabled) {
   color: var(--forge-ink-muted);
 }
 
+.acceptance-changes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.acceptance-changes .git-diff-code {
+  max-height: 44vh;
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-control);
+  background: var(--forge-surface-inset);
+}
+
 .git-diff-code {
   flex: 1 1 auto;
   overflow: auto;

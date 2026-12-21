@@ -4,6 +4,7 @@ import {
   deleteSkill,
   acceptRequirement,
   getServerHealth,
+  getInstanceStatus,
   listProjects,
   listLatestTaskWorkflowRuns,
   listSkills,
@@ -31,6 +32,12 @@ function stubJsonResponse(body: unknown) {
 }
 
 describe("Forge SDK API paths", () => {
+  it("checks only the selected process for active work", async () => {
+    const fetchMock = stubJsonResponse({ port: 18666, busy: false });
+    expect(await getInstanceStatus("http://localhost:18666")).toEqual({ port: 18666, busy: false });
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:18666/api/instance");
+  });
+
   it("loads the project run summary in one request", async () => {
     const fetchMock = stubJsonResponse({ workflowRunsByTaskId: { t1: [] } });
     expect(await listLatestTaskWorkflowRuns("p/1")).toEqual({ t1: [] });
@@ -52,18 +59,18 @@ describe("Forge SDK API paths", () => {
   it("keeps a provided base URL outside the API namespace", async () => {
     const fetchMock = stubJsonResponse({ projects: [] });
 
-    await listProjects("http://localhost:3001");
+    await listProjects("http://localhost:8666");
 
-    expect(fetchMock).toHaveBeenCalledWith("http://localhost:3001/api/projects");
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8666/api/projects");
   });
 
   it("lists Skills through the API namespace", async () => {
     const fetchMock = stubJsonResponse({ skills: [] });
 
-    await listSkills("proj_test", "http://localhost:3001");
+    await listSkills("proj_test", "http://localhost:8666");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/skills?projectId=proj_test"
+      "http://localhost:8666/api/skills?projectId=proj_test"
     );
   });
 
@@ -85,10 +92,10 @@ describe("Forge SDK API paths", () => {
         },
         projectId: "proj_test",
       },
-      "http://localhost:3001"
+      "http://localhost:8666"
     );
 
-    expect(fetchMock).toHaveBeenCalledWith("http://localhost:3001/api/skills", {
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8666/api/skills", {
       body: JSON.stringify({
         archive: {
           contentBase64: "UEsDBAoAAAAAA",
@@ -118,10 +125,10 @@ describe("Forge SDK API paths", () => {
         projectId: "proj_test",
         sourceUrl: "https://github.com/acme/forge-skills/tree/main/code-review"
       },
-      "http://localhost:3001"
+      "http://localhost:8666"
     );
 
-    expect(fetchMock).toHaveBeenCalledWith("http://localhost:3001/api/skills", {
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8666/api/skills", {
       body: JSON.stringify({
         projectId: "proj_test",
         sourceUrl: "https://github.com/acme/forge-skills/tree/main/code-review"
@@ -144,10 +151,10 @@ describe("Forge SDK API paths", () => {
       }
     });
 
-    await updateSkillFromSource("skl_code_review", "http://localhost:3001");
+    await updateSkillFromSource("skl_code_review", "http://localhost:8666");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/skills/skl_code_review/update-from-source",
+      "http://localhost:8666/api/skills/skl_code_review/update-from-source",
       {
         method: "POST"
       }
@@ -161,10 +168,10 @@ describe("Forge SDK API paths", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await deleteSkill("skl_code_review", "http://localhost:3001");
+    await deleteSkill("skl_code_review", "http://localhost:8666");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/skills/skl_code_review",
+      "http://localhost:8666/api/skills/skl_code_review",
       {
         method: "DELETE"
       }
@@ -177,10 +184,10 @@ describe("Forge SDK API paths", () => {
       name: "Forge Ops"
     });
 
-    await updateProject("proj_test", { name: "Forge Ops" }, "http://localhost:3001");
+    await updateProject("proj_test", { name: "Forge Ops" }, "http://localhost:8666");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/projects/proj_test",
+      "http://localhost:8666/api/projects/proj_test",
       {
         body: JSON.stringify({ name: "Forge Ops" }),
         headers: {
@@ -198,10 +205,10 @@ describe("Forge SDK API paths", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await deleteProject("proj_test", "http://localhost:3001");
+    await deleteProject("proj_test", "http://localhost:8666");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/projects/proj_test",
+      "http://localhost:8666/api/projects/proj_test",
       {
         method: "DELETE"
       }
@@ -219,11 +226,11 @@ describe("Forge SDK API paths", () => {
       "tsk_test",
       "wfr_test",
       "ndr_failed",
-      "http://localhost:3001"
+      "http://localhost:8666"
     );
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/tasks/tsk_test/workflow-runs/wfr_test/node-runs/ndr_failed/retry",
+      "http://localhost:8666/api/tasks/tsk_test/workflow-runs/wfr_test/node-runs/ndr_failed/retry",
       {
         method: "POST"
       }
@@ -235,10 +242,10 @@ describe("Forge SDK API paths", () => {
       task: { id: "tsk_test", status: "completed" }
     });
 
-    await acceptTask("tsk_test", "http://localhost:3001");
+    await acceptTask("tsk_test", "http://localhost:8666");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/tasks/tsk_test/acceptance",
+      "http://localhost:8666/api/tasks/tsk_test/acceptance",
       {
         method: "POST"
       }
@@ -254,10 +261,10 @@ describe("Forge SDK API paths", () => {
       ]
     });
 
-    const result = await acceptRequirement("req_test", "http://localhost:3001");
+    const result = await acceptRequirement("req_test", "http://localhost:8666");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/requirements/req_test/acceptance",
+      "http://localhost:8666/api/requirements/req_test/acceptance",
       {
         method: "POST"
       }

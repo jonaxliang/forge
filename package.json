@@ -9,13 +9,19 @@
   "type": "module",
   "packageManager": "pnpm@9.15.4",
   "scripts": {
+    "bootstrap:start": "node scripts/bootstrap.mjs start",
+    "bootstrap:stop": "node scripts/bootstrap.mjs stop",
+    "bootstrap:status": "node scripts/bootstrap.mjs status",
+    "bootstrap:logs": "node scripts/bootstrap.mjs logs",
+    "bootstrap:upgrade": "node scripts/bootstrap.mjs upgrade",
+    "bootstrap:rollback": "node scripts/bootstrap.mjs rollback",
     "start": "pnpm --filter @forge/forge... build && pnpm --filter @forge/forge bundle-web && pnpm --filter @forge/forge start",
     "dev": "turbo dev",
     "build": "turbo build",
     "build:forgecli": "pnpm --filter @forge/forgecli... build",
     "lint": "node --test eslint.config.test.js && turbo lint",
     "release": "node scripts/release-packages.mjs",
-    "test": "turbo test",
+    "test": "node --test scripts/*.test.mjs && turbo test",
     "typecheck": "turbo typecheck"
   },
   "devDependencies": {

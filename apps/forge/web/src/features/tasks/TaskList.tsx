@@ -1,16 +1,18 @@
 import { useMemo, useState } from "react";
 import type { Task } from "@forge/sdk";
 import {
-  ExecutorBadge,
+  IconButton,
   ForgeButton,
   ForgeList,
   ForgeListItem,
   ForgeSearch,
   SegmentedControl,
-  StatusBadge,
   StatusBeacon
 } from "@forge/ui";
-import { getStatusTone, getStatusText, getTaskProtocolKind, renderTaskModelSummary } from "./task-presentation";
+import { getStatusTone, renderTaskModelSummary } from "./task-presentation";
+import { choiceId, getChoiceIdFromTask, type ModelChoice } from "./task-models";
+import { ModelLogo } from "../../shared/components/ModelLogo";
+import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { getMessages } from "../../i18n";
 
 type TaskFilter = "all" | "active" | "completed";
@@ -41,10 +43,13 @@ export function useTaskList(tasks: Task[]) {
 }
 
 export function TaskList({
-  automations,
+  automations, modelChoices, onDelete, busyTaskIds,
   isZh, list, isComposingNew, selectedTask, onNew, onSelect, onRunAll
 }: {
   automations?: React.ReactNode;
+  modelChoices: ModelChoice[];
+  onDelete: (task: Task) => Promise<void>;
+  busyTaskIds: ReadonlySet<string>;
   isZh: boolean;
   list: ReturnType<typeof useTaskList>;
   isComposingNew: boolean;
@@ -54,7 +59,9 @@ export function TaskList({
   onRunAll: () => void;
 }) {
   const { search, setSearch, filter, setFilter, sortedTasks, filteredTasks, readyInitTasks } = list;
-  const labels = getMessages(isZh ? "zh" : "en").taskViews;
+  const { taskViews: labels, taskStatus } = getMessages(isZh ? "zh" : "en");
+  const statuses = { ...taskStatus, pending_acceptance: labels.reviewStatus };
+  const choices = new Map(modelChoices.map(choice => [choice.id, choice]));
   const groups = (["attention", "running", "history"] as const)
     .map(key => ({ key, items: filteredTasks.filter(task => threadGroup(task) === key) }))
     .filter(group => group.items.length > 0);
@@ -133,41 +140,53 @@ export function TaskList({
             </h3>,
             ...items.map((task) => {
               const isSelected = !isComposingNew && selectedTask?.id === task.id;
-              const isCollab = (task.collaborators?.length ?? 1) > 1;
+              const primary = task.collaborators?.[0];
+              const model = choices.get(primary ? choiceId(primary) : getChoiceIdFromTask(task));
+              const brand = task.localCliPreset || primary?.localCliPreset || model?.localCliPreset || model?.modelProvider;
+              const summary = renderTaskModelSummary(task);
               return (
-                <ForgeListItem
-                  className="codex-thread-item"
-                  key={task.id}
-                  leading={
-                    <StatusBeacon
-                      pulse={task.status === "running"}
-                      size="sm"
-                      tone={getStatusTone(task.status)}
-                    />
-                  }
-                  onSelect={() => onSelect(task.id)}
-                  selected={isSelected}
-                  subtitle={
-                    <ExecutorBadge
-                      appearance="inline"
-                      className={`codex-thread-model${isCollab ? " is-collab" : ""}`}
-                      kind={getTaskProtocolKind(task)}
-                      label={renderTaskModelSummary(task)}
-                    />
-                  }
-                  title={task.title}
-                  titleTooltip={task.title}
-                  trailing={
-                    <StatusBadge tone={getStatusTone(task.status)}>
-                      {getStatusText(task.status, isZh)}
-                    </StatusBadge>
-                  }
-                />
+                <div className="thread-row" key={task.id}>
+                  <ForgeListItem
+                    className="codex-thread-item"
+                    onSelect={() => onSelect(task.id)}
+                    selected={isSelected}
+                    leading={
+                      <span className="thread-harness" role="img" aria-label={summary}>
+                        <ModelLogo brand={brand} fallback={<WorkspaceIcon name={task.executorType === "local-cli" ? "terminal" : "globe"} />} />
+                      </span>
+                    }
+                    title={task.title}
+                    titleTooltip={`${task.title} · ${summary}`}
+                    trailing={
+                      <span className="thread-state">
+                        <StatusBeacon size="sm" pulse={task.status === "running"} tone={getStatusTone(task.status)} />
+                        {statuses[task.status]}
+                      </span>
+                    }
+                  />
+                  {task.mode === "direct" && task.status !== "running" && !task.execution?.workspace && (
+                    <IconButton className="thread-delete" variant="ghost" disabled={busyTaskIds.has(task.id)}
+                      aria-label={`${labels.remove} · ${task.title}`} data-forge-hint={`${labels.remove} · ${labels.removeHint}`}
+                      onClick={() => void onDelete(task)}>
+                      <WorkspaceIcon name="trash" />
+                    </IconButton>
+                  )}
+                </div>
               );
             })
           ])
         )}
       </ForgeList>
+      {filteredTasks.length > 0 && (
+        <div className="thread-summary" role="status" aria-label={labels.statusSummary}>
+          {(["running", "failed", "pending_acceptance", "init", "completed", "cancelled"] as const).map(status => {
+            const count = filteredTasks.filter(task => task.status === status).length;
+            return count > 0 && (
+              <span key={status}><StatusBeacon size="sm" tone={getStatusTone(status)} />{labels.summary[status]} {count}</span>
+            );
+          })}
+        </div>
+      )}
     </aside>
   );
 }

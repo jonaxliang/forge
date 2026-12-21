@@ -1,14 +1,14 @@
 <div align="center">
   <img src="./apps/forge/web/public/brand/forge-cat-logo-256.png" alt="Forge logo" width="88" />
   <h1>Forge</h1>
-  <p>AI work orchestration control plane.</p>
+  <p>Give Forge a goal. Come back to review the results.</p>
   <p>
     <a href="./README.md">English</a> ·
     <a href="./README.zh-CN.md">中文</a>
   </p>
 </div>
 
-Forge is an early-stage, self-hosted control plane for organizing AI work. It
+Forge is an early-stage, self-hosted platform for delivering work with AI. Its orchestration control plane
 records Projects, Requirements, Tasks, Workflow Runs, Node Runs, Artifacts, and
 acceptance decisions. Forge Server invokes a model API or runs an Agent CLI on
 the server host.
@@ -22,6 +22,28 @@ APIs, the storage schema, and UI details may change.
 
 ![Forge Artifacts page in English](./docs/assets/forge-artifacts-en.png)
 
+## Product direction
+
+Our goal is to reduce the time people spend supervising agents. For a permissions
+feature, a reviewer should be able to see which roles were implemented, which
+access checks passed and which cases still need a decision.
+
+Our four P0 priorities are to turn a short goal into an executable plan, use
+failed checks to guide bounded repairs, connect each requirement to deliverables
+and verification gaps, and resume unattended work safely after interruptions.
+We measure progress by hands-on time, interventions, first-pass acceptance and
+cost per accepted result. These are design goals. The current workflow is described below.
+
+In the manual flow, a successful run leaves the task awaiting acceptance.
+Explicitly starting Auto-Loop allows Forge to accept finished tasks and close
+the requirement automatically. Use a human review node for mandatory sign-off.
+
+After a restart, an active Auto-Loop can continue from a saved decomposition
+or between tasks. If planning was interrupted or the planner needs clarification,
+review the requirement and restart Auto-Loop. Completion notifications include
+each task's run ID and count of nodes with verification records. Inspect the
+node runs for the actual checks and results.
+
 ## Run from source
 
 Requirements:
@@ -29,23 +51,94 @@ Requirements:
 - Node.js 22+
 - pnpm 9+
 
-Install dependencies and start Forge:
+On macOS, use the management script from the repository root with Git and `lsof` installed.
 
 ```bash
 pnpm install
-pnpm start
+./forge.sh doctor
+./forge.sh start
 ```
 
-Open `http://localhost:3001`. The Web console and API use the same port. A
-health check is available at `http://localhost:3001/api/health`.
+Open `http://localhost:8666`. The Web console and API use the same port. A
+health check is available at `http://localhost:8666/api/health`.
 
-For development watch mode:
+Run `./forge.sh` for an interactive menu or invoke a command directly.
 
-```bash
-pnpm --filter @forge/forge dev
+| Command | Action |
+| --- | --- |
+| `./forge.sh status` | Show both instances, ports, health, PIDs and versions |
+| `./forge.sh doctor` | Check tools, dependencies and instance status |
+| `./forge.sh start` | Build and start the ordinary server in the background, or report its status if running |
+| `./forge.sh restart` | Rebuild and restart the ordinary server |
+| `./forge.sh stop` | Stop the ordinary server |
+| `./forge.sh logs` | Show the last 100 background server log lines |
+| `./forge.sh dev` | Switch to foreground watch mode until Ctrl+C |
+
+The script manages loopback servers. Before stopping a server it checks process
+identity and refuses to interrupt running Tasks or Workflow Runs. Pass the same
+custom `PORT` to each command. A `-dirty` suffix indicates uncommitted changes
+at build time. You can still run `pnpm start` or `pnpm --filter @forge/forge dev` in the foreground.
+
+## Running multiple instances on macOS
+
+Use a stable process on 18666 to develop Forge while testing local changes on 8666.
+Each process serves its own Web client, API, agent execution and event stream.
+Either can run alone. Stop the ordinary server before the initial database migration.
+
+```sh
+./forge.sh start --port 18666 --daemon
+./forge.sh start --port 8666
+./forge.sh restart                  # rebuild and restart 8666 only
+./forge.sh status
 ```
 
-The browser URL remains `http://localhost:3001`.
+Use `./forge.sh stop --daemon` or `./forge.sh restart --daemon` for the managed
+process. One launchd service is supported. Additional ordinary instances can use
+other free ports. The first managed start builds a standalone release from
+Git HEAD, excluding uncommitted changes. Subsequent starts reuse it. A user
+LaunchAgent starts it at login and restarts it after a crash.
+
+The original `pnpm bootstrap:<command>` aliases are still available.
+
+- `./forge.sh bootstrap status` checks health. `./forge.sh bootstrap logs` shows the last 100 log lines.
+- `./forge.sh bootstrap stop` unloads the agent and disables login startup until the next start.
+- `./forge.sh bootstrap upgrade` builds from HEAD. `./forge.sh bootstrap rollback` switches to the
+  previous executable. Back up the database and check compatibility before switching.
+  Rollback does not reverse schema migrations.
+- Stop first to change the saved port with `FORGE_BOOTSTRAP_PORT=19666 ./forge.sh bootstrap start`.
+  The ordinary server uses `PORT`. Keep the ports distinct.
+
+### Shared workspace
+
+Processes for the same user open `~/.forge/workspace.sqlite` and share projects,
+models, Agent Bindings, Skills, templates, Requirements, Tasks, history and Artifacts.
+Browser preferences remain per origin. A sibling `.instances` file tracks heartbeats,
+execution locks and change notifications. One process schedules recurring work.
+Another takes over when it exits. Control active tasks from the port that started them.
+Other ports return 409 on conflicting actions. Stop checks are scoped to the selected process.
+
+To migrate older independent or proxy-based instances, wait for work to finish, back up both
+databases and run
+
+```sh
+./forge.sh stop
+./forge.sh bootstrap share
+./forge.sh start
+```
+
+`share` builds the first shared release with local source edits, including
+uncommitted code. It reuses an existing shared database. On first migration it snapshots the ordinary database into
+`~/.forge/bootstrap/data/workspace.sqlite` and retains both original databases.
+If the bootstrap instance has unmatched projects, tasks or model data,
+reconcile them before retrying. Reload both pages and reselect the project.
+Upgrades require a committed release with sharing support. Rollback is limited
+to installed shared releases.
+
+Rebuilding 8666 updates both the local server and Web client. Versions must
+use compatible schemas. For migration tests or changes with side effects use
+a free port and a fresh database, for example
+`PORT=28666 FORGE_SQLITE_PATH="$(mktemp -d)/test.sqlite" ./forge.sh dev`.
+Never point test processes at the shared or original databases.
 
 ## Current workflow
 
@@ -72,6 +165,14 @@ The current release supports:
 
 The Workflow engine is DAG-based and uses node-local retries. Arbitrary loops,
 `goto`, and runtime node generation are outside the current model.
+
+## Cost and quality
+
+For direct tasks, configure multiple models and verification commands with smart
+routing. Forge can use comparable runs in the same project to select an executor.
+Open **Model routing and usage** to see first-pass verification rates and reported
+tokens per verified run, including repairs. Token counts measure usage. Actual
+charges depend on provider pricing. See the [routing rules](docs/task-collaboration.md) (Chinese).
 
 ## Reviewing deliveries
 
@@ -150,7 +251,7 @@ DAG planning, and workflow state transitions live in `packages/core`.
 
 ## Data and configuration
 
-The default SQLite database is:
+Without workspace sharing, the source checkout uses this SQLite database by default.
 
 ```text
 apps/forge/.forge/forge.sqlite
@@ -158,7 +259,7 @@ apps/forge/.forge/forge.sqlite
 
 | Setting | Description | Default |
 | --- | --- | --- |
-| `PORT` | API and bundled Web server port | `3001` |
+| `PORT` | API and bundled Web server port | `8666` |
 | `FORGE_HOST` | Server listen address | `127.0.0.1` |
 | `FORGE_AUTH_TOKEN` | Server token; generated under `~/.forge/auth-token` when omitted | generated |
 | `FORGE_WEB_ASSETS_ROOT` | Directory containing built Web assets | bundled app assets |

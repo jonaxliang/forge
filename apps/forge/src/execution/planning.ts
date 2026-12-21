@@ -213,6 +213,8 @@ export function buildRequirementPlanningRequest({
       "You plan Forge Requirements before execution.",
       "Return either kind \"clarification\" with 1-3 concrete questions, or kind \"tasks\" with concise Task titles and actionable Task bodies.",
       "Ask clarification questions when missing information changes the target object, expected deliverable, audience, scope, constraints, or acceptance criteria.",
+      "For reversible implementation choices, state reasonable assumptions in the summary and proceed. Never assume authorization.",
+      "Prefer one Task for a single deliverable. Give each Task a stable id, list only necessary upstream ids in dependsOn, and include the deliverable, observable acceptance criteria and verification evidence in its body.",
       "Preserve the user's target object exactly. Treat capitalized or quoted names as proper nouns unless the Requirement explicitly defines them otherwise.",
       "Do not reinterpret a named target as a generic subject area, acronym expansion, background topic, or encyclopedia category.",
       "For writing and research Requirements, decompose by deliverable workflow such as clarifying target, gathering source material, outlining, drafting, and review instead of inventing content chapters."

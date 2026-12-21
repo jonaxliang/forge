@@ -1,14 +1,14 @@
 <div align="center">
   <img src="./apps/forge/web/public/brand/forge-cat-logo-256.png" alt="Forge 标志" width="88" />
   <h1>Forge</h1>
-  <p>AI 工作编排控制平面。</p>
+  <p>给 Forge 一个目标，回来验收结果。</p>
   <p>
     <a href="./README.md">English</a> ·
     <a href="./README.zh-CN.md">中文</a>
   </p>
 </div>
 
-Forge 是一个早期阶段的自托管 AI 工作编排控制平面。它记录项目、需求、任务、
+Forge 是一个早期阶段的自托管 AI 工作交付平台。它的编排控制平面记录项目、需求、任务、
 任务工作流、节点执行、产物和验收决策。Forge Server 调用模型 API，或在服务端
 所在机器上运行 Agent CLI。
 
@@ -20,6 +20,29 @@ Forge Server。云端产物存储和其他 SQL 数据库后端尚未实现。API
 
 ![Forge 中文产物页](./docs/assets/forge-artifacts-zh-CN.png)
 
+## 产品方向
+
+我们希望减少用户盯着 Agent 工作的时间。以权限管理需求为例，验收时应该能直接看出
+实现了哪些角色、哪些权限检查已通过、哪些场景还需要人做决定。
+
+当前有四项 P0 目标：
+
+1. **从目标到执行**。用一句话描述需求，沿用项目默认配置，只追问影响交付的关键信息。
+2. **自动验证与修复**。将失败证据交给 Agent，在重试次数和预算内修复并复验。
+3. **按需求验收**。对照验收条件查看产物、验证证据和缺口，决定通过或返工。
+4. **无人值守执行**。中断后从安全的位置继续，遇到阻塞或需要决策时提醒用户。
+
+我们用人工投入时间、干预次数、首次验收通过率和每次合格交付的成本衡量进展。
+以上是产品目标，当前已支持的操作见下文。
+
+手动流程中，任务工作流成功后仍需验收。显式启动 Auto-Loop 会授权 Forge
+自动验收执行成功的任务并关闭需求。必须由人把关的步骤应配置人工评审节点。
+
+服务重启时，运行中的 Auto-Loop 可以从已保存的拆解结果或任务间隙继续。
+如果拆解中断或模型提出澄清问题，先检查并补充需求，再重新启动 Auto-Loop。
+需求完成通知按任务列出有验证记录的节点数和运行 ID。记录数量只表示验证覆盖范围，
+具体检查内容和结果请查看对应的节点执行。
+
 ## 从源码运行
 
 环境要求：
@@ -27,23 +50,82 @@ Forge Server。云端产物存储和其他 SQL 数据库后端尚未实现。API
 - Node.js 22+
 - pnpm 9+
 
-安装依赖并启动 Forge：
+在 macOS 上，推荐从仓库根目录使用管理脚本（需 Git 和 `lsof`）。
 
 ```bash
 pnpm install
-pnpm start
+./forge.sh doctor
+./forge.sh start
 ```
 
-打开 `http://localhost:3001`。Web 控制台和 API 使用同一个端口，健康检查地址为
-`http://localhost:3001/api/health`。
+打开 `http://localhost:8666`。Web 控制台和 API 使用同一个端口，健康检查地址为
+`http://localhost:8666/api/health`。
 
-开发监听模式：
+直接运行 `./forge.sh` 打开交互菜单。脚本也支持以下命令。
 
-```bash
-pnpm --filter @forge/forge dev
+| 命令 | 用途 |
+| --- | --- |
+| `./forge.sh status` | 查看两个实例的端口、健康状态、PID 和版本 |
+| `./forge.sh doctor` | 检查工具、依赖和实例状态 |
+| `./forge.sh start` | 构建后在后台启动正式实例，已启动则显示状态 |
+| `./forge.sh restart` | 重新构建并重启正式实例 |
+| `./forge.sh stop` | 停止正式实例 |
+| `./forge.sh logs` | 查看后台正式实例最近 100 行日志 |
+| `./forge.sh dev` | 切换到前台开发监听，按 Ctrl+C 退出 |
+
+管理脚本使用本机回环地址。停止正式实例前会核对进程和任务状态，有任务或工作流运行时拒绝停止。
+使用自定义 `PORT` 时，每次管理命令都要传入相同端口。版本尾缀 `-dirty` 表示构建时工作区有未提交的改动。
+仍可用 `pnpm start` 或 `pnpm --filter @forge/forge dev` 在前台运行。
+
+## 多实例运行（macOS）
+
+开发 Forge 时，可以在 18666 常驻一个稳定版本，用它管理开发任务，在 8666 测试当前源码。
+两个进程各自提供完整的 Web、API、Agent 执行和实时事件。任意一端关闭，另一端都能继续工作。
+首次从仓库本地库迁移时，先等待任务完成并停止原实例。之后可独立启停。
+
+```sh
+./forge.sh start --port 18666 --daemon
+./forge.sh start --port 8666
+./forge.sh restart                  # 仅重建并重启 8666
+./forge.sh status
 ```
 
-浏览器地址仍为 `http://localhost:3001`。
+用 `./forge.sh stop --daemon` 和 `./forge.sh restart --daemon` 管理常驻进程。
+当前支持一个 launchd 常驻服务，也可用其他空闲端口启动普通实例。
+原有 `./forge.sh bootstrap start` 和 `pnpm bootstrap:start` 等命令仍可使用。
+首次启动从 Git 当前提交（HEAD）独立构建，不包含未提交的改动。此后启动复用已安装版本。
+用户级 launchd 服务在登录时启动，退出终端后继续运行，进程异常退出后自动拉起。
+
+- `./forge.sh bootstrap status` 查看状态，`./forge.sh bootstrap logs` 查看最近 100 行日志。
+- `./forge.sh bootstrap stop` 停止并取消登录自启，保留数据。再次启动可恢复自启。
+- `./forge.sh bootstrap upgrade` 从当前提交构建新版本，`./forge.sh bootstrap rollback` 切回上一版程序。
+  切换前请备份数据库并确认版本兼容。回退不会撤销数据库迁移。
+- 修改常驻端口前先停止，再运行 `FORGE_BOOTSTRAP_PORT=19666 ./forge.sh bootstrap start`。
+  设置会保留。普通实例仍使用 `PORT`，两者应使用不同端口。
+
+### 共享工作区
+
+同一用户的实例通过 `~/.forge/workspace.sqlite` 访问同一份项目、模型、Agent 配置、Skills、模板、需求、任务、执行历史和产物。
+浏览器偏好按端口分别保存。各进程通过数据库旁的 `.instances` 文件记录心跳、执行锁和变更通知。
+定时调度由其中一个进程负责，退出后其他进程可接手。正在执行的任务由启动它的进程控制，
+在其他端口尝试重复执行或取消会返回 409 并提示所属端口。停止前只检查目标进程的工作。
+
+从旧版独立库或 API 转发模式迁移时，先等待任务结束并备份数据，然后执行
+
+```sh
+./forge.sh stop
+./forge.sh bootstrap share
+./forge.sh start
+```
+
+`share` 用当前工作区源码（含未提交的源码改动）构建首次共享版本。
+已共享的数据库会原地复用。首次从独立库迁移时，用正式库的 SQLite 快照创建 `~/.forge/bootstrap/data/workspace.sqlite`，保留两份原库。
+遇到无法匹配的自举项目、任务或模型等数据会中止，请先核对两边的数据。迁移后请刷新两个页面并重新选择项目。
+常规升级只使用支持共享的已提交版本。回退仅适用于已安装的共享版本。
+
+重建 8666 会更新本地前后端。共享数据的版本必须兼容，验证数据库迁移或有副作用的改动请使用独立数据库和空闲端口，例如
+`PORT=28666 FORGE_SQLITE_PATH="$(mktemp -d)/test.sqlite" ./forge.sh dev`。
+不要把测试进程指向共享库或旧库。
 
 ## 当前流程
 
@@ -70,6 +152,12 @@ pnpm --filter @forge/forge dev
 
 工作流引擎基于 DAG，并使用节点内重试。当前模型不支持任意循环、`goto` 或运行时
 生成节点。
+
+## 成本与质量
+
+在直接任务中选择智能分配，配置多个模型和验证命令。样本充足时，Forge 会参考同项目
+同类任务的首次验证通过率和每次验证通过消耗的 Token 选择执行模型。展开「模型分配与用量」
+查看依据。计算口径、适用范围和示例见[配置任务协作](docs/task-collaboration.md)。
 
 ## 验收与发布
 
@@ -140,7 +228,7 @@ Web 控制台提供示例模板。解析、校验、DAG 规划和工作流状态
 
 ## 数据和配置
 
-默认 SQLite 数据库位于：
+未启用共享时，源码版默认使用以下 SQLite 数据库。
 
 ```text
 apps/forge/.forge/forge.sqlite
@@ -148,7 +236,7 @@ apps/forge/.forge/forge.sqlite
 
 | 配置 | 说明 | 默认值 |
 | --- | --- | --- |
-| `PORT` | API 和打包后 Web Server 的端口 | `3001` |
+| `PORT` | API 和打包后 Web Server 的端口 | `8666` |
 | `FORGE_HOST` | Server 监听地址 | `127.0.0.1` |
 | `FORGE_AUTH_TOKEN` | Server token；未配置时生成在 `~/.forge/auth-token` | 自动生成 |
 | `FORGE_WEB_ASSETS_ROOT` | 构建后 Web 资产目录 | 打包后的应用资产 |

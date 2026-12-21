@@ -27,6 +27,7 @@ export function normalizeTaskCollaborators(
     }
     seen.add(id);
     normalized.push({
+      ...item,
       executorType,
       id,
       label:
@@ -67,6 +68,7 @@ export function resolveCollaborationMode(
   requested: TaskCollaborationMode | string | null | undefined,
   collaboratorCount: number
 ): TaskCollaborationMode {
+  if (requested === "smart" && collaboratorCount > 0) return "smart";
   if (collaboratorCount <= 1) {
     return "single";
   }

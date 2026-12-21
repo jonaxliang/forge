@@ -35,6 +35,12 @@ export function createRealtimeTaskRepository(
 
       return createdTasks;
     },
+    listDeletedDirectTasks: (projectId) => repository.listDeletedDirectTasks(projectId),
+    async restoreDirectTask(projectId, id) {
+      const task = await repository.restoreDirectTask(projectId, id);
+      if (task) publish({ type: "task.restored", task });
+      return task;
+    },
     async deleteTask(id) {
       await repository.deleteTask(id);
       publish({ taskId: id, type: "task.deleted" });

@@ -1,6 +1,7 @@
 import type { WorkflowFile } from "@forge/core";
 import type { Task, TaskCollaborationMode, TaskCollaborator } from "@forge/db";
 import type { ExecutorAssignment } from "./task-workflow-runner.js";
+import type { routeSmartTeam } from "./collaboration.js";
 
 export type DirectChatHistoryTurn = {
   user: string;
@@ -9,6 +10,7 @@ export type DirectChatHistoryTurn = {
 
 export function buildDirectTaskWorkflowPlan(input: {
   collaborationMode: TaskCollaborationMode;
+  smart?: ReturnType<typeof routeSmartTeam>;
   collaborators: Array<{
     collaborator: TaskCollaborator;
     executor: ExecutorAssignment;
@@ -28,7 +30,8 @@ export function buildDirectTaskWorkflowPlan(input: {
   let basePrompt: string;
 
   if (trimmedFeedback && history.length > 0) {
-    const historyBlocks = history.slice(-10).flatMap((turn) => {
+    const recent = history.slice(input.collaborators.length > 1 ? -3 : -10);
+    const historyBlocks = recent.flatMap((turn) => {
       const blocks: string[] = [];
       if (turn.user.trim()) {
         blocks.push(`User:\n${turn.user.trim()}`);
@@ -42,6 +45,9 @@ export function buildDirectTaskWorkflowPlan(input: {
       }
       return blocks;
     });
+    if (recent.length < history.length && !recent.some(turn => turn.user.includes(input.task.body))) {
+      historyBlocks.unshift("Original task:\n" + input.task.body);
+    }
     basePrompt =
       historyBlocks.length > 0
         ? `[Conversation History]\n${historyBlocks.join("\n\n")}\n\n[Latest User Message]\n${trimmedFeedback}`
@@ -57,6 +63,38 @@ export function buildDirectTaskWorkflowPlan(input: {
   if (strategy === "analysis") basePrompt += "\nAnalyze only. Do not edit files or run mutating commands.";
   if (strategy === "loop" || strategy === "pair") {
     basePrompt += "\nPlan, implement, verify against acceptance criteria and report changes, evidence and risks. Follow AGENTS.md and preserve unrelated work.";
+  }
+  const budget = input.collaborators[0]?.collaborator.tokenBudget;
+  if (input.smart) {
+    const { primary, planner, upgrades, reason } = input.smart;
+    const plan = buildDirectTaskWorkflowPlan({
+      ...input, smart: undefined, collaborationMode: "single", collaborators: [primary]
+    });
+    const execute = plan.directWorkflow.nodes[0]!;
+    execute.description += " · " + reason;
+    execute.instruction = { text: [basePrompt,
+      planner && "Use the plan in inputArtifacts. Report changes, verification and remaining risks concisely."
+    ].filter(Boolean).join("\n") };
+    plan.executorAssignments.execute = { ...plan.executorAssignments.execute!, tokenBudget: budget };
+    upgrades.forEach((member, index) => {
+      plan.executorAssignments["upgrade-" + (index + 1)] = { ...member.executor, tokenBudget: budget };
+    });
+    if (planner) {
+      plan.executorAssignments.plan = { ...planner.executor, access: "read", tokenBudget: budget };
+      plan.directWorkflow.artifacts.push({ id: "plan", type: "markdown", path: "plan.md" });
+      plan.directWorkflow.nodes.unshift({
+        ...execute, id: "plan", type: "planning-agent", description: "Plan · " + planner.collaborator.label,
+        instruction: { text: [basePrompt, planner.collaborator.role,
+          "Read only. Decompose into concrete steps, affected paths, risks and acceptance checks. Keep it brief."
+        ].filter(Boolean).join("\n") },
+        outputs: [{ artifact: "plan" }],
+        exit: { ...execute.exit, maxRetries: 0, verifyCommands: [], retryInstruction: "" }
+      });
+      execute.type = "implementation-agent";
+      execute.dependsOn = ["plan"];
+      execute.inputs = ["task", "plan"];
+    }
+    return plan;
   }
   if (input.collaborators.length <= 1 || input.collaborationMode === "single") {
     const primary = input.collaborators[0]!;
@@ -103,7 +141,8 @@ export function buildDirectTaskWorkflowPlan(input: {
     };
   }
 
-  if (input.collaborationMode === "parallel") {
+  const development = input.collaborationMode === "development";
+  if (input.collaborationMode === "parallel" || development) {
     const artifacts: WorkflowFile["artifacts"] = [
       ...input.collaborators.map((_, idx) => ({
         id: `proposal_${idx + 1}`,
@@ -115,12 +154,12 @@ export function buildDirectTaskWorkflowPlan(input: {
     const executorAssignments: Record<string, ExecutorAssignment> = {};
     const branchNodeIds: string[] = [];
     const branchNodes: WorkflowFile["nodes"] = input.collaborators.map((entry, idx) => {
-      const nodeId = `parallel-${idx + 1}`;
+      const nodeId = (development ? "worker-" : "parallel-") + (idx + 1);
       branchNodeIds.push(nodeId);
-      executorAssignments[nodeId] = entry.executor;
+      executorAssignments[nodeId] = { ...entry.executor, tokenBudget: budget };
       return {
         dependsOn: [],
-        description: `Parallel proposal by ${entry.collaborator.label}`,
+        description: (development ? "Develop · " : "Parallel proposal by ") + entry.collaborator.label,
         exit: {
           criteria: [],
           maxRetries: 0,
@@ -131,16 +170,21 @@ export function buildDirectTaskWorkflowPlan(input: {
         id: nodeId,
         inputs: ["task"],
         instruction: {
-          text: `${basePrompt}\n\n[Multi-Model Parallel Collaboration]\nYou are contributing an independent solution as "${entry.collaborator.label}".${entry.collaborator.role ? ` Focus: ${entry.collaborator.role}.` : ""} Provide a thorough, directly actionable proposal. Do not edit files.`
+          text: development
+            ? [basePrompt, entry.collaborator.role, "Implement only within these paths: " +
+              JSON.stringify(entry.collaborator.scope) + ". Do not commit. Report changes and checks."].filter(Boolean).join("\n")
+            : [basePrompt, entry.collaborator.role, "Provide a concise independent proposal with evidence and risks. Do not edit files."].filter(Boolean).join("\n")
         },
         outputs: [{ artifact: `proposal_${idx + 1}` }],
-        type: "parallel-agent",
+        type: development ? "development-worker" : "parallel-agent",
         uses: []
       };
     });
 
     const lead = input.collaborators[0]!;
-    executorAssignments.synthesize = lead.executor;
+    const finalId = development ? "merge" : "synthesize";
+    executorAssignments[finalId] = development
+      ? { executorType: "local-cli", executorLabel: "Git merge" } : lead.executor;
     const synthesizeNode: WorkflowFile["nodes"][number] = {
       dependsOn: branchNodeIds,
       description: `Compare & synthesize with ${lead.collaborator.label}`,
@@ -152,16 +196,21 @@ export function buildDirectTaskWorkflowPlan(input: {
         review: "none",
         verifyCommands: input.verifyCommands
       },
-      id: "synthesize",
+      id: finalId,
       inputs: ["task", ...branchNodeIds.map((_, idx) => `proposal_${idx + 1}`)],
       instruction: {
         text: `${basePrompt}\n\n[Multi-Model Synthesis]\nReview all parallel proposals provided in inputArtifacts from ${input.collaborators.map((c) => c.collaborator.label).join(", ")}. Briefly highlight key differences/strengths, then produce the single best, unified final deliverable.`
       },
       outputs: [{ artifact: "deliverable" }],
-      type: "synthesize-agent",
+      type: development ? "development-merge" : "synthesize-agent",
       uses: []
     };
 
+    if (development) {
+      synthesizeNode.description = "Merge isolated worktrees and verify";
+      synthesizeNode.instruction = { text: synthesizeNode.description };
+      synthesizeNode.exit.maxRetries = 0;
+    }
     return {
       directWorkflow: {
         agents: [],
@@ -190,7 +239,7 @@ export function buildDirectTaskWorkflowPlan(input: {
     const nodeId = `step-${idx + 1}`;
     const prevNodeId = isFirst ? null : `step-${idx}`;
     const prevArtifactId = isFirst ? null : `handoff_${idx}`;
-    executorAssignments[nodeId] = entry.executor;
+    executorAssignments[nodeId] = { ...entry.executor, tokenBudget: budget };
 
     const defaultRoleHint =
       entry.collaborator.role ||
@@ -203,8 +252,8 @@ export function buildDirectTaskWorkflowPlan(input: {
           : "Refine & Expand");
 
     const stepPrompt = isFirst
-      ? `${basePrompt}\n\n[Multi-Model Sequential Collaboration · Step 1/${total} · ${defaultRoleHint}]\nProduce a complete, high-quality implementation/solution that the next collaborating model can review and refine.`
-      : `${basePrompt}\n\n[Multi-Model Sequential Collaboration · Step ${idx + 1}/${total} · ${defaultRoleHint}]\nReview the previous model's deliverable in inputArtifacts, fix any bugs or gaps, improve quality, and output the complete updated result.`;
+      ? `${basePrompt}\n\n[Multi-Model Sequential Collaboration · Step 1/${total} · ${defaultRoleHint}]\nComplete your work. For workspace changes hand off only paths, decisions, checks and risks. Include the deliverable itself if it is not in the workspace.`
+      : `${basePrompt}\n\n[Multi-Model Sequential Collaboration · Step ${idx + 1}/${total} · ${defaultRoleHint}]\nReview inputArtifacts and available changes. For workspace work report findings, corrections, verification and remaining risks without repeating unchanged content. For text-only tasks return the revised deliverable.`;
 
     return {
       dependsOn: prevNodeId ? [prevNodeId] : [],

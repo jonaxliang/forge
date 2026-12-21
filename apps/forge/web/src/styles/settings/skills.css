@@ -94,26 +94,34 @@
   color: var(--forge-ink-muted);
 }
 
+.skill-list { gap: 0; }
 .skill-record {
-  border: 1px solid var(--forge-border-default);
-  border-radius: var(--forge-radius-card);
-  background: var(--forge-surface-raised);
-  box-shadow: var(--forge-specular-top);
+  border: 0;
+  border-top: 1px solid var(--forge-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 14px 4px;
 }
 
 .skill-record:hover {
   border-color: var(--forge-border-strong);
   background: var(--forge-surface-hover);
-  box-shadow: var(--forge-shadow-card);
+  box-shadow: none;
   transform: none;
 }
 
 .skill-record strong {
   color: var(--forge-ink-heading);
+  font-size: 15px;
+  overflow-wrap: anywhere;
 }
 
-.skill-record span {
+.skill-record-main > span {
   color: var(--forge-ink-muted);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .skill-record p {

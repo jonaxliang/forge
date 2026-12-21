@@ -30,6 +30,8 @@ describe("Requirement API", () => {
     expect(request.system).toContain("Treat capitalized or quoted names as proper nouns");
     expect(request.system).toContain("Do not reinterpret a named target");
     expect(request.system).toContain("Ask clarification questions");
+    expect(request.system).toContain("observable acceptance criteria and verification evidence");
+    expect(request.system).toContain("Never assume authorization");
     expect(request.system).not.toContain("LLM Wiki");
     expect(request.system).not.toContain("LLM history");
   });
@@ -144,7 +146,7 @@ describe("Requirement API", () => {
     ]);
   });
 
-  it("records clarification questions instead of creating decomposition items", async () => {
+  it.each(["decomposition-result", "auto-loop/start"])("records clarification questions without generating tasks via %s", async route => {
     const app = createPlanningApp({
       requirementPlanner: async () => ({
         kind: "clarification",
@@ -173,7 +175,7 @@ describe("Requirement API", () => {
     await configureModel(app);
 
     const planResponse = await app.request(
-      `/api/requirements/${requirementBody.requirement.id}/decomposition-result`,
+      `/api/requirements/${requirementBody.requirement.id}/${route}`,
       {
         method: "POST"
       }
@@ -189,7 +191,10 @@ describe("Requirement API", () => {
       decompositionResults: Array<{ requirementId: string }>;
     };
 
-    expect(planResponse.status).toBe(202);
+    expect(planResponse.status).toBe(route === "auto-loop/start" ? 200 : 202);
+    expect(clarificationRequirement).toMatchObject({
+      loopStatus: route === "auto-loop/start" ? "waiting_human" : "idle"
+    });
     expect(clarificationRequirement.errorMessage).toContain(
       "Requirement needs clarification"
     );

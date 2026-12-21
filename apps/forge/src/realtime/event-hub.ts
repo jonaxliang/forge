@@ -3,10 +3,12 @@ import type {
 } from "@forge/db";
 
 export type RealtimeEvent =
+  | { type: "instance.changed" }
+  | { type: "workspace.updated" }
   | { type: "automation.updated"; projectId: string }
   | {
       task: Task;
-      type: "task.created" | "task.updated";
+      type: "task.created" | "task.updated" | "task.restored";
     }
   | {
       type: "task.deleted";
@@ -37,7 +39,7 @@ function encodeSseEvent(event: RealtimeEvent) {
   return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
-export function createRealtimeEventHub() {
+export function createRealtimeEventHub(onPublish?: RealtimeEventListener) {
   const listeners = new Set<RealtimeEventListener>();
 
   return {
@@ -81,6 +83,7 @@ export function createRealtimeEventHub() {
       });
     },
     publish(event: RealtimeEvent) {
+      if (event.type !== "instance.changed") onPublish?.(event);
       for (const listener of listeners) {
         listener(event);
       }

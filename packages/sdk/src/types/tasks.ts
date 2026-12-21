@@ -15,9 +15,19 @@ export type TaskStatus =
   | "completed"
   | "cancelled";
 
-export type TaskCollaborationMode = "single" | "sequential" | "parallel";
+export type TaskCollaborationMode = "single" | "sequential" | "parallel" | "smart" | "development";
 
 export type TaskCollaborator = {
+  model?: string;
+  effort?: "low" | "medium" | "high";
+  access?: "read" | "write";
+  tier?: "fast" | "standard" | "powerful";
+  scope?: string[];
+  objective?: "cost" | "balanced" | "speed" | "quality";
+  tokenBudget?: number;
+  maxUpgrades?: number;
+  condition?: "always" | "risk" | "failure";
+  duty?: "plan" | "execute" | "review";
   id: string;
   executorType: ExecutorType;
   localCliPreset?: string | null;
@@ -66,6 +76,8 @@ export type Task = {
   updatedAt: string;
 };
 
+type CollaboratorInput = Omit<TaskCollaborator, "id" | "label"> & { id?: string; label?: string };
+
 export type CreateDirectTaskRequest = TaskEnvironment & {
   strategy?: TaskStrategy;
   isolated?: boolean;
@@ -75,14 +87,7 @@ export type CreateDirectTaskRequest = TaskEnvironment & {
   executorType?: ExecutorType;
   localCliPreset?: string | null;
   collaborationMode?: TaskCollaborationMode;
-  collaborators?: Array<{
-    id?: string;
-    executorType: ExecutorType;
-    localCliPreset?: string | null;
-    modelConfigId?: string | null;
-    label?: string;
-    role?: string | null;
-  }>;
+  collaborators?: CollaboratorInput[];
   verifyCommands?: string[];
 };
 
@@ -92,14 +97,7 @@ export type UpdateDirectTaskRequest = Partial<{
   executorType: ExecutorType;
   localCliPreset: string | null;
   collaborationMode: TaskCollaborationMode;
-  collaborators: Array<{
-    id?: string;
-    executorType: ExecutorType;
-    localCliPreset?: string | null;
-    modelConfigId?: string | null;
-    label?: string;
-    role?: string | null;
-  }>;
+  collaborators: CollaboratorInput[];
   verifyCommands: string[];
 }>;
 
@@ -107,14 +105,7 @@ export type RunDirectTaskRequest = {
   executorType?: ExecutorType;
   localCliPreset?: string | null;
   collaborationMode?: TaskCollaborationMode;
-  collaborators?: Array<{
-    id?: string;
-    executorType: ExecutorType;
-    localCliPreset?: string | null;
-    modelConfigId?: string | null;
-    label?: string;
-    role?: string | null;
-  }>;
+  collaborators?: CollaboratorInput[];
   feedback?: string;
   maxRetries?: number;
   verifyCommands?: string[];

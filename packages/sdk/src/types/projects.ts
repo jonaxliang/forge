@@ -1,4 +1,4 @@
-import type { TaskEnvironment, TaskCollaborationMode, TaskStrategy } from "./tasks.js";
+import type { TaskCollaborator, TaskEnvironment, TaskCollaborationMode, TaskStrategy } from "./tasks.js";
 import type { ExecutorType } from "./settings.js";
 
 export type ArtifactStorageMode = "local-only" | "cloud";
@@ -7,6 +7,7 @@ export type DbStrategy = "sqlite" | "postgres" | "mysql";
 export type AutonomyMode = "manual" | "auto";
 
 export type ProjectTaskDefaults = TaskEnvironment & {
+  collaborators?: TaskCollaborator[];
   strategy: TaskStrategy;
   isolated: boolean;
   commands: string;

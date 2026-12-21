@@ -40,6 +40,15 @@ export function createNodeExecution({
 
     let currentNodeRun = input.nodeRun;
     let retryContext = currentNodeRun.reviewFeedback?.trim() || null;
+    const direct = input.workflowFile.id === "direct-task";
+    const budget = direct && input.node.type !== "development-merge" ? input.executor.tokenBudget : undefined;
+    async function checkBudget() {
+      if (!budget) return;
+      const runs = await workflowRuns.listNodeRuns(input.workflowRun.id);
+      const used = runs.reduce((sum, node) =>
+        sum + (node.trace ?? []).reduce((n, item) => n + (item.usage?.total ?? 0), 0), 0);
+      if (used >= budget) throw new Error(`Token budget exhausted (${used}/${budget}).`);
+    }
 
     try {
       while (true) {
@@ -67,7 +76,15 @@ export function createNodeExecution({
           }
         }
 
+        await checkBudget();
         const attempt = currentNodeRun.attemptCount + 1;
+        const assignments = input.executorAssignments;
+        const upgraded = direct && input.node.id === "execute" && attempt > 1
+          ? assignments["upgrade-" + Math.min(attempt - 1, 2)] ?? assignments["upgrade-1"] : undefined;
+        const executor = upgraded ?? input.executor;
+        const previous = direct ? (currentNodeRun.trace ?? []).filter(item =>
+          item.usage || item.id.startsWith("routing:") || item.id.startsWith("review:")) : [];
+        const previousError = currentNodeRun.errorMessage;
         currentNodeRun = await workflowRuns.updateNodeRunStatus({
           attemptCount: attempt,
           errorMessage: null,
@@ -75,14 +92,19 @@ export function createNodeExecution({
           output: null,
           startedAt: new Date().toISOString(),
           status: "running",
-          trace: []
+          trace: previous
         });
 
-        const { output, latestTrace, latestSessionId, executionError } = await executeNodeAttempt(
+        const focus = direct && input.node.id === "execute" && executor.role?.trim();
+        const { output, latestTrace: attemptTrace, latestSessionId, executionError } = await executeNodeAttempt(
           taskNodeExecutor,
           workflowRuns,
           {
             ...input,
+            executor,
+            node: focus ? { ...input.node, instruction: {
+              text: [input.node.instruction?.text, "Focus: " + focus].join("\n")
+            } } : input.node,
             nodeRun: currentNodeRun,
             retryContext,
             signal: controller.signal,
@@ -92,6 +114,25 @@ export function createNodeExecution({
         );
         if (controller.signal.aborted) return;
 
+        const latestTrace = direct ? [...previous, ...attemptTrace.map(item => item.usage
+          ? { ...item, id: "attempt:" + attempt + ":" + item.id } : item)] : attemptTrace;
+        if (direct) {
+          if (upgraded || executor.tier || executor.objective || executor.effort || executor.model ||
+              input.task.collaborationMode === "smart") {
+            latestTrace.push({
+              id: "routing:" + attempt, kind: "status", status: executionError === null ? "succeeded" : "failed",
+              title: [upgraded ? "Retry" : input.node.description, executor.model || executor.executorLabel,
+                executor.tier, executor.effort].filter(Boolean).join(" · "),
+              detail: upgraded ? previousError ?? undefined : undefined,
+              startedAt: currentNodeRun.startedAt ?? undefined, finishedAt: new Date().toISOString()
+            });
+          }
+          if (latestTrace.length || executionError !== null) {
+            currentNodeRun = await workflowRuns.updateNodeRunStatus({
+              id: currentNodeRun.id, status: "running", trace: latestTrace, output
+            });
+          }
+        }
         if (executionError !== null) {
           if (attempt <= input.node.exit.maxRetries) {
             retryContext = buildRetryContextBlock({
@@ -152,16 +193,19 @@ export function createNodeExecution({
 
         // Step 2: Independent model Evaluator (only when deterministic checks pass)
         let evaluation: ExitEvaluationResult | null = null;
+        const failureReviewer = direct && attempt > 1 ? assignments.failureReviewer : undefined;
         const shouldRunEvaluator =
           verifyPassed &&
-          input.node.exit.review === "model" &&
+          (input.node.exit.review === "model" || Boolean(failureReviewer)) &&
           input.node.exit.criteria.length > 0 &&
           Boolean(exitEvaluator);
 
         if (shouldRunEvaluator && exitEvaluator) {
+          await checkBudget();
+          const reviewer = direct ? failureReviewer ?? assignments.reviewer ?? executor : executor;
           try {
-            evaluation = await exitEvaluator({
-              executor: input.workflowFile.id === "direct-task" ? input.executorAssignments.reviewer ?? input.executor : input.executor,
+            const result = await exitEvaluator({
+              executor: reviewer,
               node: input.node,
               output,
               settings: input.settings,
@@ -170,7 +214,23 @@ export function createNodeExecution({
               verifyResults,
               workspacePath
             });
+            evaluation = result;
+            if (direct) {
+              latestTrace.push({
+                id: "review:" + attempt, kind: "status", status: result.passed ? "succeeded" : "failed",
+                title: ["Review", result.usage?.model || reviewer.model || reviewer.executorLabel,
+                  reviewer.effort].filter(Boolean).join(" · "),
+                usage: result.usage?.totalTokens === undefined ? undefined :
+                  { total: result.usage.totalTokens, model: result.usage.model || reviewer.model }
+              });
+              currentNodeRun = await workflowRuns.updateNodeRunStatus({
+                id: currentNodeRun.id, status: "running", trace: latestTrace
+              });
+            }
           } catch (error) {
+            if (direct) latestTrace.push({
+              id: "review:" + attempt, kind: "status", status: "failed", title: "Review failed"
+            });
             evaluation = {
               feedback: getErrorMessage(error),
               failedCriteria: ["Evaluator execution failed"],

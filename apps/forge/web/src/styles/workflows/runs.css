@@ -1,5 +1,31 @@
 /* 6. Task Card Run Groups, Node Run Rows, Dependency & Acceptance Panels */
 
+.workflow-task-meta {
+  display: grid;
+  grid-template-columns: fit-content(35%) minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.workflow-task-meta dt { color: var(--forge-ink-muted); }
+.workflow-task-meta dd { color: var(--forge-ink-secondary); margin: 0; }
+.workflow-task-drawer .task-card-header p { margin: 0 0 12px; line-height: 1.6; }
+.workflow-task-drawer .task-card-header > div { flex: 1 1 180px; }
+.workflow-task-drawer .run-group,
+.workflow-task-drawer .node-run-list {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.workflow-task-drawer .run-group-history {
+  border-top: 1px solid var(--forge-border-subtle);
+  border-radius: 0;
+  padding-top: 12px;
+}
+.workflow-task-drawer .node-run-row { background: var(--forge-surface-inset); }
+
 .task-run-controls,
 .run-history,
 .run-group-folded-note {
@@ -145,16 +171,25 @@
 }
 
 .workflow-run-detail-summary {
-  border: 1px solid var(--forge-border-subtle);
-  background: var(--forge-surface-inset);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
-.workflow-run-detail-summary span {
+.workflow-run-detail-summary > div > span {
   color: var(--forge-ink-muted);
+  font-weight: 400;
 }
 
 .workflow-run-detail-summary strong {
   color: var(--forge-ink-heading);
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .workflow-run-detail-node {
@@ -164,7 +199,7 @@
 
 .workflow-run-detail-node-active {
   border-color: var(--forge-accent-border);
-  background: linear-gradient(180deg, rgba(255, 107, 26, 0.08) 0%, var(--forge-surface-raised) 100%);
+  background: var(--forge-surface-base);
   box-shadow: inset 3px 0 0 var(--forge-accent);
 }
 
@@ -178,20 +213,43 @@
   color: var(--forge-ink-heading);
 }
 
+.workflow-run-detail-node .workflow-run-detail-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 8px 16px;
+}
+
 .workflow-run-detail-grid section,
 .workflow-run-detail-definition section,
 .workflow-run-detail-trace {
-  border: 1px solid var(--forge-border-subtle);
-  border-radius: var(--forge-radius-control);
-  background: var(--forge-surface-inset);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  align-content: start;
+}
+
+.workflow-run-detail-trace {
+  border-top: 1px solid var(--forge-border-subtle);
+  padding-top: 12px;
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .workflow-run-detail-grid section,
+  .workflow-run-detail-trace dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
 }
 
 .workflow-run-detail-node h4 {
   color: var(--forge-ink-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .workflow-run-detail-node p,
@@ -201,16 +259,18 @@
 }
 
 .workflow-run-detail-trace dt {
-  color: var(--forge-ink-subtle);
+  color: var(--forge-ink-muted);
+  font-weight: 400;
 }
 
 .workflow-run-detail-trace p {
   color: var(--forge-ink-muted);
 }
 
-.workflow-run-detail-trace-block {
-  border: 1px solid var(--forge-border-subtle);
-  background: var(--forge-surface-base);
+.workflow-run-detail-trace-block:not(.workflow-run-detail-trace-error) {
+  border: 0;
+  padding: 0;
+  background: transparent;
 }
 
 .workflow-run-detail-trace-block strong {
