@@ -1,0 +1,117 @@
+name: "代码编写模板"
+scope: task
+version: "1.1"
+inputs:
+  - id: task
+    type: task
+    required: true
+skills:
+  - id: planning
+    ref: skill:implementation-planning
+  - id: coding
+    ref: skill:code-change
+  - id: verification
+    ref: skill:verification
+  - id: review
+    ref: skill:code-review
+agents:
+  - id: planner
+    role: implementation-planner
+  - id: coder
+    role: software-engineer
+  - id: tester
+    role: verification-engineer
+  - id: reviewer
+    role: code-reviewer
+artifacts:
+  - id: plan
+    type: markdown
+    path: plan.md
+  - id: patch
+    type: patch
+    path: diff.patch
+  - id: verification
+    type: report
+    path: verification.md
+  - id: review
+    type: markdown
+    path: review.md
+  - id: handoff
+    type: markdown
+    path: handoff.md
+nodes:
+  - id: plan
+    type: implementation-plan
+    uses:
+      - skill:planning
+    inputs:
+      - task
+    outputs:
+      - artifact: plan
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Plan names target files, risks, and the narrow verification path.
+      retryInstruction: Revise the plan to close scope and verification gaps.
+  - id: implement
+    type: code-change
+    dependsOn: plan
+    uses:
+      - skill:coding
+    inputs:
+      - artifact:plan
+    outputs:
+      - artifact: patch
+    exit:
+      maxRetries: 2
+      review: model
+      criteria:
+        - Patch implements the Task without unrelated refactors.
+      retryInstruction: Keep the patch surgical and aligned to the plan.
+  - id: verify
+    type: test-and-typecheck
+    dependsOn: implement
+    uses:
+      - skill:verification
+    inputs:
+      - artifact:patch
+    outputs:
+      - artifact: verification
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Verification output lists commands run and any skipped checks.
+      retryInstruction: Run the narrowest relevant checks or explain blockers precisely.
+  - id: review
+    type: code-review
+    dependsOn: verify
+    uses:
+      - skill:review
+    inputs:
+      - artifact:patch
+      - artifact:verification
+    outputs:
+      - artifact: review
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Review identifies blocking issues or explicitly clears the change.
+      retryInstruction: Ground review findings in file and behavior references.
+  - id: handoff
+    type: delivery-handoff
+    dependsOn: review
+    uses:
+      - skill:planning
+    inputs:
+      - artifact:review
+    outputs:
+      - artifact: handoff
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Handoff summarizes changed behavior, verification, and residual risk.
+      retryInstruction: Fill in missing verification or residual-risk notes.

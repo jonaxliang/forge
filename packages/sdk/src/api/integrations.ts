@@ -2,6 +2,7 @@ import { apiUrl } from "./http.js";
 import type {
   Requirement,
   DetectedLocalCli,
+  LocalCliPresetId,
   TestLocalCliRequest,
   AttentionInboxItem,
   ProjectTrigger,
@@ -10,8 +11,14 @@ import type {
   CreatePublisherRequest
 } from "../types/index.js";
 
-export async function listLocalClis(baseUrl = ""): Promise<DetectedLocalCli[]> {
-  const response = await fetch(apiUrl(baseUrl, "/local-clis"));
+export async function listLocalClis(baseUrl = "", options: {
+  presetId?: LocalCliPresetId; includeVersion?: boolean; refresh?: boolean;
+} = {}): Promise<DetectedLocalCli[]> {
+  const query = new URLSearchParams();
+  if (options.presetId) query.set("presetId", options.presetId);
+  if (options.includeVersion === false) query.set("includeVersion", "false");
+  if (options.refresh) query.set("refresh", "true");
+  const response = await fetch(apiUrl(baseUrl, "/local-clis" + (query.size ? "?" + query : "")));
 
   if (!response.ok) {
     throw new Error(`Local CLI detection failed with status ${response.status}`);

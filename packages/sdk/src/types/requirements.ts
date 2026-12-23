@@ -22,6 +22,7 @@ export type Requirement = {
   projectId: string | null;
   title: string;
   body: string;
+  workflowMode?: "dynamic" | "predefined";
   workflowFileId: string;
   status: RequirementStatus;
   autoLoop?: boolean;
@@ -58,7 +59,9 @@ export type CreateRequirementRequest = {
   projectId?: string | null;
   title: string;
   body: string;
-  workflowFileId: string;
+  workflowMode?: "dynamic" | "predefined";
+  workflowSource?: string;
+  workflowFileId?: string;
   autoLoop?: boolean;
 };
 

@@ -89,34 +89,6 @@
   animation: forgeArrowFlow 1.8s ease-in-out infinite;
 }
 
-.codex-submit-btn {
-  position: relative;
-  overflow: hidden;
-}
-
-.codex-submit-btn::after {
-  content: "";
-  position: absolute;
-  top: -30%;
-  left: -60%;
-  width: 40%;
-  height: 160%;
-  background: linear-gradient(
-    110deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.28) 50%,
-    transparent 100%
-  );
-  transform: skewX(-18deg);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.codex-submit-btn:hover:not(:disabled)::after {
-  opacity: 1;
-  animation: forgeButtonSheen 820ms var(--forge-ease);
-}
-
 /* --- Forge Black Cat Companion Stage --- */
 
 .forge-cat-stage {
@@ -396,15 +368,6 @@
   50% {
     opacity: 1;
     transform: translateX(2px);
-  }
-}
-
-@keyframes forgeButtonSheen {
-  0% {
-    left: -60%;
-  }
-  100% {
-    left: 135%;
   }
 }
 

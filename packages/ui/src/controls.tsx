@@ -1,6 +1,6 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from "react";
 
-export type ForgeButtonVariant = "ember" | "secondary" | "ghost" | "danger" | "custom";
+export type ForgeButtonVariant = "ember" | "secondary" | "ghost" | "danger" | "danger-confirm" | "custom";
 export type ForgeButtonSize = "xs" | "sm" | "md";
 
 export type ForgeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -40,9 +40,8 @@ export const ForgeButton = forwardRef<HTMLButtonElement, ForgeButtonProps>(
       children,
       ...rest
     } = props;
-    const legacyHook = variant === "secondary" ? "button-secondary " : "";
     const classes = [
-      `${legacyHook}forge-btn`,
+      "forge-btn",
       `forge-btn--${variant}`,
       `forge-btn--${size}`,
       active ? "is-active" : "",
@@ -70,6 +69,14 @@ export const ForgeButton = forwardRef<HTMLButtonElement, ForgeButtonProps>(
     );
   }
 );
+
+export function ForgeButtonLink({
+  size = "md",
+  className = "",
+  ...link
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; size?: ForgeButtonSize }) {
+  return <a {...link} className={`forge-btn forge-btn--secondary forge-btn--${size} ${className}`.trim()} />;
+}
 
 export type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   "aria-label": string;

@@ -122,7 +122,7 @@ export function createRecovery({
     }
 
     for (const requirement of await requirements.listRequirements()) {
-      if (!requirement.autoLoop || requirement.loopStatus !== "running") continue;
+      if ((!requirement.autoLoop && !requirement.workflowMode) || requirement.loopStatus !== "running") continue;
       const id = requirement.id;
       if (coordinator?.owner("planning:" + id) || coordinator?.owner("loop:" + id) ||
           coordinator?.owner("requirement:" + id)) continue;
@@ -148,7 +148,7 @@ export function createRecovery({
         await driveRequirementAutoLoop(id);
       } catch (error) {
         const current = await requirements.getRequirement(id);
-        if (!current?.autoLoop || current.loopStatus !== "running") continue;
+        if ((!current?.autoLoop && !current?.workflowMode) || current.loopStatus !== "running") continue;
         await requirements.updateRequirementStatus({ id, status: current.status, errorMessage: getErrorMessage(error) });
         const failed = await requirements.updateRequirementLoop({ id, loopStatus: "failed" });
         realtimeEvents.publish({ requirement: failed, type: "requirement.updated" });

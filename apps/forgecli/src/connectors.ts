@@ -1,14 +1,14 @@
-import { buildLocalCliInvocation, localCliPresets, type LocalCliInvocation } from "@forge/core";
+import { buildLocalCliInvocation, localCliPresets, nvmCliDirectories, type LocalCliInvocation } from "@forge/core";
 import { spawn } from "node:child_process";
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import type { ForgeCliAgent } from "./state.js";
 
 export const cliPresetSpecs = localCliPresets
   .filter((preset) => preset.id !== "custom")
-  .map(({ id, name, binary, candidatePaths }) => ({
-    id, label: name, binary, candidatePaths
+  .map(({ id, name, binary, candidatePaths, aliases = [] }) => ({
+    id, label: name, binary, candidatePaths, aliases
   }));
 
 export function discoverLocalCliPresets(env: NodeJS.ProcessEnv = process.env) {
@@ -18,18 +18,28 @@ export function discoverLocalCliPresets(env: NodeJS.ProcessEnv = process.env) {
     .map((entry) => entry.trim())
     .filter(Boolean);
 
+  const root = join(env.NVM_DIR || join(home, ".nvm"), "versions", "node");
+  let versions: string[] = [];
+  try {
+    versions = readdirSync(root);
+  } catch {
+    // NVM is optional.
+  }
+  pathDirs.push(...nvmCliDirectories(root, versions, env.NVM_BIN));
+
   return cliPresetSpecs.map((spec) => {
     const candidates = [
       ...spec.candidatePaths.map((entry) =>
         entry.startsWith("~/") ? join(home, entry.slice(2)) : entry
       ),
-      ...pathDirs.map((dir) => join(dir, spec.binary))
+      ...pathDirs.flatMap((dir) => [spec.binary, ...spec.aliases].map((name) => join(dir, name)))
     ];
     let resolvedPath: string | null = null;
 
     for (const candidate of candidates) {
       try {
         accessSync(candidate, constants.X_OK);
+        if (!statSync(candidate).isFile()) continue;
         resolvedPath = candidate;
         break;
       } catch {
@@ -110,7 +120,10 @@ function runCliInvocation({
   command, args, cwd, stdin
 }: LocalCliInvocation): Promise<AgentExecutionResult> {
   return new Promise((resolve, reject) => {
+    const bin = dirname(command);
+    const useNvm = /\/versions\/node\/v\d+\.\d+\.\d+\/bin$/.test(bin) || bin === process.env.NVM_BIN;
     const child = spawn(command, args, {
+      env: useNvm ? { ...process.env, PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter) } : process.env,
       ...(cwd ? { cwd } : {}),
       stdio: ["pipe", "pipe", "pipe"]
     });

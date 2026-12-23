@@ -26,6 +26,20 @@ async function createHome() {
 }
 
 describe("forgecli local state", () => {
+  it("discovers Pi in the newest NVM version when PATH is empty", async () => {
+    const home = await createHome();
+    const env = { HOME: home, NVM_DIR: join(home, "nvm"), PATH: "" };
+    await mkdir(join(home, ".local/bin/pi"), { recursive: true });
+    for (const version of ["v22.9.0", "v22.22.0"]) {
+      const bin = join(env.NVM_DIR, "versions/node", version, "bin");
+      await mkdir(bin, { recursive: true });
+      await writeFile(join(bin, "pi"), "#!/bin/sh\n", { mode: 0o755 });
+    }
+    const stdout = vi.fn();
+    await runForgeCli(["agent", "discover"], { env, stdout });
+    expect(stdout).toHaveBeenCalledWith(`pi\tinstalled\t${env.NVM_DIR}/versions/node/v22.22.0/bin/pi`);
+  });
+
   it.each([
     [["agent", "add"], "forgecli agent add codex --preset codex"],
     [["agent", "add", "demo"], "--connector cli"],

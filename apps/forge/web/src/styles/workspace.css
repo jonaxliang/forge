@@ -213,23 +213,6 @@
   flex-shrink: 0;
 }
 
-.git-mini-btn {
-  height: 26px;
-  min-height: 26px;
-  padding: 0 8px;
-  font-size: 11.5px;
-}
-
-button.button-secondary.git-mini-btn.is-danger {
-  color: var(--forge-danger-fg);
-  border-color: rgba(255, 69, 58, 0.28);
-}
-
-button.button-secondary.git-mini-btn.is-danger:hover:not(:disabled) {
-  background: var(--forge-danger-bg);
-  border-color: var(--forge-danger-border);
-}
-
 .git-revert-confirm {
   padding: 10px 12px;
   border-bottom: 1px solid var(--forge-danger-border);

@@ -84,43 +84,6 @@
   gap: 14px;
 }
 
-.loop-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.loop-pill.tone-success {
-  background: #e5f6f0;
-  color: #0b6b4c;
-}
-
-.loop-pill.tone-info {
-  background: #e6f4f4;
-  color: var(--color-accent-strong);
-}
-
-.loop-pill.tone-warning {
-  background: #fef3e2;
-  color: #9a5504;
-}
-
-.loop-pill.tone-danger {
-  background: #fdecec;
-  color: #b42318;
-}
-
-.loop-pill.tone-neutral,
-.loop-pill.tone-muted {
-  background: #eef2f6;
-  color: var(--color-muted);
-}
-
 .loop-inline-alert {
   padding: 10px 14px;
   border-radius: var(--radius-control);

@@ -1,3 +1,4 @@
+import { localCliPresets } from "@forge/core";
 import type {
   DetectedLocalCli, ExecutionSettings, ExecutorType, LocalCliPermissionMode,
   LocalCliPresetId, ModelConfig, ModelProviderKind, Project
@@ -7,92 +8,14 @@ import {
   modelProviderOptions
 } from "./model-settings";
 
-export const FALLBACK_LOCAL_CLI_PRESETS: DetectedLocalCli[] = [
-  {
-    binary: "claude",
-    description: "Anthropic Claude Code CLI (claude -p)",
-    docsHint: "claude -p --output-format text",
-    id: "claude",
+export const FALLBACK_LOCAL_CLI_PRESETS: DetectedLocalCli[] = localCliPresets.map(
+  ({ id, name, binary, description, docsHint, supportsAutoApprove, supportsModelFlag }) => ({
+    id, name, binary, description, docsHint, supportsAutoApprove, supportsModelFlag,
     installed: false,
-    name: "Claude Code",
     resolvedPath: null,
-    supportsAutoApprove: true,
-    supportsModelFlag: true,
     version: null
-  },
-  {
-    binary: "codex",
-    description: "OpenAI Codex CLI (codex exec)",
-    docsHint: "codex exec --skip-git-repo-check -",
-    id: "codex",
-    installed: false,
-    name: "Codex CLI",
-    resolvedPath: null,
-    supportsAutoApprove: true,
-    supportsModelFlag: true,
-    version: null
-  },
-  {
-    binary: "opencode",
-    description: "OpenCode CLI (opencode run)",
-    docsHint: "opencode run <prompt>",
-    id: "opencode",
-    installed: false,
-    name: "OpenCode",
-    resolvedPath: null,
-    supportsAutoApprove: false,
-    supportsModelFlag: true,
-    version: null
-  },
-  {
-    binary: "agy",
-    description: "Google Antigravity CLI (agy -p)",
-    docsHint: "agy --output-format text -p='<prompt>'",
-    id: "agy",
-    installed: false,
-    name: "Antigravity CLI",
-    resolvedPath: null,
-    supportsAutoApprove: true,
-    supportsModelFlag: true,
-    version: null
-  },
-  {
-    binary: "gemini",
-    description: "Google Gemini CLI (gemini -p)",
-    docsHint: "gemini -p <prompt>",
-    id: "gemini",
-    installed: false,
-    name: "Gemini CLI",
-    resolvedPath: null,
-    supportsAutoApprove: true,
-    supportsModelFlag: true,
-    version: null
-  },
-  {
-    binary: "cursor",
-    description: "Cursor CLI Agent (cursor agent -p)",
-    docsHint: "cursor agent -p <prompt>",
-    id: "cursor",
-    installed: false,
-    name: "Cursor Agent",
-    resolvedPath: null,
-    supportsAutoApprove: true,
-    supportsModelFlag: false,
-    version: null
-  },
-  {
-    binary: "custom",
-    description: "Custom executable or command template ({prompt} or stdin)",
-    docsHint: "my-cli --prompt {prompt}",
-    id: "custom",
-    installed: false,
-    name: "Custom Local CLI",
-    resolvedPath: null,
-    supportsAutoApprove: false,
-    supportsModelFlag: false,
-    version: null
-  }
-];
+  })
+);
 
 export function getProviderLabel(provider?: ModelProviderKind): string {
   if (!provider) {
@@ -195,7 +118,8 @@ export type ModelConfigSettingsPanelProps = {
   localClis: DetectedLocalCli[];
   detectingLocalClis: boolean;
   selectedProject: Project | null;
-  onRefreshLocalClis: () => Promise<void>;
+  cliScanFailed?: boolean;
+  onRefreshLocalClis: (id?: LocalCliPresetId) => Promise<void>;
   onExecutionSettingsUpdated: (
     nextSettings: ExecutionSettings,
     updatedProject?: Project
@@ -208,7 +132,27 @@ export type InlineAlert = {
   text: string;
 };
 
+type CliOptions = Pick<EditorDraft, "localCliCommandOverride" | "localCliExtraArgs" | "localCliModel" | "localCliPermissionMode">;
+
+export function switchCli(draft: EditorDraft, cli: DetectedLocalCli): EditorDraft {
+  if (draft.localCliPreset === cli.id) return draft;
+  const { localCliCommandOverride, localCliExtraArgs, localCliModel, localCliPermissionMode } = draft;
+  const cliOptions = {
+    ...draft.cliOptions,
+    [draft.localCliPreset]: { localCliCommandOverride, localCliExtraArgs, localCliModel, localCliPermissionMode }
+  };
+  return {
+    ...draft, cliOptions, localCliPreset: cli.id,
+    name: draft.nameManuallyEdited ? draft.name : cli.name,
+    ...(draft.cliOptions?.[cli.id] ?? {
+      localCliCommandOverride: "", localCliExtraArgs: "", localCliModel: "",
+      localCliPermissionMode: "default" as const
+    })
+  };
+}
+
 export type EditorDraft = {
+  cliOptions?: Partial<Record<LocalCliPresetId, CliOptions>>;
   editingId: string | null;
   kind: ExecutorType;
   name: string;
@@ -247,7 +191,7 @@ export function createNewEditorDraft(
     localCliCommandOverride: "",
     localCliExtraArgs: "",
     localCliModel: "",
-    localCliPermissionMode: "auto-approve",
+    localCliPermissionMode: firstInstalled?.supportsAutoApprove === false ? "default" : "auto-approve",
     localCliPreset: defaultPreset,
     modelApiKey: "",
     modelBaseUrl: defaultApi.modelBaseUrl,

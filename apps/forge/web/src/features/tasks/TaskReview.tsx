@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  parseTaskImages,
   taskWorkspaceAction,
   type Task,
   type TaskWorkspaceResult,
@@ -12,6 +13,7 @@ import {
   ForgeButton,
   ForgeDetails,
   ForgeDialog,
+  ForgeHint,
   ForgeInput,
   ForgeSummary,
   SegmentedControl,
@@ -21,6 +23,7 @@ import {
 } from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { getMessages } from "../../i18n";
+import { traceTitle } from "./TaskExecutionTrace";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 
 type Props = {
@@ -34,6 +37,20 @@ type Props = {
   onContinue: (feedback: string) => void;
   onConsume: () => void;
 };
+
+export function reviewLayout(task: Task, run: WorkflowRunWithNodes | null) {
+  const execution = task.execution;
+  if (
+    !run || run.workflowRun.status !== "succeeded" ||
+    (task.status !== "pending_acceptance" && task.status !== "completed") ||
+    execution?.workspace || execution?.pending?.length || execution?.parentId ||
+    execution?.preview || execution?.checks?.length || task.verifyCommands?.length ||
+    run.nodeRuns.some(node => node.status !== "succeeded" || node.verificationOutput ||
+      node.trace?.some(item => item.kind === "command" && item.status === "running"))
+  ) return "full";
+
+  return execution?.strategy === "quick" && run.nodeRuns.length === 1 ? "inline" : "row";
+}
 
 function verificationSummary(raw: string) {
   try {
@@ -143,14 +160,14 @@ export function TaskReview({
   const strategyLabel = task.execution
     ? {
         quick: zh("快速执行", "Quick"),
-        plan: zh("先规划", "Plan"),
+        plan: zh("仅制定计划", "Plan only"),
         analysis: zh("只读分析", "Analysis"),
-        loop: zh("工程闭环", "Build & review"),
-        pair: zh("双模型评审", "Paired review")
+        loop: zh("执行并验证", "Build & verify"),
+        pair: zh("双模型执行与评审", "Paired review")
       }[task.execution.strategy]
     : undefined;
 
-  const hints = getMessages(isZh ? "zh" : "en").receiptHints;
+  const { receiptHints: hints, taskHints, taskViews, workspace } = getMessages(isZh ? "zh" : "en");
   const metrics: ReceiptMetric[] = [];
   if (run) {
     const cleanExecutor = task.executorLabel.replace(
@@ -158,7 +175,7 @@ export function TaskReview({
       ""
     );
     metrics.push({
-      label: zh("执行器", "Harness"),
+      label: zh("执行方式", "Execution method"),
       hint: hints.executor,
       value: cleanExecutor
     });
@@ -174,7 +191,7 @@ export function TaskReview({
       (count, n) => count + Math.max(0, (n.attemptCount ?? 1) - 1),
       0
     );
-    metrics.push({
+    if (retries > 0) metrics.push({
       label: zh("重试", "Retries"),
       hint: hints.retries,
       mono: true,
@@ -248,6 +265,40 @@ export function TaskReview({
 
   const showRouting = run && (trace.some(item => item.id.startsWith("routing:") || item.usage) ||
     task.collaborationMode === "smart" || task.collaborationMode === "development");
+  const routing = showRouting && run.nodeRuns.map(node => {
+    const rows = (node.trace ?? []).filter(item => item.id.startsWith("routing:") || item.usage);
+    return <div key={node.id}>
+      <strong>{node.nodeId}</strong>
+      {node.startedAt && node.finishedAt &&
+        " · " + ((Date.parse(node.finishedAt) - Date.parse(node.startedAt)) / 1000).toFixed(1) + "s"}
+      {rows.map((item, index) => <p key={index}>
+        {traceTitle(item, isZh)}{item.usage?.model && " · " + item.usage.model}
+        {item.detail && " · " + item.detail}
+      </p>)}
+      {!rows.some(item => item.usage) && <p>{zh("Token 用量未知", "Token usage unknown")}</p>}
+    </div>;
+  });
+  const routingLabel = zh("模型分配与用量", "Model routing and usage");
+  if (reviewLayout(task, run) !== "full") {
+    return (
+      <ForgeDetails className="task-run-details">
+        <ForgeSummary>
+          <WorkspaceIcon name={task.execution?.strategy ?? "workflow"} />
+          {strategyLabel && <span>{strategyLabel} · </span>}
+          {taskViews.runDetails}
+        </ForgeSummary>
+        <div className="task-run-details__body">
+          {metrics.map((metric, index) => (
+            <ForgeHint key={index} hint={metric.hint}>
+              {metric.label} <strong>{metric.value}</strong>
+            </ForgeHint>
+          ))}
+          {routing && <><strong>{routingLabel}</strong>{routing}</>}
+        </div>
+      </ForgeDetails>
+    );
+  }
+
   const hasBodyContent = Boolean(
     showRouting ||
     runningCommands.length > 0 ||
@@ -270,6 +321,7 @@ export function TaskReview({
           <>
             {showFixWithLogs ? (
               <ForgeButton
+                data-forge-hint={taskHints.fix}
                 disabled={busy}
                 onClick={() =>
                   onContinue(
@@ -291,7 +343,7 @@ export function TaskReview({
                 size="sm"
                 variant="ember"
               >
-                {zh("带日志修复", "Fix with logs")}
+                {zh("根据日志修复", "Fix with logs")}
               </ForgeButton>
             ) : null}
             {showWorktreeActions &&
@@ -301,7 +353,7 @@ export function TaskReview({
             patch.diff ? (
               <ForgeButton
                 disabled={busy || patch.truncated}
-                onClick={() => setConfirmation({ action: "apply" })}
+                data-forge-hint={taskHints.apply} onClick={() => setConfirmation({ action: "apply" })}
                 size="sm"
                 variant="ember"
               >
@@ -311,7 +363,7 @@ export function TaskReview({
             {showVerifyAgain ? (
               <ForgeButton
                 disabled={busy}
-                onClick={() => void act("verify")}
+                data-forge-hint={taskHints.recheck} onClick={() => void act("verify")}
                 size="sm"
                 variant="secondary"
               >
@@ -322,34 +374,34 @@ export function TaskReview({
               <>
                 <ForgeButton
                   disabled={busy}
-                  onClick={() => void act("diff")}
+                  data-forge-hint={taskHints.diff} onClick={() => void act("diff")}
                   size="sm"
                   variant="secondary"
                 >
-                  {zh("任务差异", "Task diff")}
+                  {zh("查看文件改动", "View file changes")}
                 </ForgeButton>
                 <ForgeButton
                   disabled={busy}
-                  leadingIcon={<WorkspaceIcon name="fork" />}
+                  data-forge-hint={taskHints.fork} leadingIcon={<WorkspaceIcon name="fork" />}
                   onClick={() => {
-                    setGoal(task.title + " · Fork");
+                    setGoal(task.title + zh(" · 副本", " · Copy"));
                     setConfirmation({ action: "fork" });
                   }}
                   size="sm"
                   variant="secondary"
                 >
-                  {zh("分叉任务", "Fork task")}
+                  {zh("从这里新建任务", "Start a new task here")}
                 </ForgeButton>
               </>
             ) : null}
             {showWorktreeActions && patch ? (
               <ForgeButton
                 disabled={busy}
-                onClick={() => setConfirmation({ action: "discard" })}
+                data-forge-hint={taskHints.discard} onClick={() => setConfirmation({ action: "discard" })}
                 size="sm"
                 variant="danger"
               >
-                {zh("移除工作树", "Remove worktree")}
+                {zh("删除独立目录", "Delete isolated directory")}
               </ForgeButton>
             ) : null}
           </>
@@ -357,30 +409,18 @@ export function TaskReview({
       }
       aria-label={zh("执行与验收", "Execution and review")}
       className="task-review"
-      eyebrow={zh("工位回执", "WORKBENCH RECEIPT")}
+      eyebrow={zh("执行摘要", "Run summary")}
       metrics={metrics}
       running={running}
       strategyLabel={strategyLabel}
-      strategyHint={task.execution && hints[task.execution.strategy]}
+      strategyHint={task.execution && workspace.strategyHints[task.execution.strategy]}
       tone={getReceiptTone(task.status)}
     >
       {hasBodyContent ? (
         <>
           {showRouting && <ForgeDetails className="agent-team">
-            <ForgeSummary>{zh("模型分配与用量", "Model routing and usage")}</ForgeSummary>
-            {run.nodeRuns.map(node => {
-              const rows = (node.trace ?? []).filter(item => item.id.startsWith("routing:") || item.usage);
-              return <div key={node.id}>
-                <strong>{node.nodeId}</strong>
-                {node.startedAt && node.finishedAt &&
-                  " · " + ((Date.parse(node.finishedAt) - Date.parse(node.startedAt)) / 1000).toFixed(1) + "s"}
-                {rows.map((item, index) => <p key={index}>
-                  {item.title}{item.usage?.model && " · " + item.usage.model}
-                  {item.detail && " · " + item.detail}
-                </p>)}
-                {!rows.some(item => item.usage) && <p>{zh("Token 用量未知", "Token usage unknown")}</p>}
-              </div>;
-            })}
+            <ForgeSummary>{routingLabel}</ForgeSummary>
+            {routing}
           </ForgeDetails>}
           {runningCommands.length > 0 ? (
             <div className="forge-receipt__live-cmds">
@@ -393,7 +433,7 @@ export function TaskReview({
           {task.execution?.parentId ? (
             <p className="forge-receipt__lineage">
               <WorkspaceIcon name="fork" />
-              <span>{zh("分叉自", "Forked from")}</span>
+              <span>{zh("来源任务", "Original task")}</span>
               <a
                 href={`/tasks?project=${projectShortId ?? task.projectId}&task=${parentNumber ?? task.execution.parentId}`}
               >
@@ -428,7 +468,10 @@ export function TaskReview({
                   </ForgeButton>
                 </div>
               </div>
-              <pre>{pending.join("\n")}</pre>
+              <pre>{pending.map(message => {
+                const { text, ids } = parseTaskImages(message);
+                return ids.length ? text + " · " + zh("附图", "Images") + " × " + ids.length : text;
+              }).join("\n")}</pre>
             </div>
           ) : null}
 
@@ -437,7 +480,7 @@ export function TaskReview({
               {ws ? (
                 <div className="forge-receipt__worktree">
                   <span className="forge-receipt__worktree-label">
-                    {zh("独立工作树", "Worktree")}
+                    {zh("独立目录", "Isolated directory")}
                   </span>
                   <code>{ws.base.slice(0, 8)}</code>
                   <span className="forge-receipt__worktree-path">{ws.path}</span>
@@ -566,7 +609,7 @@ export function TaskReview({
                   <ForgeSummary>
                     <WorkspaceIcon name="history" />
                     <span>
-                      {zh("检查点", "Checkpoints")} · {points.length}
+                      {zh("可恢复的版本", "Restore points")} · {points.length}
                     </span>
                   </ForgeSummary>
                   {[...points].reverse().map((pt, i) => (
@@ -576,7 +619,7 @@ export function TaskReview({
                       </span>
                       <ForgeButton
                         disabled={busy || !patch}
-                        onClick={() => setConfirmation({ action: "restore", commit: pt.commit })}
+                        data-forge-hint={taskHints.restore} onClick={() => setConfirmation({ action: "restore", commit: pt.commit })}
                         size="xs"
                         variant="secondary"
                       >
@@ -617,9 +660,9 @@ export function TaskReview({
 
   const { action, commit } = confirmation;
   const label = {
-    fork: zh("分叉任务", "Fork task"),
+    fork: zh("从这里新建任务", "Start a new task here"),
     restore: zh("恢复", "Restore"),
-    discard: zh("移除工作树", "Remove worktree"),
+    discard: zh("删除独立目录", "Delete isolated directory"),
     apply: zh("应用到项目", "Apply to project")
   }[action];
   const cancel = () => setConfirmation(undefined);
@@ -645,7 +688,7 @@ export function TaskReview({
               <ForgeButton
                 disabled={busy || (action === "fork" && !goal.trim())}
                 onClick={confirm}
-                variant={action === "discard" || action === "restore" ? "danger" : "ember"}
+                variant={action === "discard" || action === "restore" ? "danger-confirm" : "ember"}
               >
                 {label}
               </ForgeButton>
@@ -654,7 +697,7 @@ export function TaskReview({
         >
           {action === "fork" ? (
             <label>
-              {zh("分叉任务的目标", "Goal for the new fork")}
+              {zh("新任务的目标", "New task goal")}
               <ForgeInput
                 value={goal}
                 onChange={(event) => setGoal(event.target.value)}
@@ -665,11 +708,11 @@ export function TaskReview({
             </label>
           ) : {
             restore: zh(
-              "仅恢复独立工作树。恢复前会自动保存检查点，原验收失效。",
+              "仅恢复独立目录。恢复前会自动备份，原验收结果将失效。",
               "Restore the isolated worktree? A backup will be saved and previous approval cleared."
             ),
             discard: zh(
-              "将移除独立工作树及其全部文件（包括忽略文件），无法撤销。继续？",
+              "将删除独立目录及其中的全部文件，包括 Git 忽略的文件。此操作无法撤销。继续？",
               "Remove the isolated worktree including ignored files? This cannot be undone."
             ),
             apply: zh(

@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdtemp, mkdir, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { serve } from "@hono/node-server";
 import { chromium } from "playwright";
 import { createApp } from "../../dist/app.js";
 
-async function setupWorkspace(t, clis = [], launchOptions, localCliExecutor) {
+async function setupWorkspace(t, clis = [], launchOptions, localCliExecutor, overrides = {}) {
   const app = createApp({
+    ...overrides,
     localCliExecutor,
     localCliDetector: async () => clis.map(id => ({
       id, name: id, installed: true, binary: id, resolvedPath: "/mock/" + id,
-      description: id, docsHint: id, supportsAutoApprove: true, supportsModelFlag: true
+      description: id, docsHint: id, supportsAutoApprove: id !== "pi", supportsModelFlag: id !== "dsh"
     })),
     webAssetsRoot: "dist/web"
   });
@@ -194,6 +198,39 @@ test("automation creation, pause, history and dismissal work at both widths", as
   assert.deepEqual(errors, []);
 });
 
+test("task hints explain filters, collaboration and checks on hover and keyboard focus", async t => {
+  const { open, errors } = await setupWorkspace(t, ["codex"]);
+  const page = await open("/tasks", 1400);
+  const tooltip = page.getByRole("tooltip");
+  async function checkHint(text) {
+    const bubble = tooltip.filter({ hasText: text });
+    await bubble.waitFor();
+    assert.ok(await bubble.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+    }));
+  }
+  await page.getByRole("group", { name: "Filter tasks" }).getByText("Completed").hover();
+  await checkHint("Only accepted tasks");
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.getByTestId("agent-picker").click();
+    const modes = page.getByRole("group", { name: "Agent collaboration" });
+    await modes.getByText("Solo").hover();
+    await checkHint("One model handles");
+    await modes.getByRole("button", { name: "Solo" }).focus();
+    await page.keyboard.press("Tab");
+    await checkHint("Each agent builds");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "More settings" }).click();
+    await page.getByLabel("Verify command").hover();
+    await checkHint("A failed command");
+    await page.keyboard.press("Escape");
+    await tooltip.waitFor({ state: "hidden" });
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("task settings keep the composer stable and isolate edits until applied", async t => {
   const { open, errors, context, project } = await setupWorkspace(t);
   const page = await open("/tasks", 1400);
@@ -330,13 +367,50 @@ test("navigation, task and dialog controls stay in place on hover", async t => {
   await assertStableHover(page.getByRole("button", { name: "New Requirement", exact: true }));
 });
 
+test("saved smart workflows offer preview or execution with human acceptance", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t);
+  const response = await context.request.post("/api/requirements", {
+    data: { title: "Draft report", body: "Compare", projectId: project.id, workflowMode: "dynamic" }
+  });
+  assert.equal(response.status(), 201);
+  const page = await open("/requirements", 320);
+  const requests = [];
+  await page.route("**/requirements/*/auto-loop/start", route => {
+    requests.push(route.request().method());
+    return route.fulfill({ status: 409, json: { error: "Test" } });
+  });
+  await page.getByRole("button", { name: "Start requirement", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: /Start mode/ }).selectOption("execute");
+  await dialog.getByText(/You review and accept/).waitFor();
+  assert.equal(await dialog.locator(".executor-select").count(), 0);
+  assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  assert.deepEqual(requests, []);
+  const responsePromise = page.waitForResponse("**/requirements/*/auto-loop/start");
+  await dialog.getByRole("button", { name: "Start execution" }).click();
+  await responsePromise;
+  assert.deepEqual(requests, ["POST"]);
+  assert.deepEqual(errors, []);
+});
+
 test("decomposition shows executor icons in the picker and current selection", async t => {
   const { context, open, project, errors } = await setupWorkspace(t, ["claude", "codex", "opencode", "agy", "cursor"]);
   await context.request.post("/api/requirements", {
     data: { title: "Select executor", body: "Compare", projectId: project.id, workflowFileId: "wf_test" }
   });
   const page = await open("/main", 1400);
-  await page.locator(".workflow-focus").getByRole("button", { name: "Decompose Requirement" }).click();
+  const start = page.locator(".workflow-focus").getByRole("button", { name: "Start requirement" });
+  await start.click();
+  const dialog = page.getByRole("dialog");
+  const mode = dialog.getByRole("combobox", { name: /Start mode/ });
+  assert.equal(await mode.inputValue(), "select");
+  await mode.selectOption("execute");
+  await dialog.getByText(/automatically accept/).waitFor();
+  await dialog.getByRole("button", { name: "Start Auto-Loop" }).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await start.evaluate(el => el === document.activeElement));
+  await start.click();
   const picker = page.locator(".decomposition-start-form .executor-select");
   for (const [width, brand] of [[1400, "codex"], [320, "claude"]]) {
     await page.setViewportSize({ width, height: 850 });
@@ -349,6 +423,10 @@ test("decomposition shows executor icons in the picker and current selection", a
     assert.equal(await picker.locator("select").inputValue(), "local-cli:" + brand);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
+  await page.route("**/requirements/*/decomposition-result", route => route.fulfill({ status: 409, json: { error: "Test" } }));
+  const request = page.waitForRequest("**/requirements/*/decomposition-result");
+  await dialog.getByRole("button", { name: "Generate plan" }).click();
+  assert.equal((await request).method(), "POST");
   assert.deepEqual(errors, []);
 });
 
@@ -364,10 +442,25 @@ test("workflow requirements can be deleted and restored from settings", async t 
     const focus = page.locator(".workflow-focus");
     const remove = focus.getByRole("button", { name: "Delete Requirement" });
     await assertStableHover(remove);
+    const edit = focus.getByRole("button", { name: "Edit Review release" });
+    const geometry = button => button.evaluate(el => {
+      const style = getComputedStyle(el);
+      return [el.offsetHeight, style.borderRadius, style.borderStyle, style.borderWidth, style.borderColor];
+    });
+    await edit.focus();
+    assert.ok(await edit.evaluate(el => el.classList.contains("forge-btn--secondary")));
+    assert.ok(await remove.evaluate(el => el.classList.contains("forge-btn--danger")));
+    await page.mouse.move(0, 0);
+    await remove.evaluate(async el => {
+      await Promise.all(el.getAnimations().map(animation => animation.finished));
+    });
+    assert.deepEqual(await geometry(edit), await geometry(remove));
+    assert.equal(await focus.locator(".workflow-actions .forge-btn--ember").count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await remove.click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText("Review release").waitFor();
+    assert.equal(await dialog.locator(".forge-btn--danger-confirm").count(), 1);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     assert.ok(await remove.evaluate(el => el === document.activeElement));
@@ -457,6 +550,77 @@ test("composer matches model logos by provider and CLI preset at both widths", a
   }
 });
 
+test("an explicit CLI path stays selectable when automatic discovery misses the binary", async t => {
+  const { open, context } = await setupWorkspace(t);
+  await context.route("**/api/execution-settings", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.executionSettings.modelConfigs = [
+      { id: "manual", kind: "local-cli", name: "Manual TRAE", localCliPreset: "trae", localCliCommandOverride: "/mock/traecli" },
+      { id: "missing", kind: "local-cli", name: "Missing CLI", localCliPreset: "pi", localCliCommandOverride: " " }
+    ];
+    await route.fulfill({ response, json: body });
+  });
+  const page = await open("/tasks", 1400);
+  await page.getByTestId("agent-picker").click();
+  const pills = page.getByRole("group", { name: "Select Models" });
+  assert.ok(await pills.getByRole("button", { name: /Manual TRAE/ }).isEnabled());
+  assert.ok(await pills.getByRole("button", { name: /Missing CLI/ }).isDisabled());
+});
+
+test("pasted task images reach the executor and survive follow-up and reload", async t => {
+  const calls = [];
+  const { open, context, project, errors } = await setupWorkspace(t, ["trae"], undefined, async input => {
+    calls.push(input);
+    if (calls.length === 2) throw new Error("Image input requires Codex CLI, Claude Code or a vision-capable API model.");
+    return { stdout: "Image received " + calls.length };
+  });
+  const workspacePath = await mkdtemp(join(tmpdir(), "forge-test-workspace-"));
+  t.after(() => rm(workspacePath, { recursive: true, force: true }));
+  assert.ok((await context.request.patch("/api/projects/" + project.id, {
+    data: { workspacePath, defaultExecutorType: "local-cli", defaultLocalCliPreset: "trae" }
+  })).ok());
+  const page = await open("/tasks", 1400);
+  const paste = target => target.evaluate(async el => {
+    const canvas = document.createElement("canvas");
+    const blob = await new Promise(resolve => canvas.toBlob(resolve));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([blob], "test.png", { type: "image/png" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  });
+  const prompt = page.getByLabel("Task prompt");
+  await page.getByTestId("agent-picker").click();
+  const dialog = page.getByRole("dialog", { name: "Models and collaboration" });
+  await dialog.getByRole("button", { name: "Solo", exact: true }).click();
+  await dialog.getByRole("group", { name: "Select Models" }).getByRole("button", { name: "trae", exact: true }).click();
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await prompt.fill("Describe this");
+  await paste(prompt);
+  await page.getByLabel("Remove image 1").click();
+  await paste(prompt);
+  assert.equal(await prompt.inputValue(), "Describe this");
+  await prompt.press("Control+Enter");
+  await page.getByText("Image received 1", { exact: true }).first().waitFor();
+  assert.equal(calls[0].images[0].mediaType, "image/png");
+  assert.match(calls[0].prompt, /Describe this\s+\[Image 1\]/);
+  await page.setViewportSize({ width: 320, height: 850 });
+  const chat = page.getByLabel("Send message");
+  await paste(chat);
+  await page.getByLabel("Remove image 1").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await chat.press("Enter");
+  await page.getByText(/resend the saved image/).first().waitFor();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByText("Image received 3", { exact: true }).first().waitFor();
+  assert.equal(calls[2].presetId, "trae");
+  assert.deepEqual(calls[2].images, calls[1].images);
+  assert.equal(calls[1].images.length, 2);
+  await page.reload();
+  await page.locator(".task-sent-image").nth(1).waitFor();
+  await page.locator(".task-sent-image").evaluateAll(images => Promise.all(images.map(img => img.decode())));
+  assert.deepEqual(errors, []);
+});
+
 test("smart collaboration reuses a CLI across tiers and restores the personal preset", async t => {
   const { open, errors } = await setupWorkspace(t, ["codex"]);
   const page = await open("/tasks", 1400);
@@ -464,12 +628,12 @@ test("smart collaboration reuses a CLI across tiers and restores the personal pr
   const prompt = page.getByLabel("Task prompt");
   const field = await prompt.evaluate(el => {
     const style = getComputedStyle(el);
-    return [style.borderTopWidth, style.backgroundColor, style.borderColor];
+    return [style.borderTopWidth, style.backgroundColor, getComputedStyle(el.closest(".codex-composer-card")).borderColor];
   });
-  assert.equal(field[0], "1px");
-  assert.notEqual(field[1], "rgba(0, 0, 0, 0)");
+  assert.equal(field[0], "0px");
+  assert.equal(field[1], "rgba(0, 0, 0, 0)");
   await prompt.click();
-  await page.waitForFunction(color => getComputedStyle(document.querySelector("#codex-task-prompt")).borderColor !== color, field[2]);
+  await page.waitForFunction(color => getComputedStyle(document.querySelector(".codex-composer-card")).borderColor !== color, field[2]);
   await picker.click();
   const dialog = page.getByRole("dialog", { name: "Models and collaboration" });
   await dialog.getByRole("button", { name: "Solo", exact: true }).click();
@@ -636,7 +800,14 @@ test("threads group by status and agent results can be inspected without losing 
   const list = page.locator(".codex-thread-list");
   await list.getByText("Thread completed", { exact: true }).waitFor();
   assert.deepEqual(await list.locator(".thread-group-heading").allTextContents(),
-    ["Needs attention3", "Running1", "History2"]);
+    ["Needs attention3", "In progress1", "Completed1", "Cancelled1"]);
+  const filters = page.getByRole("group", { name: "Filter tasks" });
+  for (const [label, status] of [["In progress", "running"], ["Completed", "completed"]]) {
+    await filters.getByRole("button", { name: label }).click();
+    await list.getByText("Thread " + status, { exact: true }).waitFor();
+    assert.equal(await list.locator(".codex-thread-item").count(), 1);
+  }
+  await filters.getByRole("button", { name: "All" }).click();
   await page.getByLabel("Search tasks").fill("completed");
   assert.equal(await list.locator(".codex-thread-item").count(), 1);
   await list.getByText("Thread completed", { exact: true }).click();
@@ -683,8 +854,53 @@ test("analytics shows project completion and usage shares at both widths", async
   }
 });
 
+test("CLI discovery shows missing tools on demand and isolates edits by preset", async t => {
+  const { open, context, errors } = await setupWorkspace(t, ["codex", "pi", "trae", "copilot", "gemini"]);
+  const scans = [];
+  await context.route("**/api/local-clis*", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/test")) {
+      return route.fulfill({ json: { ok: true, output: "ok", durationMs: 10 } });
+    }
+    scans.push(url.searchParams);
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const cli of body.localClis) {
+      if (cli.id === "gemini") Object.assign(cli, { installed: false, resolvedPath: null });
+      else if (!url.searchParams.has("includeVersion")) cli.version = "v1";
+    }
+    return route.fulfill({ response, json: body });
+  });
+  const page = await open("/settings", 1400);
+  await page.getByRole("button", { name: "Model settings", exact: true }).click();
+  await page.getByRole("button", { name: "+ Add model", exact: true }).click();
+  const editor = page.getByRole("dialog");
+  const card = id => editor.locator(".local-cli-card").filter({ hasText: new RegExp("^" + id) });
+  await card("pi").getByText("v1").waitFor();
+  assert.equal(await card("gemini").count(), 0);
+  await editor.getByRole("button", { name: /Show missing/ }).click();
+  await card("gemini").click();
+  await editor.getByText(/command -v gemini/).waitFor();
+  await card("codex").click();
+  const path = editor.getByLabel(/Binary path override/);
+  await path.fill("/mock/custom-codex");
+  await card("pi").click();
+  assert.equal(await path.inputValue(), "");
+  await editor.getByRole("button", { name: "Test connection" }).click();
+  await editor.getByText(/Last test.*Passed/).waitFor();
+  await card("codex").click();
+  assert.equal(await path.inputValue(), "/mock/custom-codex");
+  await card("pi").click();
+  await editor.getByRole("button", { name: "Rescan selected" }).click();
+  await page.waitForFunction(() => !document.querySelector(".cli-selection-info button")?.disabled);
+  assert.equal(scans.at(-1).get("presetId"), "pi");
+  assert.equal(scans.at(-1).get("refresh"), "true");
+  await editor.locator(".local-cli-card img").evaluateAll(images => Promise.all(images.map(img => img.decode())));
+  assert.deepEqual(errors, []);
+});
+
 test("model configuration keeps a custom name while switching providers and discards cancelled edits", async t => {
-  const { open, errors } = await setupWorkspace(t, ["codex"]);
+  const { open, errors } = await setupWorkspace(t, ["codex", "dsh", "pi", "trae", "copilot"]);
   const page = await open("/settings", 1400);
   await page.getByRole("button", { name: "Model settings", exact: true }).click();
   const add = page.locator(".model-config-header-actions").getByRole("button", { name: "+ Add model" });
@@ -697,10 +913,116 @@ test("model configuration keeps a custom name while switching providers and disc
   await editor.getByRole("radio", { name: /Local CLI/ }).click();
   await editor.locator("#settings-local-cli").waitFor();
   await editor.locator('.local-cli-card img[src="/brand/models/codex.svg"]').waitFor();
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const id of ["dsh", "pi", "trae", "copilot"]) {
+      const card = editor.locator(".local-cli-card").filter({ hasText: new RegExp("^" + id) });
+      await card.click();
+      assert.equal(await card.getAttribute("aria-checked"), "true");
+      assert.equal(await editor.getByLabel("Optional model override").isDisabled(), id === "dsh");
+      assert.equal(await editor.getByLabel("Permission mode").isDisabled(), id === "pi");
+    }
+    assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
   assert.equal(await name.inputValue(), "Temporary configuration");
   await editor.getByRole("button", { name: "Cancel" }).click();
   await add.click();
   assert.notEqual(await name.inputValue(), "Temporary configuration");
+  assert.deepEqual(errors, []);
+});
+
+test("Chinese project creation keeps Browse on one line and submits a custom ID", async t => {
+  const { open, context, errors } = await setupWorkspace(t);
+  await context.addInitScript(() => localStorage.setItem("forge.locale", "zh"));
+  const page = await open("/tasks", 1400);
+  await page.getByRole("button", { name: "新建项目", exact: true }).click();
+  const browse = page.getByRole("button", { name: "选择仓库", exact: true });
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await browse.waitFor();
+    assert.ok(await browse.evaluate(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getBoundingClientRect().height <= button.clientHeight &&
+        button.scrollWidth <= button.clientWidth && button.getBoundingClientRect().right <= innerWidth;
+    }));
+  }
+  const folder = await mkdtemp(join(tmpdir(), "forge-test-workspace-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await page.getByTestId("project-name-input").fill("TEST-自定义ID");
+  await page.getByLabel(/项目 ID/).fill("demo-1");
+  await page.getByTestId("project-workspace-input").fill(folder);
+  const response = page.waitForResponse(r => r.url().endsWith("/api/projects") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "创建项目", exact: true }).click();
+  const created = await (await response).json();
+  try {
+    assert.equal(created.shortId, "demo-1");
+    await page.waitForURL(url => url.searchParams.get("project") === "demo-1");
+    assert.deepEqual(errors, []);
+  } finally {
+    if (created.id) await context.request.delete("/api/projects/" + created.id);
+  }
+});
+
+test("workspace picker validates paths and remembers saved folders", async t => {
+  const { open, errors } = await setupWorkspace(t);
+  const folder = await mkdtemp(join(tmpdir(), "forge-test-workspace-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const page = await open("/tasks", 1400);
+  const trigger = page.getByTestId("workspace-path-trigger");
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Choose workspace directory" });
+  const input = dialog.getByRole("textbox", { name: "Project workspace directory" });
+  await dialog.getByRole("button", { name: "Create default folder" }).waitFor();
+  await input.fill(folder + "/missing");
+  await dialog.getByText(/Folder not found/).waitFor();
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  assert.ok(await save.isDisabled());
+  await dialog.getByRole("button", { name: "↑ Up" }).click();
+  assert.equal(await input.inputValue(), folder);
+  await dialog.getByText("No subfolders").waitFor();
+  await input.fill(join(folder, "example"));
+  await dialog.getByText(/Folder not found/).waitFor();
+  await dialog.getByRole("button", { name: "New folder" }).click();
+  const newFolder = page.getByRole("dialog", { name: "New folder" });
+  assert.equal(await newFolder.getByLabel("Folder name").inputValue(), "example");
+  await newFolder.getByRole("button", { name: "Create and open" }).click();
+  await dialog.getByText("No subfolders").waitFor();
+  assert.equal(await input.inputValue(), join(folder, "example"));
+  assert.deepEqual(await readdir(folder), ["example"]);
+  await dialog.getByRole("button", { name: "↑ Up" }).click();
+  await dialog.getByTestId("workspace-dir-example").waitFor();
+  await dialog.getByRole("button", { name: "New folder" }).click();
+  await newFolder.getByLabel("Folder name").fill("example");
+  await newFolder.getByRole("button", { name: "Create and open" }).click();
+  await newFolder.getByText(/already exists/).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.getByTestId("workspace-dir-example").waitFor();
+  await save.click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.reload();
+  await page.setViewportSize({ width: 320, height: 850 });
+  await trigger.click();
+  assert.equal(await input.inputValue(), folder);
+  await dialog.getByRole("button", { name: folder, exact: true }).waitFor();
+  await dialog.getByTestId("workspace-dir-example").waitFor();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await dialog.getByRole("button", { name: "Clear history" }).click();
+  await dialog.getByRole("button", { name: "Use default folder" }).click();
+  await dialog.getByRole("button", { name: "Create default folder" }).waitFor();
+  await dialog.getByRole("status").filter({ hasText: "Demo-2" }).waitFor();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.equal(await input.inputValue(), "");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await trigger.evaluate(el => el === document.activeElement));
+  await page.setViewportSize({ width: 1400, height: 850 });
+  await page.getByRole("button", { name: "New Project", exact: true }).click();
+  await page.getByRole("button", { name: "Browse", exact: true }).click();
+  await dialog.getByRole("button", { name: "Use default folder" }).click();
+  await dialog.getByRole("status").filter({ hasText: "~/.forge/workspaces/Demo," }).waitFor();
+  await dialog.getByRole("button", { name: "Select", exact: true }).click();
+  assert.equal(await page.getByTestId("project-workspace-input").inputValue(), "");
   assert.deepEqual(errors, []);
 });
 
@@ -754,6 +1076,8 @@ test("strategy and branch pickers fit the viewport without shifting their trigge
     await options.waitFor();
     assert.deepEqual(await strategy.boundingBox(), before);
     assert.ok(await options.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    await options.getByText("Plan only").hover();
+    await page.getByRole("tooltip").filter({ hasText: "without editing files" }).waitFor();
     await options.getByText("Paired review").click();
     await page.getByRole("dialog", { name: "Models and collaboration" }).waitFor();
     await page.keyboard.press("Escape");
@@ -832,7 +1156,7 @@ test("workflow overview scopes tasks to a requirement and opens details on deman
   const workflow = { name: "Implementation", scope: "task", nodes: [
     { id: "write", type: "writing", dependsOn: [], outputs: ["result.md"], exit: { maxRetries: 1 } }
   ] };
-  await context.route("**/api/workflow-files", route => route.fulfill({ json: { workflowFiles: [
+  await context.route("**/api/workflow-files?projectId=" + project.id, route => route.fulfill({ json: { workflowFiles: [
     { id: "wf", name: workflow.name, createdAt: now, definition: JSON.stringify(workflow), nodeCount: 1, templateType: "custom" }
   ] } }));
   await context.route("**/api/tasks", route => route.fulfill({ json: { tasks } }));
@@ -985,6 +1309,102 @@ test("mode and tab indicators follow navigation and respect reduced motion", asy
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await page.close();
   }
+  assert.deepEqual(errors, []);
+});
+
+test("template scope controls creation, copying and filtering on desktop and mobile", async t => {
+  const root = await mkdtemp(join(tmpdir(), "forge-template-"));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const repo = join(root, "repo");
+  const global = join(root, "global");
+  await mkdir(repo);
+  const { open, context, project, errors } = await setupWorkspace(t, [], undefined, undefined, { workflowStorageRoot: global });
+  assert.ok((await context.request.patch("/api/projects/" + project.id, { data: { workspacePath: repo } })).ok());
+  const page = await open("/workflow-templates", 1400);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog");
+  const scope = dialog.getByRole("combobox", { name: "Save to" });
+  await button("New Workflow").click();
+  assert.equal(await scope.inputValue(), "project");
+  await dialog.getByLabel("Template name", { exact: false }).first().fill("Team Review");
+  await button("Create Workflow").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await readdir(join(repo, ".forge", "workflows")), ["Team-Review.wf"]);
+  const filter = page.getByRole("group", { name: "Filter by scope" });
+  const selectScope = async name => {
+    const tab = filter.getByRole("button", { name, exact: true });
+    await tab.click();
+    assert.equal(await tab.getAttribute("aria-pressed"), "true");
+    assert.equal(await filter.locator('[aria-pressed="true"]').count(), 1);
+  };
+  await selectScope("Global");
+  await page.getByText("No templates in this scope").waitFor();
+  await selectScope("Current project");
+  const rows = page.locator(".template-thin-row");
+  assert.equal(await rows.count(), 1);
+  await page.setViewportSize({ width: 320, height: 850 });
+  await button("Save a copy").click();
+  assert.equal(await scope.inputValue(), "project");
+  await scope.selectOption("global");
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await button("Import Workflow Template").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await readdir(global), ["Team-Review.wf"]);
+  await page.reload();
+  await page.getByText("Team Review", { exact: true }).first().waitFor();
+  await selectScope("Global");
+  assert.equal(await rows.count(), 1);
+  assert.equal(await rows.locator("h3").innerText(), "Team Review");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await selectScope("System template");
+  assert.equal(await rows.count(), 3);
+  assert.equal(await rows.locator('[data-scope="builtin"] svg').count(), 3);
+  await selectScope("All scopes");
+  assert.equal(await rows.count(), 5);
+  assert.equal(await rows.locator('[data-scope="project"] svg, [data-scope="global"] svg').count(), 0);
+  assert.ok(await filter.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.deepEqual(errors, []);
+});
+
+test("smart workflow starts from an empty library and waits for acceptance", async t => {
+  const root = await mkdtemp(join(tmpdir(), "forge-smart-"));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const calls = [];
+  const { open, context, errors } = await setupWorkspace(t, [], undefined, undefined, {
+    workflowStorageRoot: root,
+    requirementPlanner: async () => ({
+      kind: "tasks", summary: "Write report", steps: ["write"],
+      items: [{ title: "Write report", body: "Report", sortOrder: 0 }]
+    }),
+    taskWorkflowNodeExecutor: async () => { calls.push("write"); return "Report"; },
+    exitEvaluator: async () => ({ passed: true, summary: "ok", feedback: "", failedCriteria: [] })
+  });
+  await context.request.patch("/api/execution-settings", { data: { modelApiKey: "test-key" } });
+  const page = await open("/requirements", 1400);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("New Requirement").click();
+  const body = page.getByTestId("requirement-body-textarea");
+  await body.fill("Draft report");
+  await page.setViewportSize({ width: 320, height: 850 });
+  await button("Predefined workflow").click();
+  assert.ok(await page.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await button("Smart workflow").click();
+  await page.setViewportSize({ width: 1400, height: 850 });
+  assert.equal(await body.inputValue(), "Draft report");
+  await button("Start execution").click();
+  await page.locator(".requirement-management-row").getByRole("button", { name: /Accept/i }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: /Accept/i }).last().click();
+  await button("Save as template").click();
+  const dialog = page.getByRole("dialog");
+  assert.equal(await dialog.getByRole("combobox", { name: "Save to" }).inputValue(), "global");
+  await dialog.getByRole("textbox").fill("Report workflow");
+  await button("Save template").click();
+  await page.getByText("Saved to predefined workflows").waitFor();
+  assert.deepEqual(await readdir(root), ["Report-workflow.wf"]);
+  await button("New Requirement").click();
+  await button("Predefined workflow").click();
+  assert.equal(await page.getByRole("dialog").locator("option:checked").innerText(), "Report workflow");
+  assert.deepEqual(calls, ["write"]);
   assert.deepEqual(errors, []);
 });
 

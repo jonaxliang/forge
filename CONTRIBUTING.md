@@ -33,6 +33,20 @@ Browser tests launch an isolated server using the built assets. After edits, reb
 `pnpm --filter @forge/forge... build` before rerunning them. For manual testing use
 `TEST-测试项目` with a temporary workspace. Keep live data, credentials and local configuration private.
 
+## Local CLI changes
+
+Check the installed CLI's help for the exact subcommand Forge invokes, including
+resume when relevant. Record the version and which invocation you verified.
+Keep capability decisions in `packages/core/src/agent/local-cli-presets.ts` so
+the picker and executor agree. Distinguish native attachments from file paths
+and from the model's ability to interpret images. Preserve read-only permissions
+and automation authorization when choosing how to pass inputs.
+
+The preset and runner tests cover argument formatting and the bytes received by
+a subprocess. Run both when adding a preset. For multimodal changes also test
+the task image API, follow-ups and retries. Report live model checks separately
+from simulated runs.
+
 ## Pull requests
 
 Explain the user-visible change, affected packages, checks run and remaining risks.

@@ -215,22 +215,6 @@
   white-space: nowrap;
 }
 
-.template-type-badge {
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: end;
-  border: 1px solid rgba(19, 128, 125, 0.24);
-  border-radius: 999px;
-  background: #ecfdfb;
-  color: #0f766e;
-  font-size: 12px;
-  font-weight: 750;
-  padding: 0 9px;
-  white-space: nowrap;
-}
-
 .template-row-actions {
   display: flex;
   flex: 0 0 auto;

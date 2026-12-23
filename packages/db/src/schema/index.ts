@@ -41,6 +41,7 @@ export const workflowFiles = sqliteTable("workflow_files", {
   name: text("name").notNull(),
   nodeCount: integer("node_count").notNull(),
   definition: text("definition").notNull(),
+  projectId: text("project_id"),
   templateType: text("template_type").notNull(),
   createdAt: text("created_at").notNull()
 });
@@ -90,6 +91,7 @@ export const requirements = sqliteTable("requirements", {
   projectId: text("project_id"),
   title: text("title").notNull(),
   body: text("body").notNull(),
+  workflowMode: text("workflow_mode"),
   workflowFileId: text("workflow_file_id").notNull(),
   status: text("status").notNull(),
   autoLoop: integer("auto_loop").notNull(),
@@ -115,6 +117,13 @@ export const decompositionResults = sqliteTable("decomposition_results", {
 });
 
 export type DecompositionResultRow = typeof decompositionResults.$inferSelect;
+
+export const taskImages = sqliteTable("task_images", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  mediaType: text("media_type").notNull(),
+  data: text("data").notNull()
+});
 
 export const tasks = sqliteTable("tasks", {
   taskNumber: integer("task_number"),

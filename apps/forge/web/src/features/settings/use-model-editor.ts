@@ -9,6 +9,13 @@ import {
   type InlineAlert, type ModelConfigSettingsPanelProps
 } from "./model-config";
 
+function cliTestKey(config: EditorDraft | ModelConfig, clis: DetectedLocalCli[]) {
+  return JSON.stringify([config.localCliPreset, config.localCliCommandOverride?.trim() ||
+    clis.find(cli => cli.id === config.localCliPreset)?.resolvedPath,
+    config.localCliExtraArgs?.trim() || "", config.localCliModel?.trim() || "",
+    config.localCliPermissionMode ?? "auto-approve"]);
+}
+
 type EditorOptions = Pick<ModelConfigSettingsPanelProps,
   "locale" | "initialEditorKind" | "selectedProject" | "onExecutionSettingsUpdated"
 > & {
@@ -33,6 +40,13 @@ export function useModelEditor({
       : null
   );
   const [editorAlert, setEditorAlert] = useState<InlineAlert | null>(null);
+  const [tests, setTests] = useState<Record<string, { time: number; passed: boolean }>>({});
+  function recordTest(config: EditorDraft | ModelConfig, passed: boolean) {
+    const key = cliTestKey(config, effectiveLocalClis);
+    const time = Date.now();
+    setTests(current => ({ ...current, [key]: { time, passed } }));
+  }
+  const lastTest = editorDraft && tests[cliTestKey(editorDraft, effectiveLocalClis)];
   const [editorBusy, setEditorBusy] = useState<"testing" | "saving" | null>(null);
 
   function openNewEditor(kind: ExecutorType = "local-cli") {
@@ -75,11 +89,12 @@ export function useModelEditor({
           permissionMode: editorDraft.localCliPermissionMode,
           presetId: editorDraft.localCliPreset
         });
+        recordTest(editorDraft, true);
         setEditorAlert({
           tone: "success",
           text: isZh
-            ? `本机 CLI 连接成功 (${result.durationMs}ms)：${result.output || "ok"}`
-            : `Local CLI connected (${result.durationMs}ms): ${result.output || "ok"}`
+            ? `本机 CLI 连接成功 (${result.durationMs}ms)`
+            : `Local CLI connected (${result.durationMs}ms)`
         });
       } else {
         await testModelApi({
@@ -95,6 +110,7 @@ export function useModelEditor({
         });
       }
     } catch (error) {
+      if (editorDraft.kind === "local-cli") recordTest(editorDraft, false);
       setEditorAlert({
         tone: "danger",
         text:
@@ -193,6 +209,7 @@ export function useModelEditor({
   }
 
   return {
+    lastTest, recordTest,
     editorDraft, setEditorDraft, editorAlert, setEditorAlert, editorBusy,
     openNewEditor, openEditEditor, closeEditor, handleTestEditorDraft, handleSubmitEditor
   };

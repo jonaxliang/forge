@@ -31,7 +31,7 @@ import type { WorkbenchState } from "./useWorkbenchState";
 export function workflowActions(
   {
     templates: {
-      activeWorkflowTemplateDialog, setActiveWorkflowTemplateDialog, selectedPreviewWorkflowId,
+      snapshots, activeWorkflowTemplateDialog, setActiveWorkflowTemplateDialog, selectedPreviewWorkflowId,
       setWorkflowPreview, workflowFiles, setWorkflowFiles, editedWorkflowNames,
       setEditedWorkflowNames, setEditingWorkflowId, setWorkflowImportStatus, taskWorkflowFiles
     },
@@ -41,9 +41,9 @@ export function workflowActions(
       setTaskBoardStatus, workflowRunExecutorDialog, setWorkflowRunExecutorDialog,
       workflowRunsByTaskId, dispatchTasks, mergeExecution, waitForTaskWorkflowRunCompletion,
       setRetryingNodeRunIds, setIsRunningAllTaskWorkflows, setWorkflowRunExecutorError,
-      visibleTaskBoardTasks
+      projectTasks, visibleTaskBoardTasks
     },
-    planning: { setSelectedRequirementWorkflowId, setRequirementAcceptanceDialogRequirementId },
+    planning: { projectRequirements, setSelectedRequirementWorkflowId, setRequirementAcceptanceDialogRequirementId },
     projects: { selectedProject }
   }: Pick<WorkbenchState, "templates" | "navigation" | "board" | "planning" | "projects">,
   refreshAttentionInbox: () => Promise<void>
@@ -92,18 +92,18 @@ export function workflowActions(
     }
   }
 
-  async function handleImportWorkflow(workflowSource: string) {
+  async function handleImportWorkflow(workflowSource: string, projectId?: string) {
     setWorkflowImportStatus({
       kind: "status",
       key: "importingWorkflowFile"
     });
 
     try {
-      const result = await importWorkflowFile(workflowSource);
+      const result = await importWorkflowFile(workflowSource, "", { projectId });
 
       setWorkflowPreview(result.workflow);
       setWorkflowFiles((currentWorkflowFiles) => [
-        ...currentWorkflowFiles,
+        ...currentWorkflowFiles.filter(file => file.id !== result.workflowFile.id),
         result.workflowFile
       ]);
       setEditedWorkflowNames((currentNames) => ({
@@ -135,7 +135,7 @@ export function workflowActions(
     try {
       const updatedWorkflowFile = await updateWorkflowFile(workflowFileId, {
         name: editedWorkflowNames[workflowFileId] ?? ""
-      });
+      }, "", selectedProject?.id);
 
       setWorkflowFiles((currentWorkflowFiles) =>
         currentWorkflowFiles.map((workflowFile) =>
@@ -163,6 +163,9 @@ export function workflowActions(
   }
 
   function getSelectedTaskWorkflowId(taskId: string) {
+    const task = projectTasks.find(item => item.id === taskId);
+    const owner = projectRequirements.find(item => item.id === task?.requirementId);
+    if (owner?.workflowMode) return owner.workflowFileId;
     return resolveTaskWorkflowSelection(
       taskId,
       selectedTaskWorkflowIds,
@@ -200,7 +203,7 @@ export function workflowActions(
       return;
     }
 
-    const workflowFile = workflowFiles.find(
+    const workflowFile = [...workflowFiles, ...snapshots].find(
       (candidate) => candidate.id === selectedTaskWorkflowId
     );
     const workflow = workflowFile
@@ -265,7 +268,7 @@ export function workflowActions(
   }
 
   async function handleRunAllTaskWorkflows(scopedTasks = visibleTaskBoardTasks) {
-    if (taskWorkflowFiles.length === 0) {
+    if (!taskWorkflowFiles.length && !snapshots.length) {
       setTaskBoardStatus({ kind: "status", key: "importTaskWorkflowFirst" });
       return;
     }
@@ -307,7 +310,7 @@ export function workflowActions(
         }
 
         const workflowFileId = getSelectedTaskWorkflowId(task.id);
-        const workflowFile = taskWorkflowFiles.find(
+        const workflowFile = [...taskWorkflowFiles, ...snapshots].find(
           (candidate) => candidate.id === workflowFileId
         );
         const workflow = workflowFile

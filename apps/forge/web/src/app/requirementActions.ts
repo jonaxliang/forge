@@ -4,7 +4,6 @@ import {
   createRequirementDecompositionResult,
   deleteRequirement,
   generateTasksFromDecompositionResult,
-  importWorkflowFile,
   resetRequirement,
   startRequirementAutoLoop,
   stopRequirementAutoLoop,
@@ -24,7 +23,6 @@ export function requirementActions(
   {
     navigation: { setActiveWorkbenchAction, t },
     projects: { selectedProjectId },
-    templates: { setWorkflowPreview, setWorkflowFiles, setEditedWorkflowNames },
     planning: {
       requirements, setRequirements, decompositionResults, setDecompositionResults,
       editedDecompositionSummaries, setEditedDecompositionSummaries, editedDecompositionItems,
@@ -32,7 +30,7 @@ export function requirementActions(
       editedRequirementBodies, setEditedRequirementBodies, setEditingRequirementId,
       clarificationRequirementId, setClarificationRequirementId, clarificationAnswers,
       setClarificationAnswers, requirementTitle, setRequirementTitle, requirementBody,
-      setRequirementBody, selectedRequirementWorkflowId, setSelectedRequirementWorkflowId,
+      setRequirementBody,
       setPendingRequirementAction, setRequirementStatus, setDecompositionDialog,
       setRequirementAcceptanceDialogRequirementId, selectedDecompositionExecutorValue,
       setSelectedDecompositionExecutorValue, setAutoLoopBusyRequirementIds,
@@ -43,7 +41,6 @@ export function requirementActions(
   }: Pick<WorkbenchState, "navigation" | "projects" | "templates" | "planning" | "board" | "settings">,
   refreshWorkspaceAfterIntegration: () => Promise<void>
 ) {
-  const defaultWorkflowSource = defaultWorkflowTemplates[0].source;
 
   async function handleStartRequirementAutoLoop(requirementId: string) {
     setAutoLoopBusyRequirementIds((prev) => new Set(prev).add(requirementId));
@@ -82,39 +79,22 @@ export function requirementActions(
     }
   }
 
-  async function handleCreateRequirement(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleCreateRequirement(
+    workflowMode: "dynamic" | "predefined", selectedId: string, action: "draft" | "preview" | "run"
+  ) {
     setRequirementStatus({
       kind: "status",
       key: "runningRequirementWorkflow"
     });
 
     try {
-      let workflowFileId = selectedRequirementWorkflowId;
-
-      if (!workflowFileId) {
-        const result = await importWorkflowFile(defaultWorkflowSource, "", {
-          templateType: "builtin"
-        });
-
-        setWorkflowPreview(result.workflow);
-        setWorkflowFiles((currentWorkflowFiles) => [
-          ...currentWorkflowFiles,
-          result.workflowFile
-        ]);
-        setEditedWorkflowNames((currentNames) => ({
-          ...currentNames,
-          [result.workflowFile.id]: result.workflowFile.name
-        }));
-        workflowFileId = result.workflowFile.id;
-        setSelectedRequirementWorkflowId(workflowFileId);
-      }
-
+      const builtin = defaultWorkflowTemplates.find(template => "builtin:" + template.key === selectedId);
       const result = await createRequirement({
         body: requirementBody,
         projectId: selectedProjectId || null,
-        title: requirementTitle,
-        workflowFileId
+        title: requirementTitle.trim() || requirementBody.trim().split("\n")[0].slice(0, 100),
+        workflowMode,
+        ...(workflowMode === "dynamic" ? {} : builtin ? { workflowSource: builtin.source } : { workflowFileId: selectedId })
       });
       setRequirements((currentRequirements) => [
         ...currentRequirements,
@@ -135,8 +115,12 @@ export function requirementActions(
       setRequirementBody("");
       setActiveWorkbenchAction(null);
       setRequirementStatus({ kind: "status", key: "createdRequirement" });
+      if (action === "run") await handleStartRequirementAutoLoop(result.requirement.id);
+      if (action === "preview") await handleCreateDecompositionResult(result.requirement.id);
+      return true;
     } catch (error) {
       setRequirementStatus(errorStatus(error, "requirementCreationFailed"));
+      return false;
     }
   }
 
@@ -485,6 +469,10 @@ export function requirementActions(
       }));
       closeClarificationDialog();
 
+      if (activeClarificationRequirement.workflowMode && activeClarificationRequirement.loopStatus === "waiting_human") {
+        await handleStartRequirementAutoLoop(nextRequirement.id);
+        return;
+      }
       const defaultExecutorValue = getExecutorOptionValue(
         defaultExecutorType,
         defaultExecutorType === "local-cli" ? defaultLocalCliPreset || null : null

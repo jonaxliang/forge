@@ -1,3 +1,5 @@
+import { parseTaskImages, taskImageBytes, taskImageLimit, taskImageTypes } from "@forge/core";
+import { bodyLimit } from "hono/body-limit";
 import { type TaskCollaborationMode, type TaskCollaborator } from "@forge/db";
 import { type Hono } from "hono";
 import { getErrorMessage } from "../shared/errors.js";
@@ -9,6 +11,31 @@ import { type Services } from "../server/services.js";
 import { resolveTeamMode } from "../orchestration/collaboration.js";
 
 export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projects, dispatchProjectPublishers, resolveTaskCollaborators, getProjectDefaults }: Services & ExecutorResolver) {
+  api.post("/projects/:projectId/task-images", bodyLimit({ maxSize: taskImageBytes }), async c => {
+    const projectId = c.req.param("projectId");
+    if (!(await projects.listProjects()).some(project => project.id === projectId)) {
+      return c.json({ error: "Project not found" }, 404);
+    }
+    const bytes = Buffer.from(await c.req.arrayBuffer());
+    const type = c.req.header("content-type") ?? "";
+    const signature = bytes.subarray(0, 12).toString("hex");
+    const valid = type === "image/png" ? signature.startsWith("89504e470d0a1a0a")
+      : type === "image/jpeg" ? signature.startsWith("ffd8ff")
+      : type === "image/webp" && /^52494646.{8}57454250$/.test(signature);
+    if (!valid || bytes.length < 16 || bytes.length > taskImageBytes || !taskImageTypes.includes(type)) {
+      return c.json({ error: "Invalid task image" }, 415);
+    }
+    return c.json({ id: await tasks.saveImage(projectId, type, bytes.toString("base64")) }, 201);
+  });
+
+  api.get("/projects/:projectId/task-images/:id", async c => {
+    const image = await tasks.getImage(c.req.param("projectId"), c.req.param("id"));
+    if (!image) return c.notFound();
+    return c.body(new Uint8Array(Buffer.from(image.data, "base64")), 200, {
+      "Content-Type": image.mediaType, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"
+    });
+  });
+
   api.use("/projects/:projectId/deleted-tasks/*", async (c, next) => {
     const projectId = c.req.param("projectId");
     if (!(await projects.listProjects()).some(project => project.id === projectId)) {
@@ -35,6 +62,9 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
 
     if (!payload.success) {
       return c.json({ error: "Invalid direct task payload" }, 400);
+    }
+    if (parseTaskImages(payload.data.body).ids.length > taskImageLimit) {
+      return c.json({ error: "Too many task images" }, 400);
     }
 
     try {

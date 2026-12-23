@@ -1,3 +1,4 @@
+import { TaskImages, useTaskImages } from "./TaskImages";
 import { goalStrategy } from "./goal-strategy";
 import {
   createDirectTask, runDirectTask, updateProject,
@@ -67,9 +68,9 @@ function deriveTaskTitle(prompt: string, customTitle: string): string {
 
 const strategies = [
   ["quick", "快速执行", "Quick"],
-  ["plan", "先规划", "Plan only"],
-  ["loop", "工程闭环", "Build & review"],
-  ["pair", "双模型评审", "Paired review"],
+  ["plan", "仅制定计划", "Plan only"],
+  ["loop", "执行并验证", "Build & verify"],
+  ["pair", "双模型执行与评审", "Paired review"],
   ["analysis", "只读分析", "Analysis"]
 ] as const;
 
@@ -95,6 +96,7 @@ export function useTaskComposerDraft(
   const [previewUrl, setPreviewUrl] = useState(project?.taskDefaults?.previewUrl ?? "");
   const [previewSelector, setPreviewSelector] = useState(project?.taskDefaults?.previewSelector ?? "");
   const [prompt, setPrompt] = useDraft(scope + ":prompt");
+  const images = useTaskImages(scope);
   const [customTitle, setCustomTitle] = useDraft(scope + ":title");
   const [verifyCommandInput, setVerifyCommandInput] = useDraft(scope + ":commands:" + project?.updatedAt, defaults.commands);
   const [collaborationMode, setCollaborationMode] =
@@ -145,6 +147,7 @@ export function useTaskComposerDraft(
   ]);
 
   return {
+    images,
     title: deriveTaskTitle(prompt, customTitle),
     members, setMembers,
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
@@ -175,7 +178,9 @@ export function TaskComposer({
   const isZh = locale === "zh";
   const { modelChoices, buildCollaboratorsPayload } = models;
   const { members, setMembers } = draft;
-  const views = getMessages(locale).taskViews;
+  const { images } = draft;
+  const { strategyHints } = getMessages(locale).workspace;
+  const { taskViews: views, taskHints } = getMessages(locale);
   const [automatic, setAutomatic] = useState(false);
   const {
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
@@ -196,7 +201,7 @@ export function TaskComposer({
     .filter((choice): choice is ModelChoice => Boolean(choice));
   const collaborators = members ?? buildCollaboratorsPayload(selectedModelIds);
   const modeLabel = {
-    single: views.team,
+    single: views.solo,
     smart: views.smart,
     development: views.development,
     parallel: isZh ? "并行" : "Parallel",
@@ -204,9 +209,8 @@ export function TaskComposer({
   }[collaborationMode];
   const agentSummary = collaborators.map(member => member.model || member.label)
     .join(collaborationMode === "sequential" ? " → " : collaborationMode === "smart" ? " · " : " ∥ ");
-  const pickerHint = collaborationMode === "parallel"
-    ? agentSummary + (isZh ? " → 首位汇总" : " → First agent synthesizes")
-    : agentSummary;
+  const pickerHint = [agentSummary, strategy === "pair" ? strategyHints.pair : taskHints[collaborationMode]]
+    .filter(Boolean).join("\n");
   const primaryModel = selectedModels[0];
   const usesCli = selectedModels.some(model => model.executorType === "local-cli");
   const readOnly = strategy === "plan" || strategy === "analysis";
@@ -226,8 +230,10 @@ export function TaskComposer({
       ? isZh ? "请选择至少两位可用的 Agent" : "Select at least two available agents"
       : null;
 
+  const hasInput = Boolean(prompt.trim() || customTitle.trim() || images.files.length);
   async function createTaskInternal(runImmediately: boolean) {
-    const trimmedPrompt = prompt.trim();
+    const trimmedPrompt = prompt.trim() || (images.files.length && !customTitle.trim()
+      ? isZh ? "请分析附图" : "Analyze the attached images" : "");
     const resolvedTitle = deriveTaskTitle(trimmedPrompt, customTitle);
     const trimmedBody = trimmedPrompt || resolvedTitle;
     if (!resolvedTitle || !project || selectedModels.length === 0 || teamError || isSubmitting) {
@@ -257,7 +263,7 @@ export function TaskComposer({
         strategy,
         isolated: useWorktree, snapshot, setupCommand: useWorktree ? setupCommand : "",
         previewUrl, previewSelector,
-        body: trimmedBody,
+        body: await images.attach(project.id, trimmedBody),
         collaborationMode,
         collaborators,
         executorType: primary.executorType,
@@ -268,6 +274,7 @@ export function TaskComposer({
       });
 
       onCreated(created);
+      images.update([]);
       setPrompt("");
       setMembers(defaults.collaborators);
       setCustomTitle("");
@@ -318,7 +325,7 @@ export function TaskComposer({
   function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
-      if (!isSubmitting && (prompt.trim() || customTitle.trim())) {
+      if (!isSubmitting && hasInput && !event.nativeEvent.isComposing) {
         void createTaskInternal(true);
       }
     }
@@ -347,10 +354,9 @@ export function TaskComposer({
           onSubmit={handleComposerSubmit}
         >
           <div className="codex-composer-input-wrap">
-            <label className="task-input-label" htmlFor="codex-task-prompt">
-              {isZh ? "任务描述" : "Task prompt"}
-            </label>
             <ForgeTextarea
+              disabled={isSubmitting}
+              onPaste={images.paste}
               aria-label={isZh ? "任务描述" : "Task prompt"}
               className="codex-prompt-textarea"
               id="codex-task-prompt"
@@ -360,13 +366,14 @@ export function TaskComposer({
               onKeyDown={handleComposerKeyDown}
               placeholder={
                 isZh
-                  ? "例如，修复任务切换时丢失的草稿，并补充回归测试…"
-                  : "For example, fix draft recovery when switching tasks and add a regression test…"
+                  ? "描述想完成的任务，或直接粘贴图片…"
+                  : "Describe a task or paste an image…"
               }
               ref={promptInputRef}
               rows={5}
               value={prompt}
             />
+            <TaskImages draft={images} disabled={isSubmitting} isZh={isZh} />
           </div>
 
           <div className="codex-composer-footer">
@@ -387,6 +394,7 @@ export function TaskComposer({
                 <WorkspaceIcon name="arrow" />
               </ForgeButton>
               <ForgeButton variant="custom" type="button" ref={strategyRef} aria-haspopup="dialog" disabled={isSubmitting} aria-expanded={panel === "strategy"}
+                data-forge-hint={strategyHints[automatic ? "auto" : strategy]}
                 aria-label={isZh ? `执行策略，${activeStrategy[1]}` : `Strategy, ${activeStrategy[2]}`}
                 onClick={() => setPanel(panel === "strategy" ? null : "strategy")}>
                 <WorkspaceIcon name={strategy} />
@@ -394,6 +402,7 @@ export function TaskComposer({
                 <WorkspaceIcon name="arrow" />
               </ForgeButton>
               <ForgeButton variant="custom" type="button" aria-haspopup="dialog" disabled={isSubmitting}
+                data-forge-hint={taskHints.settings}
                 onClick={event => {
                   event.currentTarget.focus();
                   setPanel(null);
@@ -408,18 +417,18 @@ export function TaskComposer({
               <ForgeButton
                 variant="secondary"
                 disabled={
-                  isSubmitting || Boolean(teamError) || (!prompt.trim() && !customTitle.trim())
+                  isSubmitting || Boolean(teamError) || !hasInput
                 }
+                data-forge-hint={taskHints.queue}
                 onClick={() => void createTaskInternal(false)}
                 type="button"
               >
                 {isZh ? "加入队列" : "Queue"}
               </ForgeButton>
-              <ForgeButton variant="custom"
-                className="codex-submit-btn"
+              <ForgeButton variant="ember"
                 disabled={
                   isSubmitting ||
-                  (!prompt.trim() && !customTitle.trim()) ||
+                  !hasInput ||
                   selectedModels.length === 0 || Boolean(teamError)
                 }
                 type="submit"
@@ -455,6 +464,7 @@ export function TaskComposer({
           <AnchoredPanel anchor={strategyRef} label={isZh ? "执行策略" : "Strategy"} onClose={() => setPanel(null)}>
             <div className="task-strategy-menu">
               <ForgeButton variant={automatic ? "secondary" : "ghost"} active={automatic}
+                data-forge-hint={strategyHints.auto}
                 disabled={collaborationMode === "development" || selectedStrategy === "pair"}
                 aria-pressed={automatic} onClick={() => {
                   setAutomatic(true);
@@ -465,6 +475,7 @@ export function TaskComposer({
               </ForgeButton>
               {strategies.map(([value, cn, en]) => (
                 <ForgeButton key={value} variant={!automatic && strategy === value ? "secondary" : "ghost"}
+                  data-forge-hint={strategyHints[value]}
                   active={!automatic && strategy === value} aria-pressed={!automatic && strategy === value}
                   onClick={() => {
                     setAutomatic(false);
@@ -492,7 +503,7 @@ export function TaskComposer({
             <WorkspaceIcon name="folder" />{isZh ? "先设置项目工作目录" : "Set the project directory"} <WorkspaceIcon name="arrow" />
           </ForgeButton>}
           {strategy === "loop" && <small>{isZh ? "执行后自动验证和评审，未通过时最多重试两次。" : "Verify and review the result, with up to two retries."}</small>}
-          {readOnly && <small>{isZh ? "禁用验证命令，仅支持 Codex、Claude 和模型 API" : "No verification commands. Codex, Claude or Model API only."}</small>}
+          {readOnly && <small>{isZh ? "只读模式不运行验证命令。请选择支持只读的本地工具或模型 API。" : "Checks are disabled. Choose a local tool with read-only support or a model API."}</small>}
           {strategy === "pair" && <small>{isZh ? "第一位实现，第二位评审" : "First implements, second reviews"}</small>}
           {needsDirectory && !readOnly && gitStatus?.isGitRepo && !isolated && collaborationMode !== "development" && <small>{isZh ? "直接修改当前目录" : "Edit current directory"}</small>}
           {useWorktree && setupCommand && <small>{isZh ? "初始化" : "Setup"} · {setupCommand}</small>}

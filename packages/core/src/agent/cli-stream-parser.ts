@@ -1,4 +1,4 @@
-import type { LocalCliPresetId } from "./local-cli-presets.js";
+import { getLocalCliPreset, type LocalCliPreset, type LocalCliPresetId } from "./local-cli-presets.js";
 
 export type ExecutionTraceKind =
   | "tool_call"
@@ -125,8 +125,7 @@ function extractTextFromContent(content: unknown): string {
 }
 
 export class CliStreamAccumulator {
-  private readonly presetId: LocalCliPresetId;
-  private readonly streamJson: boolean;
+  private readonly protocol: LocalCliPreset["streamProtocol"];
   private buffer = "";
   private sessionId: string | null = null;
   private streamedText = "";
@@ -139,15 +138,14 @@ export class CliStreamAccumulator {
   private reasoningCounter = 0;
 
   constructor(presetId: LocalCliPresetId, streamJson = true) {
-    this.presetId = presetId;
-    this.streamJson = streamJson;
+    this.protocol = streamJson ? getLocalCliPreset(presetId)?.streamProtocol : undefined;
   }
 
   pushChunk(chunk: string): CliStreamSnapshot {
     const prevOutput = this.getOutput();
     let traceChanged = false;
 
-    if (!this.streamJson || (this.presetId !== "claude" && this.presetId !== "codex")) {
+    if (!this.protocol) {
       this.streamedText += chunk;
       return {
         output: this.getOutput(),
@@ -183,7 +181,7 @@ export class CliStreamAccumulator {
     let traceChanged = false;
 
     if (this.buffer.trim()) {
-      if (this.streamJson && (this.presetId === "claude" || this.presetId === "codex")) {
+      if (this.protocol) {
         if (this.processJsonLine(this.buffer)) {
           traceChanged = true;
         }
@@ -283,10 +281,10 @@ export class CliStreamAccumulator {
 
     this.sawStructuredEvent = true;
 
-    if (this.presetId === "claude") {
+    if (this.protocol === "claude") {
       return this.handleClaudeEvent(parsed);
     }
-    if (this.presetId === "codex") {
+    if (this.protocol === "codex") {
       return this.handleCodexEvent(parsed);
     }
     return false;

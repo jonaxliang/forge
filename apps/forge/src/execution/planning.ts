@@ -10,6 +10,8 @@ import { type ExecutorAssignment } from "../orchestration/task-workflow-runner.j
 import { resolveSettingsForExecutor, type LocalCliPromptExecutor, createPlanningLanguageModel } from "./providers.js";
 import { generateText, Output } from "ai";
 
+export const workflowSteps = z.array(z.enum(["analyze", "research", "implement", "write", "verify", "review"])).min(1).max(6);
+
 const plannedTaskSchema = z.object({
   body: z.string().trim().min(1),
   dependsOn: z.array(z.string().trim().min(1)).optional(),
@@ -22,6 +24,7 @@ const plannedTaskSchema = z.object({
 export const plannedTasksSchema = z.object({
   kind: z.literal("tasks").optional(),
   summary: z.string().trim().optional(),
+  steps: workflowSteps.optional(),
   tasks: z.array(plannedTaskSchema).min(1)
 });
 const plannedClarificationSchema = z.object({
@@ -33,6 +36,7 @@ const plannedRequirementOutputSchema = z.object({
   kind: z.enum(["tasks", "clarification"]).optional(),
   questions: z.array(z.string().trim().min(1)).min(1).max(3).optional(),
   summary: z.string().trim().optional(),
+  steps: workflowSteps.optional(),
   tasks: z.array(plannedTaskSchema).min(1).optional()
 });
 
@@ -50,6 +54,7 @@ export type RequirementPlanner = (input: {
 
 export type PlannedRequirementTasks = {
   kind: "tasks";
+  steps?: z.infer<typeof workflowSteps>;
   items: Array<
     Pick<DecompositionResultItemInput, "body" | "dependsOn" | "id" | "sortOrder" | "title">
   >;
@@ -88,7 +93,7 @@ export async function planRequirementWithExecutor(
       "custom") as LocalCliPresetId;
     const jsonInstruction = [
       planningRequest.system,
-      'Return ONLY a valid JSON object matching either {"kind":"tasks","summary":"...","tasks":[{"id":"item_1","title":"...","body":"...","dependsOn":[]}]} or {"kind":"clarification","summary":"...","questions":["..."]}. Do not wrap with extra commentary.'
+      `Return ONLY a valid JSON object matching either {"kind":"tasks",${workflowFile.templateType === "snapshot" && !workflowFile.id ? '"steps":["implement","verify"],' : ""}"summary":"...","tasks":[{"id":"item_1","title":"...","body":"...","dependsOn":[]}]} or {"kind":"clarification","summary":"...","questions":["..."]}. Do not wrap with extra commentary.`
     ].join(" ");
     const result = await runLocalCli({
       commandOverride: effectiveSettings.localCliCommandOverride || undefined,
@@ -173,6 +178,7 @@ function normalizePlannedRequirementOutput(
 
   return {
     kind: "tasks",
+    ...(plannedTasks.steps ? { steps: plannedTasks.steps } : {}),
     items: tasks.map((task, index) => {
       if (!task.title?.trim() || !task.body?.trim()) {
         throw new Error("Model returned an invalid decomposition result item");
@@ -197,7 +203,7 @@ export function buildRequirementPlanningRequest({
   workflowFile
 }: {
   requirement: Pick<Parameters<RequirementPlanner>[0]["requirement"], "body" | "title">;
-  workflowFile: Pick<WorkflowFileMetadata, "name"> & { id?: string };
+  workflowFile: Pick<WorkflowFileMetadata, "name"> & { id?: string; templateType?: string; definition?: string };
 }) {
   return {
     prompt: JSON.stringify({
@@ -206,11 +212,16 @@ export function buildRequirementPlanningRequest({
         title: requirement.title
       },
       workflowFile: {
+        ...(workflowFile.templateType === "snapshot" && workflowFile.id && workflowFile.definition
+          ? { fixedWorkflow: JSON.parse(workflowFile.definition) } : {}),
         name: workflowFile.name
       }
     }),
     system: [
-      "You plan Forge Requirements before execution.",
+      "You plan Forge Requirements before execution. Plan only, never modify files.",
+      ...(workflowFile.templateType !== "snapshot" ? [] : [workflowFile.id
+        ? "Use the fixed workflow for each task. Do not duplicate its stages as tasks or change review gates."
+        : 'For kind tasks MUST include a top-level "steps" array of 1-6 unique stages shared by all tasks, chosen in order from analyze, research, implement, write, verify, review. Example ["implement","verify"]. Choose the shortest sequence that delivers the goal. Do not split these stages into tasks.']),
       "Return either kind \"clarification\" with 1-3 concrete questions, or kind \"tasks\" with concise Task titles and actionable Task bodies.",
       "Ask clarification questions when missing information changes the target object, expected deliverable, audience, scope, constraints, or acceptance criteria.",
       "For reversible implementation choices, state reasonable assumptions in the summary and proceed. Never assume authorization.",

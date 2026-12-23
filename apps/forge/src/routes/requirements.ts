@@ -1,7 +1,10 @@
+import { parseWorkflowFile, readLegacyWorkflowScope } from "@forge/core";
 import { TaskGenerationConflictError, executorTypes, type Task } from "@forge/db";
 import { type Hono } from "hono";
 import { z } from "zod";
 import { getErrorMessage } from "../shared/errors.js";
+import { isTaskWorkflowDefinition, parseRunnableWorkflowDefinition } from "../orchestration/workflow-definition.js";
+import { buildDynamicWorkflow } from "../orchestration/dynamic-workflow.js";
 import { plannedTasksSchema } from "../execution/planning.js";
 import { isModelConfigured } from "../execution/providers.js";
 import { type ExecutorResolver } from "../orchestration/executors.js";
@@ -15,7 +18,9 @@ const createRequirementSchema = z.object({
   title: z.string().trim().min(1),
   body: z.string().trim().min(1),
   triggerSource: z.string().trim().nullable().optional(),
-  workflowFileId: z.string().trim().min(1)
+  workflowSource: z.string().trim().min(1).optional(),
+  workflowMode: z.enum(["dynamic", "predefined"]).optional(),
+  workflowFileId: z.string().trim().min(1).optional()
 });
 
 const updateRequirementSchema = z.object({
@@ -60,6 +65,8 @@ function getFinalTaskForRequirement(tasks: Task[]) {
 }
 
 export function registerRequirementRoutes(api: Hono, {
+    workflowFiles,
+    workflowRuns,
     executionSettings,
     decompositionResults,
     projects,
@@ -89,7 +96,33 @@ export function registerRequirementRoutes(api: Hono, {
     let requirement;
 
     try {
-      requirement = await requirements.createRequirement(payload.data);
+      const { workflowMode, workflowFileId, workflowSource } = payload.data;
+      if (workflowSource && (workflowMode !== "predefined" || workflowFileId || readLegacyWorkflowScope(workflowSource) !== "task")) {
+        return c.json({ error: "Invalid workflow source" }, 400);
+      }
+      if (workflowMode === "dynamic" ? workflowFileId !== undefined : !workflowFileId && !workflowSource) {
+        return c.json({ error: "Invalid workflow selection" }, 400);
+      }
+      let id = workflowFileId ?? "";
+      const selected = id ? await workflowFiles.getWorkflowFileMetadata(id) : null;
+      if (selected?.templateType === "snapshot" || (selected?.projectId && selected.projectId !== payload.data.projectId)) {
+        return c.json({ error: "Workflow file was not found" }, 404);
+      }
+      if (workflowMode === "predefined") {
+        const definition = workflowSource ? JSON.stringify({ ...parseWorkflowFile(workflowSource), scope: "task" }) : selected?.definition;
+        if (!definition || !isTaskWorkflowDefinition(definition)) {
+          return c.json({ error: "Task Workflow File must declare scope: task" }, 400);
+        }
+        const workflow = parseRunnableWorkflowDefinition(definition);
+        const snapshot = await workflowFiles.createWorkflowFileMetadata({
+          name: workflow.name, definition: JSON.stringify({ ...workflow, scope: "task" }), nodeCount: workflow.nodes.length,
+          templateType: "snapshot", projectId: payload.data.projectId
+        });
+        id = snapshot.id;
+      }
+      requirement = await requirements.createRequirement({
+        ...payload.data, autoLoop: workflowMode ? false : payload.data.autoLoop, workflowFileId: id
+      });
     } catch (error) {
       const message = getErrorMessage(error);
 
@@ -106,6 +139,57 @@ export function registerRequirementRoutes(api: Hono, {
       },
       201
     );
+  });
+
+  api.get("/requirements/:id/snapshot", async c => {
+    const owner = await requirements.getRequirement(c.req.param("id"));
+    if (!owner || (owner.projectId ?? "") !== (c.req.query("projectId") ?? "")) {
+      return c.json({ error: "Snapshot not found" }, 404);
+    }
+    let id = owner.workflowFileId;
+    if (!owner.workflowMode) {
+      const runId = c.req.query("runId");
+      const run = runId && await workflowRuns.getWorkflowRun(runId);
+      if (!run || (await tasks.getTask(run.taskId))?.requirementId !== owner.id) {
+        return c.json({ error: "Snapshot not found" }, 404);
+      }
+      id = run.workflowFileId;
+    }
+    const file = await workflowFiles.getWorkflowFileMetadata(id);
+    if (file?.templateType !== "snapshot" || (file.projectId ?? null) !== owner.projectId) return c.json({ error: "Snapshot not found" }, 404);
+    return c.json({ workflowFile: file });
+  });
+
+  api.post("/requirements/:id/template", async c => {
+    const payload = z.object({
+      name: z.string().trim().min(1).max(100),
+      shared: z.boolean().default(false),
+      workflowFileId: z.string().min(1)
+    }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!payload.success) return c.json({ error: "Invalid template" }, 400);
+    const requirement = await requirements.getRequirement(c.req.param("id"));
+    if (requirement?.workflowMode !== "dynamic" || requirement.status !== "completed" ||
+        requirement.workflowFileId !== payload.data.workflowFileId || (!payload.data.shared && !requirement.projectId)) {
+      return c.json({ error: "Expected an accepted dynamic workflow" }, 409);
+    }
+    const snapshot = await workflowFiles.getWorkflowFileMetadata(requirement.workflowFileId);
+    if (snapshot?.templateType !== "snapshot") return c.json({ error: "Missing snapshot" }, 409);
+    const { name, shared } = payload.data;
+    const projectId = shared ? null : requirement.projectId;
+    try {
+      const files = await workflowFiles.listWorkflowFileMetadata(projectId ?? undefined);
+      if (files.some(file => (file.projectId ?? null) === projectId && file.name === name)) {
+        return c.json({ error: "Template name already exists" }, 409);
+      }
+      const steps = parseRunnableWorkflowDefinition(snapshot.definition).nodes.map(node => node.type);
+      const workflow = buildDynamicWorkflow(steps, name);
+      const workflowFile = await workflowFiles.createWorkflowFileMetadata({
+        projectId, name, definition: JSON.stringify(workflow), nodeCount: steps.length, templateType: "custom"
+      });
+      return c.json({ workflowFile }, 201);
+    } catch (error) {
+      return c.json({ error: getErrorMessage(error) }, 400);
+    }
   });
 
   api.patch("/requirements/:id", async (c) => {
@@ -241,7 +325,7 @@ export function registerRequirementRoutes(api: Hono, {
     if (requirement.status === "completed") return c.json({ requirement });
     try {
       await requirements.updateRequirementLoop({
-        autoLoop: true,
+        autoLoop: !requirement.workflowMode,
         id: requirement.id,
         loopStatus: "running"
       });

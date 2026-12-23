@@ -349,8 +349,8 @@ export function discoverLocalWorkspaces(
       suggestedDirectories.push(entry);
     };
 
-    if (rawBrowse.startsWith("~/") || rawBrowse.startsWith("~\\")) {
-      const rootAlt = resolve(`/${rawBrowse.slice(2)}`);
+    if (requestedDisplayPath?.startsWith("~/")) {
+      const rootAlt = resolve(`/${requestedDisplayPath.slice(2)}`);
       if (isExistingDirectory(rootAlt)) {
         pushSuggested({
           displayPath: formatDisplayPath(rootAlt, home),

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { updateProject, type Project, type ProjectGitStatus } from "@forge/sdk";
 import { ForgeButton } from "@forge/ui";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
-import { WorkspaceDirectoryDialog } from "../workspace";
+import { rememberDirectory, WorkspaceDirectoryDialog } from "../workspace";
 import type { TaskNotice } from "./TaskComposer";
 
 type TaskWorkspaceBarProps = {
@@ -32,8 +32,11 @@ export function TaskWorkspaceBar({
       {isEditingWorkspacePath && (
         <WorkspaceDirectoryDialog locale={locale} value={project.workspacePath ?? ""} save
           onClose={() => setIsEditingWorkspacePath(false)}
-          onSelect={async path => {
-            const updated = await updateProject(project.id, { workspacePath: path || null });
+          onSelect={async (path, _name, createWorkspace) => {
+            const updated = await updateProject(project.id, createWorkspace
+              ? { createWorkspace: true }
+              : { workspacePath: path || null });
+            rememberDirectory(updated.workspacePath);
             onProjectUpdated?.(updated);
             setIsEditingWorkspacePath(false);
             setNotice(null);

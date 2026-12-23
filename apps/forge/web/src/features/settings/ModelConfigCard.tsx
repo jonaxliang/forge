@@ -1,4 +1,4 @@
-import { ForgeButton } from "@forge/ui";
+import { StatusBadge, ForgeButton } from "@forge/ui";
 import type { DetectedLocalCli, ModelConfig } from "@forge/sdk";
 import { ModelLogo } from "../../shared/components/ModelLogo";
 import { getCliPresetLabel, getProviderLabel, type InlineAlert } from "./model-config";
@@ -57,11 +57,7 @@ export function ModelConfigCard({
               <ModelLogo brand={config.kind === "local-cli" ? config.localCliPreset : config.modelProvider} />
               {config.name}
             </strong>
-            <span
-              className={`loop-pill ${
-                config.kind === "local-cli" ? "tone-info" : "tone-neutral"
-              }`}
-            >
+            <StatusBadge showBeacon={false}>
               {config.kind === "local-cli"
                 ? isZh
                   ? "本机 CLI"
@@ -69,15 +65,15 @@ export function ModelConfigCard({
                 : isZh
                   ? "模型 API"
                   : "Model API"}
-            </span>
+            </StatusBadge>
             {isDefault ? (
-              <span className="loop-pill tone-accent">
+              <StatusBadge showBeacon={false} tone="ember">
                 {isZh ? "当前默认" : "Default"}
-              </span>
+              </StatusBadge>
             ) : null}
-            <span className={`loop-pill tone-${statusTone}`}>
+            <StatusBadge showBeacon={false} tone={statusTone === "muted" ? "neutral" : statusTone}>
               {statusText}
-            </span>
+            </StatusBadge>
           </div>
 
           {config.kind === "local-cli" ? (
@@ -145,8 +141,8 @@ export function ModelConfigCard({
 
         <div className="model-config-card-actions">
           {!isDefault ? (
-            <ForgeButton
-              variant="ghost"
+            <ForgeButton size="sm"
+              variant="secondary"
               disabled={Boolean(busyAction)}
               onClick={() => void handleSetDefault(config)}
               type="button"
@@ -160,8 +156,8 @@ export function ModelConfigCard({
                   : "Set default"}
             </ForgeButton>
           ) : null}
-          <ForgeButton
-            variant="ghost"
+          <ForgeButton size="sm"
+            variant="secondary"
             disabled={Boolean(busyAction)}
             onClick={() => void handleTestSavedConfig(config)}
             type="button"
@@ -174,7 +170,7 @@ export function ModelConfigCard({
                 ? "测试"
                 : "Test"}
           </ForgeButton>
-          <ForgeButton
+          <ForgeButton size="sm"
             variant="secondary"
             disabled={Boolean(busyAction)}
             onClick={() => openEditEditor(config)}
@@ -182,7 +178,7 @@ export function ModelConfigCard({
           >
             {isZh ? "编辑" : "Edit"}
           </ForgeButton>
-          <ForgeButton
+          <ForgeButton size="sm"
             variant="danger"
             disabled={Boolean(busyAction)}
             onClick={() => void handleDeleteConfig(config)}

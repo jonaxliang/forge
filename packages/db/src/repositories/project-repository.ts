@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { nextProjectShortId } from "../short-ids.js";
-import { asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, ne, isNull, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { initializeSqliteSchema } from "../migrations/sqlite.js";
 import { nextTimestamp } from "../timestamp.js";
@@ -50,7 +50,11 @@ export function createProjectRepository(sqlite: Database.Database): ProjectRepos
       };
 
       sqlite.transaction(() => {
-        project.shortId = nextProjectShortId(sqlite);
+        if (input.shortId && db.select({ id: projects.id }).from(projects)
+          .where(eq(projects.shortId, input.shortId)).get()) {
+          throw new Error("Project ID already exists");
+        }
+        project.shortId = input.shortId ?? nextProjectShortId(sqlite);
         db.insert(projects).values(project).run();
       }).immediate();
 
@@ -171,10 +175,11 @@ export function createWorkflowFileRepository(
   return {
     async createWorkflowFileMetadata(input) {
       const workflowFile: WorkflowFileMetadata = {
-        id: `wff_${randomUUID()}`,
+        id: `wff_${input.templateType === "snapshot" ? "snapshot_" : ""}${randomUUID()}`,
         name: input.name.trim(),
         nodeCount: input.nodeCount,
         definition: input.definition ?? "{}",
+        ...(input.projectId ? { projectId: input.projectId } : {}),
         templateType: input.templateType ?? "custom",
         createdAt: new Date().toISOString()
       };
@@ -190,7 +195,7 @@ export function createWorkflowFileRepository(
     async deleteWorkflowFileMetadata(id) {
       await db
         .delete(workflowFiles)
-        .where(eq(workflowFiles.id, id))
+        .where(and(eq(workflowFiles.id, id), ne(workflowFiles.templateType, "snapshot")))
         .run();
     },
 
@@ -208,6 +213,7 @@ export function createWorkflowFileRepository(
       const rows = await db
         .select()
         .from(workflowFiles)
+        .where(ne(workflowFiles.templateType, "snapshot"))
         .orderBy(asc(workflowFiles.createdAt));
 
       return rows.map(toWorkflowFileMetadata);
@@ -226,7 +232,7 @@ export function createWorkflowFileRepository(
         .where(eq(workflowFiles.id, input.id))
         .get();
 
-      if (!row) {
+      if (!row || row.templateType === "snapshot") {
         throw new Error(`Workflow file not found: ${input.id}`);
       }
 

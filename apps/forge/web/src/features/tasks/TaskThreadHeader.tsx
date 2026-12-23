@@ -1,3 +1,4 @@
+import { getMessages } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { Task } from "@forge/sdk";
 import { ExecutorBadge, ForgeButton, IconButton, MoreHorizontalIcon, StatusBadge } from "@forge/ui";
@@ -16,6 +17,7 @@ type TaskThreadHeaderProps = {
 export function TaskThreadHeader({
   selectedTask, busy, isZh, openTaskModelDialog, handleAcceptTask, handleRunTask, handleDeleteTask
 }: TaskThreadHeaderProps) {
+  const { taskHints } = getMessages(isZh ? "zh" : "en");
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -52,7 +54,7 @@ export function TaskThreadHeader({
     if (count <= 1 || task.collaborationMode === "single") {
       return isZh ? "单模型" : "Single";
     }
-    if (task.execution?.strategy === "pair") return isZh ? "双模型评审" : "Paired review";
+    if (task.execution?.strategy === "pair") return isZh ? "双模型执行与评审" : "Paired review";
     if (task.collaborationMode === "parallel") {
       return isZh ? `并行对比 · ${count} 模型` : `Parallel · ${count}`;
     }
@@ -93,6 +95,7 @@ export function TaskThreadHeader({
           <ForgeButton
             className="codex-header-primary-btn"
             disabled={busy}
+            data-forge-hint={taskHints.accept}
             onClick={() => void handleAcceptTask(selectedTask)}
             size="sm"
             variant="ember"
@@ -144,6 +147,7 @@ export function TaskThreadHeader({
               </ForgeButton>
               {selectedTask.status !== "running" ? (
                 <ForgeButton variant="custom"
+                  data-forge-hint={taskHints.rerun}
                   disabled={busy}
                   onClick={() => {
                     setIsMoreMenuOpen(false);

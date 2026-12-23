@@ -57,6 +57,20 @@ export function getVisibleWorkflowTemplates(workflowFiles: WorkflowFileMetadata[
   return workflowFiles.filter(isTaskWorkflowTemplate);
 }
 
+export function templateScope(file: WorkflowFileMetadata) {
+  if (file.templateType === "builtin") return "builtin";
+  if (file.projectId) return "project";
+  return "global";
+}
+
+export function templateScopeLabels(t: Messages) {
+  return {
+    builtin: t.templatePage.templateTypeLabels.builtin,
+    global: t.workbench.globalScope,
+    project: t.workbench.projectScope
+  };
+}
+
 export function getWorkflowTemplateType(workflowFile: WorkflowFileMetadata) {
   return workflowFile.templateType === "builtin" ? "builtin" : "custom";
 }

@@ -1,3 +1,5 @@
+import { getMessages } from "../../i18n";
+import { getLocalCliPreset } from "@forge/core";
 import { ForgeButton, ForgeDetails, ForgeInput, ForgeSelect, ForgeSummary } from "@forge/ui";
 import type { TaskCollaborationMode, TaskCollaborator } from "@forge/sdk";
 import { choiceId, type ModelChoice } from "./task-models";
@@ -12,6 +14,7 @@ export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
 }) {
   const t = (cn: string, en: string) => isZh ? cn : en;
   const smart = mode === "smart";
+  const hints = getMessages(isZh ? "zh" : "en").taskHints;
   const dev = mode === "development";
   const parallel = mode === "parallel";
   const solo = mode === "single";
@@ -20,7 +23,7 @@ export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
       {members.map((member, index) => {
         const choice = choices.find(item => item.id === choiceId(member));
         const cli = member.localCliPreset;
-        const supportsRead = !cli || cli === "codex" || cli === "claude";
+        const supportsRead = !cli || Boolean(getLocalCliPreset(cli)?.readOnlyArgs);
         const read = pair && index === 1 || smart && (member.duty === "plan" || member.duty === "review");
         const patch = (update: Partial<TaskCollaborator>) =>
           onChange(members.map(item => item === member ? { ...item, ...update } : item));
@@ -33,7 +36,7 @@ export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
         function select<K extends "effort" | "access" | "tier" | "condition" | "duty">(
           key: K, label: string, options: (readonly [NonNullable<TaskCollaborator[K]> | "", string])[]
         ) {
-          return <label>{label}
+          return <label data-forge-hint={hints[key]}>{label}
             <ForgeSelect value={member[key] ?? options[0]![0]} onChange={event => {
               const value = event.target.value;
               patch({ [key]: value || undefined,
@@ -80,7 +83,7 @@ export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
                   placeholder={choice?.defaultModel || t("跟随默认模型", "Default model")}
                   value={member.model ?? ""} onChange={event => patch({ model: event.target.value })} />
               </label>
-              {(cli === "claude" || cli === "codex" || choice?.modelProvider === "openai") &&
+              {(getLocalCliPreset(cli)?.effortArgPrefix || choice?.modelProvider === "openai") &&
                 select("effort", t("推理强度", "Effort"), [["", t("默认", "Default")],
                   ["low", t("低", "Low")], ["medium", t("中", "Medium")], ["high", t("高", "High")]])}
               {smart && members.length > 1 &&

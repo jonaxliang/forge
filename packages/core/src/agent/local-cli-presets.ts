@@ -1,3 +1,15 @@
+export function nvmCliDirectories(
+  root: string,
+  versions: string[],
+  activeBin?: string
+): string[] {
+  const bins = versions
+    .filter(version => /^v\d+\.\d+\.\d+$/.test(version))
+    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
+    .map(version => `${root}/${version}/bin`);
+  return activeBin ? [activeBin, ...bins] : bins;
+}
+
 export const localCliPresetIds = [
   "claude",
   "codex",
@@ -5,6 +17,10 @@ export const localCliPresetIds = [
   "agy",
   "gemini",
   "cursor",
+  "dsh",
+  "pi",
+  "trae",
+  "copilot",
   "custom"
 ] as const;
 
@@ -18,19 +34,34 @@ export type LocalCliPreset = {
   name: string;
   description: string;
   binary: string;
+  aliases?: string[];
   candidatePaths: string[];
   versionArgs: string[];
   promptTransport: "stdin" | "arg";
+  imageTransport: "--image" | "--file" | "@file" | "content-blocks" | "prompt-path";
+  effortArgPrefix?: string;
   supportsModelFlag: boolean;
   supportsAutoApprove: boolean;
-  supportsStreamJson?: boolean;
+  readOnlyArgs?: string;
+  streamProtocol?: "claude" | "codex";
   supportsSessionResume?: boolean;
   docsHint: string;
 };
 
+function standardPaths(...names: string[]) {
+  return ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"].flatMap(
+    (dir) => names.map((name) => `${dir}/${name}`)
+  );
+}
+
+const traeAliases = ["traex", "trae-cli", "trae-agent"];
+
 export const localCliPresets: readonly LocalCliPreset[] = [
   {
     id: "claude",
+    imageTransport: "content-blocks",
+    effortArgPrefix: "--effort ",
+    readOnlyArgs: "--tools Read,Grep,Glob",
     name: "Claude Code",
     description: "Anthropic Claude Code CLI (claude -p)",
     binary: "claude",
@@ -44,12 +75,15 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     promptTransport: "stdin",
     supportsModelFlag: true,
     supportsAutoApprove: true,
-    supportsStreamJson: true,
+    streamProtocol: "claude",
     supportsSessionResume: true,
     docsHint: "claude -p --output-format stream-json --verbose"
   },
   {
     id: "codex",
+    imageTransport: "--image",
+    effortArgPrefix: "-c model_reasoning_effort=",
+    readOnlyArgs: "--sandbox read-only",
     name: "Codex CLI",
     description: "OpenAI Codex CLI (codex exec)",
     binary: "codex",
@@ -62,12 +96,13 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     promptTransport: "stdin",
     supportsModelFlag: true,
     supportsAutoApprove: true,
-    supportsStreamJson: true,
+    streamProtocol: "codex",
     supportsSessionResume: true,
     docsHint: "codex exec --json --skip-git-repo-check -"
   },
   {
     id: "opencode",
+    imageTransport: "--file",
     name: "OpenCode",
     description: "OpenCode CLI (opencode run)",
     binary: "opencode",
@@ -85,6 +120,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
   },
   {
     id: "agy",
+    imageTransport: "prompt-path",
     name: "Antigravity CLI",
     description: "Google Antigravity CLI (agy -p)",
     binary: "agy",
@@ -101,6 +137,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
   },
   {
     id: "gemini",
+    imageTransport: "prompt-path",
     name: "Gemini CLI",
     description: "Google Gemini CLI (gemini -p)",
     binary: "gemini",
@@ -117,6 +154,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
   },
   {
     id: "cursor",
+    imageTransport: "prompt-path",
     name: "Cursor Agent",
     description: "Cursor CLI Agent (cursor agent -p)",
     binary: "cursor",
@@ -125,14 +163,72 @@ export const localCliPresets: readonly LocalCliPreset[] = [
       "/opt/homebrew/bin/cursor",
       "/usr/local/bin/cursor"
     ],
-    versionArgs: ["--version"],
+    versionArgs: ["agent", "--version"],
     promptTransport: "arg",
     supportsModelFlag: false,
     supportsAutoApprove: true,
     docsHint: "cursor agent -p <prompt>"
   },
   {
+    id: "dsh",
+    imageTransport: "prompt-path",
+    readOnlyArgs: "--permission-mode read-only --approval-policy never",
+    name: "DeepSeek Harness (dsh)",
+    description: "DeepSeek Harness headless profile",
+    binary: "dsh",
+    candidatePaths: standardPaths("dsh"),
+    versionArgs: ["--version"],
+    promptTransport: "stdin",
+    supportsModelFlag: false,
+    supportsAutoApprove: true,
+    docsHint: "dsh headless -"
+  },
+  {
+    id: "pi",
+    imageTransport: "@file",
+    readOnlyArgs: "--no-extensions --tools read,grep,find,ls",
+    name: "Pi Coding Agent",
+    description: "Pi CLI (pi --print)",
+    binary: "pi",
+    candidatePaths: standardPaths("pi"),
+    versionArgs: ["--version"],
+    promptTransport: "stdin",
+    supportsModelFlag: true,
+    supportsAutoApprove: false,
+    docsHint: "pi --print --no-session"
+  },
+  {
+    id: "trae",
+    imageTransport: "--image",
+    readOnlyArgs: "--sandbox read-only",
+    name: "TRAE CLI",
+    description: "TRAE CLI (traecli exec)",
+    binary: "traecli",
+    aliases: traeAliases,
+    candidatePaths: standardPaths("traecli", ...traeAliases),
+    versionArgs: ["--version"],
+    promptTransport: "stdin",
+    supportsModelFlag: true,
+    supportsAutoApprove: true,
+    docsHint: "traecli exec --skip-git-repo-check -"
+  },
+  {
+    id: "copilot",
+    imageTransport: "prompt-path",
+    readOnlyArgs: "--available-tools=view --allow-tool=read",
+    name: "GitHub Copilot CLI",
+    description: "GitHub Copilot CLI (copilot -p)",
+    binary: "copilot",
+    candidatePaths: standardPaths("copilot"),
+    versionArgs: ["--version"],
+    promptTransport: "arg",
+    supportsModelFlag: true,
+    supportsAutoApprove: true,
+    docsHint: "copilot --silent -p <prompt>"
+  },
+  {
     id: "custom",
+    imageTransport: "prompt-path",
     name: "Custom Local CLI",
     description: "Custom executable or command template (supports {prompt} or stdin)",
     binary: "",
@@ -163,6 +259,7 @@ export function isLocalCliPresetId(value: string): value is LocalCliPresetId {
 }
 
 export type LocalCliInvocationInput = {
+  imagePaths?: string[];
   presetId: LocalCliPresetId;
   prompt: string;
   binaryPath?: string;
@@ -185,7 +282,17 @@ export type LocalCliInvocation = {
 export function buildLocalCliInvocation(
   input: LocalCliInvocationInput
 ): LocalCliInvocation {
-  const prompt = input.prompt;
+  const preset = getLocalCliPreset(input.presetId);
+  if (!preset) throw new Error(`Unknown Local CLI preset: ${input.presetId}`);
+  const paths = input.imagePaths ?? [];
+  const transport = preset.imageTransport;
+  const imageArgs = transport === "@file" ? paths.map(path => "@" + path)
+    : transport === "--image" || transport === "--file" ? paths.flatMap(path => [transport, path]) : [];
+  const prompt = !paths.length || transport !== "prompt-path" ? input.prompt : [
+    input.prompt,
+    "Read the following image files with your image viewer before answering. If access or vision is unavailable, say so explicitly.",
+    ...paths.map((path, index) => "[Image " + (index + 1) + "] " + path)
+  ].join("\n");
   const extraArgs = splitShellArgs(input.extraArgs ?? "");
   const model = input.model?.trim() ?? "";
   const permissionMode = input.permissionMode ?? "auto-approve";
@@ -212,12 +319,6 @@ export function buildLocalCliInvocation(
       stdin: hasPlaceholder ? null : `${prompt}\n`,
       ...(cwd ? { cwd } : {})
     };
-  }
-
-  const preset = getLocalCliPreset(input.presetId);
-
-  if (!preset) {
-    throw new Error(`Unknown Local CLI preset: ${input.presetId}`);
   }
 
   const command =
@@ -254,8 +355,39 @@ export function buildLocalCliInvocation(
       };
     }
 
+    case "pi":
+    case "dsh": {
+      const args = preset.id === "pi" ? ["--print", "--no-session"] : ["headless"];
+      if (preset.id === "pi" && model) {
+        args.push("--model", model);
+      }
+      if (preset.id === "dsh" && permissionMode === "auto-approve") {
+        args.push("--permission-mode", "workspace-write", "--approval-policy", "never");
+      }
+      args.push(...extraArgs);
+      if (preset.id === "dsh") {
+        args.push("-");
+      } else {
+        args.push(...imageArgs);
+      }
+      return { command, args, stdin: `${prompt}\n`, ...(cwd ? { cwd } : {}) };
+    }
+
+    case "copilot": {
+      const args = ["--silent"];
+      if (permissionMode === "auto-approve") {
+        args.push("--allow-all-tools");
+      }
+      if (model) {
+        args.push("--model", model);
+      }
+      args.push(...extraArgs, "-p", prompt);
+      return { command, args, stdin: null, ...(cwd ? { cwd } : {}) };
+    }
+
+    case "trae":
     case "codex": {
-      if (sessionId) {
+      if (sessionId && preset.supportsSessionResume) {
         const args = ["exec", "resume"];
 
         if (streamJson) {
@@ -274,7 +406,7 @@ export function buildLocalCliInvocation(
         if (model) {
           args.push("-m", model);
         }
-        args.push(...extraArgs, sessionId, "-");
+        args.push(...extraArgs, ...imageArgs, sessionId, "-");
 
         return {
           command,
@@ -284,9 +416,9 @@ export function buildLocalCliInvocation(
         };
       }
 
-      const args = ["exec"];
+      const args = ["exec", ...imageArgs];
 
-      if (streamJson) {
+      if (streamJson && preset.streamProtocol) {
         args.push("--json");
       }
       args.push("--skip-git-repo-check");
@@ -319,7 +451,7 @@ export function buildLocalCliInvocation(
       if (model) {
         args.push("-m", model);
       }
-      args.push(...extraArgs, prompt);
+      args.push(...extraArgs, prompt, ...imageArgs);
 
       return {
         command,

@@ -1,3 +1,4 @@
+import { createWorkflowLibrary } from "../workspace/workflow-library.js";
 import { createProjectPublisher } from "../integrations/project-publisher.js";
 import {
   createSqliteAutomationRepository,
@@ -27,7 +28,7 @@ import { join } from "node:path";
 import { createRealtimeEventHub } from "../realtime/event-hub.js";
 import { createRealtimeTaskRepository, createRealtimeWorkflowRunRepository } from "../realtime/repositories.js";
 import { type PublishFetcher } from "../integrations/publishers.js";
-import { detectInstalledLocalClis, executeLocalCliPrompt, type DetectedLocalCli } from "../execution/local-cli-runner.js";
+import { createLocalCliDetector, executeLocalCliPrompt } from "../execution/local-cli-runner.js";
 import { type SkillSourceFetcher } from "../integrations/skill-source.js";
 import {
   createTaskWorkflowRunner,
@@ -40,7 +41,7 @@ import { testModelApiWithProvider, type LocalCliPromptExecutor } from "../execut
 import { planRequirementWithExecutor, type RequirementPlanner } from "../execution/planning.js";
 import { executeTaskWorkflowNodeWithExecutor, evaluateTaskWorkflowNodeExit } from "../execution/workflow-executor.js";
 
-type LocalCliDetector = () => Promise<DetectedLocalCli[]>;
+type LocalCliDetector = ReturnType<typeof createLocalCliDetector>;
 export type AppDependencies = {
   coordinator?: InstanceCoordinator;
   automationRepository?: ReturnType<typeof createSqliteAutomationRepository>;
@@ -66,6 +67,7 @@ export type AppDependencies = {
   verifyCommandRunner?: VerifyCommandRunner;
   workflowRunRepository?: WorkflowRunRepository;
   workflowFileRepository?: WorkflowFileRepository;
+  workflowStorageRoot?: string;
   releaseAssetsRoot?: string;
   requireApiToken?: boolean;
   webAssetsRoot?: string;
@@ -96,6 +98,7 @@ export function createServices({
   verifyCommandRunner,
   workflowRunRepository,
   workflowFileRepository,
+  workflowStorageRoot,
 }: AppDependencies, handleWorkflowRunnerEvent: (event: TaskWorkflowRunnerEvent) => Promise<void>) {
   const executionSettings =
     executionSettingsRepository ?? createInMemoryExecutionSettingsRepository();
@@ -125,22 +128,30 @@ export function createServices({
     workflowRunRepository ?? memory!.workflowRuns,
     realtimeEvents.publish
   );
-  const workflowFiles =
-    workflowFileRepository ?? createInMemoryWorkflowFileRepository();
-  const detectLocalClis =
-    localCliDetector ?? (() => detectInstalledLocalClis({ includeVersion: true }));
+  const storedFiles = workflowFileRepository ?? createInMemoryWorkflowFileRepository();
+  const workflowFiles = workflowStorageRoot
+    ? createWorkflowLibrary(storedFiles, projects, workflowStorageRoot)
+    : storedFiles;
+  const detectLocalClis = localCliDetector ?? createLocalCliDetector();
   const runLocalCliPrompt = localCliExecutor ?? executeLocalCliPrompt;
   const planner: RequirementPlanner =
     requirementPlanner ??
     ((input) => planRequirementWithExecutor(input, runLocalCliPrompt));
+  async function loadImages(input: { task: { projectId?: string | null }; executor?: { imageIds?: string[] } | null }) {
+    return Promise.all((input.executor?.imageIds ?? []).map(async id => {
+      const image = await tasks.getImage(input.task.projectId ?? "", id);
+      if (!image) throw new Error("Task image unavailable. Please attach it again.");
+      return { ...image, id };
+    }));
+  }
   const taskNodeExecutor: TaskWorkflowNodeExecutor =
     taskWorkflowNodeExecutor ??
-    ((input) => executeTaskWorkflowNodeWithExecutor(input, runLocalCliPrompt));
+    (async input => executeTaskWorkflowNodeWithExecutor(input, runLocalCliPrompt, await loadImages(input)));
   const resolvedExitEvaluator: TaskWorkflowExitEvaluator | undefined =
     exitEvaluator ??
     (taskWorkflowNodeExecutor
       ? undefined
-      : (input) => evaluateTaskWorkflowNodeExit(input, runLocalCliPrompt));
+      : async input => evaluateTaskWorkflowNodeExit(input, runLocalCliPrompt, await loadImages(input)));
   const taskWorkflowRunner = createTaskWorkflowRunner({
     exitEvaluator: resolvedExitEvaluator,
     onWorkflowEvent: (event) => handleWorkflowRunnerEvent(event),

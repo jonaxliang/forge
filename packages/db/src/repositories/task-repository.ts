@@ -12,7 +12,7 @@ import {
   resolveCollaborationMode,
   toTask
 } from "../mappers/task-record.js";
-import { deliveryDecisions, nodeRuns, requirements, tasks, workflowRuns } from "../schema/index.js";
+import { deliveryDecisions, nodeRuns, requirements, taskImages, tasks, workflowRuns } from "../schema/index.js";
 import type { TaskCollaborationMode } from "../domain.js";
 import type {
   CreateTasksFromDecompositionResultInput,
@@ -85,11 +85,20 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
     and(eq(tasks.projectId, projectId), eq(tasks.mode, "direct"), isNotNull(tasks.deletedAt));
 
   return {
+    async saveImage(projectId, mediaType, data) {
+      const id = randomUUID();
+      db.insert(taskImages).values({ id, projectId, mediaType, data }).run();
+      return id;
+    },
+    async getImage(projectId, id) {
+      return db.select({ mediaType: taskImages.mediaType, data: taskImages.data }).from(taskImages)
+        .where(and(eq(taskImages.id, id), eq(taskImages.projectId, projectId))).get();
+    },
     async acceptDelivery({ requirementId, automatic, versions }) {
       return sqlite.transaction(() => {
         const row = db.select().from(requirements).where(eq(requirements.id, requirementId)).get();
         if (!row || row.deletedAt || row.status === "completed") return null;
-        if (automatic && (!row.autoLoop || !["running", "waiting_human"].includes(row.loopStatus))) return null;
+        if (automatic && (row.workflowMode || !row.autoLoop || !["running", "waiting_human"].includes(row.loopStatus))) return null;
         const linked = db.select().from(tasks)
           .where(and(eq(tasks.requirementId, requirementId), isNull(tasks.deletedAt)))
           .orderBy(asc(tasks.createdAt)).all().map(toTask);
@@ -126,7 +135,7 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
         }
         const updated = closed ? db.update(requirements).set({
           status: "completed", errorMessage: null, updatedAt: nextTimestamp(row.updatedAt),
-          loopStatus: row.autoLoop ? "completed" : row.loopStatus
+          loopStatus: row.autoLoop || row.workflowMode ? "completed" : row.loopStatus
         }).where(eq(requirements.id, requirementId)).returning().get() : row;
         return { requirement: toRequirement(updated), tasks: linked, closed };
       }).immediate();

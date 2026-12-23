@@ -92,6 +92,7 @@ export function TaskBoard({
 
   const close = () => onDetail("");
   const taskTitles = new Map(projectTasks.map(item => [item.id, item.title]));
+  const bound = projectRequirements.find(item => item.id === task.requirementId)?.workflowMode;
   const sourceRequirement = requirements.get(task.requirementId);
   const runs = getOrderedWorkflowRuns(
     workflowRunsByTaskId[task.id] ?? []
@@ -129,7 +130,7 @@ export function TaskBoard({
       </div>
       {canStart ? (
         <div className="task-run-controls">
-          <label>
+          {bound ? <span>{t.workbench[bound]}</span> : <label>
             {t.workspace.runWorkflowTemplateLabel}
             <ForgeSelect
               data-testid="task-workflow-select"
@@ -159,10 +160,10 @@ export function TaskBoard({
                 </option>
               ))}
             </ForgeSelect>
-          </label>
+          </label>}
           <ForgeButton variant="ember"
             disabled={
-              taskWorkflowFiles.length === 0 ||
+              (!bound && taskWorkflowFiles.length === 0) ||
               !dependenciesSatisfied
             }
             onClick={() => { close(); handleOpenWorkflowRunExecutorDialog(task.id); }}
@@ -224,8 +225,8 @@ export function TaskBoard({
                         run.workflowRun.updatedAt
                       )}
                     </span>
-                    <ForgeButton variant="custom"
-                      className="button-secondary run-detail-button"
+                    <ForgeButton variant="secondary" size="sm"
+                      className="run-detail-button"
                       onClick={() => {
                         close();
                         setWorkflowRunDetailDialog({ taskId: task.id, workflowRunId: run.workflowRun.id });

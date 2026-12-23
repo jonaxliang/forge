@@ -120,7 +120,7 @@ export function registerWorkflowRunRoutes(api: Hono, {
       if (
         updatedWorkflowRun?.status === "running" &&
         !nodeRuns.some(node => node.status === "reviewing") &&
-        parentRequirement?.autoLoop &&
+        (parentRequirement?.autoLoop || parentRequirement?.workflowMode) &&
         (parentRequirement.loopStatus === "waiting_human" ||
           parentRequirement.loopStatus === "failed")
       ) {

@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { createCliStreamAccumulator } from "../index.js";
+import { createCliStreamAccumulator, localCliPresets } from "../index.js";
 
 describe("CLI stream parser", () => {
+  it.each(localCliPresets.filter(preset => !preset.streamProtocol))(
+    "preserves JSON-looking text from $name without a configured event parser", ({ id }) => {
+      const acc = createCliStreamAccumulator(id, true);
+      const text = '{"type":"result","result":"plain user output"}\nAnother line';
+      acc.pushChunk(text);
+      expect(acc.flush().output).toBe(text);
+    }
+  );
+
   it("keeps the model reported by Claude when its usage identifies one model", () => {
     const acc = createCliStreamAccumulator("claude", true);
     acc.pushChunk(JSON.stringify({

@@ -1,3 +1,6 @@
+import { mkdir, rmdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { autonomyModes, executorTypes, taskCollaborationModes } from "@forge/db";
 import { type Hono } from "hono";
 import { z } from "zod";
@@ -7,6 +10,8 @@ import { strategySchema, taskCollaboratorSchema, taskEnvironment } from "./task-
 import { type Services } from "../server/services.js";
 
 const createProjectSchema = z.object({
+  shortId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/).optional(),
+  createWorkspace: z.boolean().optional(),
   name: z.string().trim().min(1),
   artifactStorageMode: z.literal("local-only").optional(),
   autonomyMode: z.enum(autonomyModes).optional(),
@@ -17,6 +22,7 @@ const createProjectSchema = z.object({
 });
 
 const updateProjectSchema = z.object({
+  createWorkspace: z.boolean().optional(),
   taskDefaults: z.object({
     ...taskEnvironment,
     strategy: strategySchema,
@@ -33,6 +39,39 @@ const updateProjectSchema = z.object({
   workspacePath: z.string().trim().nullable().optional()
 });
 
+async function createProjectDirectory(name: string) {
+  const root = join(homedir(), ".forge", "workspaces");
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const base = Array.from(name.replace(/[^\p{L}\p{N}_-]+/gu, "-")).slice(0, 48).join("");
+  for (let index = 1; ; index++) {
+    const directory = join(root, index === 1 ? base : `${base}-${index}`);
+    try {
+      await mkdir(directory, { mode: 0o700 });
+      return directory;
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+    }
+  }
+}
+
+async function saveWithWorkspace<T>(
+  input: { createWorkspace?: boolean; workspacePath?: string | null; name?: string },
+  save: (path: string | null | undefined) => Promise<T>
+) {
+  if (!input.createWorkspace) {
+    return save(input.workspacePath === undefined ? undefined : normalizeWorkspacePathInput(input.workspacePath));
+  }
+  if (input.workspacePath) throw new Error("Choose either a new workspace or an existing directory");
+  if (!input.name) throw new Error("Project name is required");
+  const directory = await createProjectDirectory(input.name);
+  try {
+    return await save(directory);
+  } catch (error) {
+    await rmdir(directory).catch(() => {});
+    throw error;
+  }
+}
+
 export function registerProjectRoutes(api: Hono, { automations, decompositionResults, projects, requirements, skills, triggers, publishers, tasks }: Services) {
   api.get("/projects", async (c) => {
     return c.json({ projects: await projects.listProjects() });
@@ -46,13 +85,9 @@ export function registerProjectRoutes(api: Hono, { automations, decompositionRes
     }
 
     try {
-      const project = await projects.createProject({
-        ...payload.data,
-        workspacePath:
-          payload.data.workspacePath === undefined
-            ? undefined
-            : normalizeWorkspacePathInput(payload.data.workspacePath)
-      });
+      const project = await saveWithWorkspace(payload.data, workspacePath =>
+        projects.createProject({ ...payload.data, workspacePath })
+      );
 
       return c.json(project, 201);
     } catch (error) {
@@ -73,18 +108,21 @@ export function registerProjectRoutes(api: Hono, { automations, decompositionRes
     }
 
     try {
-      const project = await projects.updateProject({
+      const input = { ...payload.data };
+      if (input.createWorkspace && !input.name) {
+        const current = (await projects.listProjects()).find(project => project.id === c.req.param("id"));
+        if (!current) return c.json({ error: "Project not found" }, 404);
+        input.name = current.name;
+      }
+      const project = await saveWithWorkspace(input, workspacePath => projects.updateProject({
         taskDefaults: payload.data.taskDefaults,
         autonomyMode: payload.data.autonomyMode,
         defaultExecutorType: payload.data.defaultExecutorType,
         defaultLocalCliPreset: payload.data.defaultLocalCliPreset,
         id: c.req.param("id"),
         name: payload.data.name,
-        workspacePath:
-          payload.data.workspacePath === undefined
-            ? undefined
-            : normalizeWorkspacePathInput(payload.data.workspacePath)
-      });
+        workspacePath
+      }));
 
       return c.json(project);
     } catch (error) {

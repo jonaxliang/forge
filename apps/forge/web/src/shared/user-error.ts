@@ -1,6 +1,13 @@
 import type { Locale } from "../i18n";
 
 const guidance: [RegExp, string, string][] = [
+  [/^Unknown Local CLI preset/, "找不到指定的本地工具，请重新选择模型。", "Select an available local CLI."],
+  [/^Unsupported CLI reasoning effort/, "此工具尚未接入推理强度设置，请恢复默认值。", "Use the default reasoning effort for this CLI."],
+  [/^Image input requires Codex CLI/,
+    "上次执行时 Forge 拦截了图片。图片已保存，可点击「重试」重新发送。",
+    "Forge blocked the image on the previous run. Select Retry to resend the saved image."],
+  [/^Task image unavailable/, "找不到任务图片，请重新添加。", "Task image unavailable. Attach it again."],
+  [/^Image upload failed/, "图片上传失败，请检查图片格式、大小和网络后重试。", "Image upload failed. Check the format, file size and connection."],
   [/^Workspace changed\. Edit and authorize/, "项目目录已变更，请重新编辑并授权。", "Workspace changed. Edit and authorize the automation again."],
   [/^Check the model and project workspace/, "请检查模型配置和项目工作目录。", "Check the model and project workspace."],
   [/^Local CLI failed\. Check login/, "本地 CLI 执行失败，请检查登录状态、工具和目录权限。", "Local CLI failed. Check login, tools and workspace access."],
@@ -14,6 +21,7 @@ const guidance: [RegExp, string, string][] = [
   [/^Unauthorized$| failed with status 401$/,
     "身份验证失败。请检查 Forge 访问凭据后重试。",
     "Check your Forge credentials and try again."],
+  [/^Project ID already exists$/i, "项目 ID 已被使用，请换一个。", "This project ID is already in use. Choose another."],
   [/^Project already exists(:|$)/i,
     "已有同名项目，请换一个名称。", "Choose a different Project name. This one is already in use."],
   [/^(Selected )?Project (was )?not found(:|$)/i,

@@ -1,3 +1,4 @@
+import { getLocalCliPreset } from "@forge/core";
 import type { TaskCollaborator, TaskCollaborationMode } from "@forge/db";
 import type { ExecutorAssignment } from "./workflow-runner-types.js";
 import { validateParallelScopes } from "./parallel-workspaces.js";
@@ -44,7 +45,7 @@ export function routeSmartTeam(members: Member[], request: string, readOnly: boo
   const explicit = choices.filter(m => m.collaborator.duty === "execute");
   const candidates = explicit.length ? explicit : choices;
   const canInspect = ({ executor }: Member) => executor.executorType === "model-api" ||
-    executor.localCliPreset === "codex" || executor.localCliPreset === "claude";
+    Boolean(getLocalCliPreset(executor.localCliPreset)?.readOnlyArgs);
   // Let a stronger agent plan and check the work when a standard implementer is available.
   const delegate = complex && objective !== "speed" && objective !== "quality" &&
     candidates.some(m => rank(m) === 1) && members.some(m =>

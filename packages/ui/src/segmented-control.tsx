@@ -5,6 +5,7 @@ const useIndicatorEffect = typeof window === "undefined" ? useEffect : useLayout
 export type SegmentedOption<T extends string = string> = {
   value: T;
   label: ReactNode;
+  hint?: string;
   icon?: ReactNode;
   badge?: ReactNode;
   disabled?: boolean;
@@ -122,6 +123,7 @@ export function SegmentedControl<T extends string = string>({
               selectionAttr === "aria-pressed" ? isActive : undefined
             }
             className={btnClasses}
+            data-forge-hint={option.hint}
             disabled={option.disabled}
             key={option.value}
             onClick={() => onChange(option.value)}

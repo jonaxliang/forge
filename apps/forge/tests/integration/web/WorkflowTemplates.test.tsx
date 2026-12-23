@@ -12,6 +12,9 @@ describe("Workflow Templates", () => {
     expect(markup).toContain("New Workflow");
     expect(markup).toContain("Import Workflow");
     expect(markup).toContain("Available templates");
+    expect(markup).toContain('aria-label="Filter by scope"');
+    expect(markup).toContain("template-scope-filter");
+    expect(markup).toContain("All scopes");
     expect(markup).toContain("System template");
     expect(markup).toContain("代码编写模板");
     expect(markup).toContain("调研写作模板");
@@ -43,6 +46,8 @@ describe("Workflow Templates", () => {
               ]
             }),
             id: "wf_project_qa",
+            projectId: "test",
+            filename: "qa.wf",
             name: "Project QA workflow",
             nodeCount: 1,
             templateType: "custom"
@@ -57,7 +62,10 @@ describe("Workflow Templates", () => {
     expect(markup).toContain("<h3>创意写作模板</h3>");
     expect(markup).toContain("<h3>Project QA workflow</h3>");
     expect(markup).toContain("System template");
-    expect(markup).toContain("Project template");
+    expect(markup).toContain("Current project");
+    expect(markup).toContain("qa.wf");
+    expect(markup.match(/data-scope="builtin"/g)).toHaveLength(3);
+    expect(markup).toContain('data-scope="project"');
   });
 
   it("shows stored system Task Workflow templates that task runs can select", () => {
@@ -90,6 +98,7 @@ describe("Workflow Templates", () => {
 
     expect(markup).toContain("4");
     expect(markup).toContain("<h3>旅行攻略模板</h3>");
+    expect(markup.match(/data-scope="builtin"/g)).toHaveLength(4);
     expect(markup).toContain("System template");
   });
 

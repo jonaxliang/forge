@@ -56,7 +56,9 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
   const finished = linkedTasks.filter(task => task.status === "completed").length;
   const unfinished = getRequirementUnfinishedTaskCount(linkedTasks);
   const canAccept = linkedTasks.length > 0 && !unfinished;
-  const loopActive = requirement?.autoLoop && ["running", "waiting_human"].includes(requirement.loopStatus ?? "");
+  const loopActive = (requirement?.workflowMode || requirement?.autoLoop) && ["running", "waiting_human"].includes(requirement.loopStatus ?? "");
+  const canStart = requirement && !loopActive && !linkedTasks.length &&
+    !getRequirementClarificationPrompt(requirement) && canPlanRequirementStatus(requirement.status);
   const copy = t.workspace;
 
   function taskHint(tasks: typeof projectTasks) {
@@ -80,6 +82,19 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
         {copy.acceptRequirement}
       </ForgeButton>;
     }
+    if (canStart) {
+      return <ForgeButton variant="ember" disabled={autoLoopBusyRequirementIds.has(requirement.id)}
+        onClick={() => openDecompositionDialog(requirement)}>{copy.startRequirement}</ForgeButton>;
+    }
+    if (requirement.workflowMode) {
+      const failed = linkedTasks.find(task => task.status === "failed");
+      if (failed) return <ForgeButton onClick={() => setDetailId(failed.id)}>{copy.inspectFailedTask}</ForgeButton>;
+      return <ForgeButton variant={loopActive ? "secondary" : "ember"}
+        disabled={autoLoopBusyRequirementIds.has(requirement.id) || (!loopActive && requirement.status === "decomposing")}
+        onClick={() => void (loopActive ? handleStopRequirementAutoLoop : handleStartRequirementAutoLoop)(requirement.id)}>
+        {loopActive ? t.workbench.pause : result ? t.workbench.confirmPlan : t.workbench.start}
+      </ForgeButton>;
+    }
     if (linkedTasks.length) {
       const hint = taskHint(linkedTasks);
       if (hint) return <ForgeButton variant="ember" onClick={() => setDetailId(hint.task.id)}>{hint.label}</ForgeButton>;
@@ -96,9 +111,9 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
         {copy.generateTasks}
       </ForgeButton>;
     }
-    if (canPlanRequirementStatus(requirement.status) || requirement.status === "decomposing") {
+    if (!loopActive && requirement.status === "decomposing") {
       return <ForgeButton variant="ember" onClick={() => openDecompositionDialog(requirement)}>
-        {requirement.status === "decomposing" ? copy.continueDecomposition : copy.planRequirement}
+        {copy.continueDecomposition}
       </ForgeButton>;
     }
   }
@@ -212,7 +227,7 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
                   variant="secondary"
                   disabled={
                     isRunningAllTaskWorkflows ||
-                    taskWorkflowFiles.length === 0 ||
+                    (!taskWorkflowFiles.length && !workbench.templates.snapshots.length) ||
                     runAllTaskCandidates.length === 0
                   }
                   onClick={() => {
@@ -256,18 +271,21 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
                       </StatusBadge>
                     </span>
                   </div>
+                  {requirement.workflowMode && <p>{t.workbench[requirement.workflowMode]} · {workbench.templates.snapshots
+                    .find(file => file.id === requirement.workflowFileId)?.name}</p>}
                   <section className="workflow-goal" aria-label={copy.requirementGoal}>
                     <p>{requirement.body}</p>
                   </section>
                   {requirement.errorMessage && <p>{userError(requirement.errorMessage, locale)}</p>}
                   <div className="workflow-actions" role="group" aria-label={copy.nextActionLabel}>
                     {primaryAction()}
-                    <ForgeButton disabled={autoLoopBusyRequirementIds.has(requirement.id)}
+                    {!requirement.workflowMode && !canStart && (loopActive || linkedTasks.length > 0 || result) &&
+                      <ForgeButton disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                       onClick={() => void (loopActive ? handleStopRequirementAutoLoop : handleStartRequirementAutoLoop)(requirement.id)}>
                       {loopActive ? (locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop")
-                        : (locale === "zh" ? "启动全自动 Loop" : "Start Auto-Loop")}
-                    </ForgeButton>
-                    <ForgeButton variant="ghost" aria-label={`${copy.editRequirement} ${requirement.title}`} onClick={() => {
+                        : copy.startAutoLoop}
+                    </ForgeButton>}
+                    <ForgeButton variant="secondary" aria-label={`${copy.editRequirement} ${requirement.title}`} onClick={() => {
                       setEditedRequirementTitles(values => ({ ...values, [requirement.id]: requirement.title }));
                       setEditedRequirementBodies(values => ({ ...values, [requirement.id]: requirement.body }));
                       setEditingRequirementId(requirement.id);

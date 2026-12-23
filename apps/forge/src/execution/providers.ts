@@ -61,7 +61,12 @@ export function resolveSettingsForExecutor(
   if (executor.modelConfigId && !matched) {
     throw new Error("Selected model configuration no longer exists. Select another model.");
   }
-  const effective = applyModelConfigOverride(settings, matched);
+  const otherPreset = executor.executorType === "local-cli" && executor.localCliPreset &&
+    executor.localCliPreset !== settings.defaultLocalCliPreset && !matched;
+  const effective = otherPreset
+    ? { ...settings, localCliCommandOverride: "", localCliExtraArgs: "", localCliModel: "",
+        localCliPermissionMode: "default" as const }
+    : applyModelConfigOverride(settings, matched);
   if (!executor.model) return effective;
   return executor.executorType === "local-cli"
     ? { ...effective, localCliModel: executor.model }

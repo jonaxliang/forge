@@ -147,6 +147,16 @@ describe("Collaborator model selection", () => {
     }));
   });
 
+  it("does not silently substitute a discovered CLI for an unknown preset", async () => {
+    const detect = vi.fn(async () => []);
+    const result = await createApp({ localCliDetector: detect }).request("/api/tasks", {
+      method: "POST", body: JSON.stringify({ title: "Task", body: "Inspect", ...agent, localCliPreset: "typo" })
+    });
+    expect(result.status).toBe(400);
+    expect((await result.json()).error).toContain("Unknown Local CLI preset");
+    expect(detect).not.toHaveBeenCalled();
+  });
+
   it.each([
     { modelConfigId: "deleted" }, { model: "--invalid" }, { effort: "invalid" },
     { localCliPreset: "custom", model: "unsupported" }, { localCliPreset: "cursor", access: "read" },

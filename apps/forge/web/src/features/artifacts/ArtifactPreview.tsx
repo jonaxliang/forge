@@ -25,8 +25,8 @@ export function ArtifactPreview({ artifact, t, onClose }: {
             </h2>
             <p>{artifact.label}</p>
           </div>
-          <ForgeButton variant="custom"
-            className="button-secondary modal-close"
+          <ForgeButton variant="secondary"
+            className="modal-close"
             onClick={onClose}
             type="button"
           >

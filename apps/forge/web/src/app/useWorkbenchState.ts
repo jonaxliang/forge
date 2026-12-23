@@ -1,6 +1,7 @@
 import { useTemplateLibrary } from "../features/workflows/use-template-library";
 import { useRequirementEditor } from "../features/requirements/use-requirement-editor";
 import {
+  getRequirementSnapshot,
   type AttentionInboxItem,
   type DecompositionResult,
   type DetectedLocalCli,
@@ -14,7 +15,7 @@ import {
   type WorkflowFileMetadata
 } from "@forge/sdk";
 import { type SkillUploadMode } from "../features/settings/SkillLibrary";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getMessages, readStoredLocale, type Locale } from "../i18n";
 import { useRequirementPlanning, useRequirementSync } from "../features/requirements/use-requirement-planning";
 import { useTaskWorkspace } from "../features/tasks/use-task-workspace";
@@ -253,6 +254,32 @@ export function useWorkbenchState({
       decompositionResult
     ])
   );
+  const [snapshots, setSnapshots] = useState<WorkflowFileMetadata[]>([]);
+  const frozen = new Map<string, { owner: string; runId?: string }>();
+  for (const requirement of projectRequirements) {
+    if (requirement.workflowMode && requirement.workflowFileId) frozen.set(requirement.workflowFileId, { owner: requirement.id });
+  }
+  for (const task of tasks) {
+    if (task.mode === "direct" || task.projectId !== selectedProjectId) continue;
+    for (const { workflowRun } of workflowRunsByTaskId[task.id] ?? []) {
+      const id = workflowRun.workflowFileId;
+      if (id.startsWith("wff_snapshot_") && !frozen.has(id)) frozen.set(id, { owner: task.requirementId, runId: workflowRun.id });
+    }
+  }
+  const bindings = JSON.stringify([...frozen]);
+  useEffect(() => {
+    let active = true;
+    const ids = JSON.parse(bindings) as [string, { owner: string; runId?: string }][];
+    const missing = ids.filter(([fileId]) => !snapshots.some(file => file.id === fileId));
+    if (missing.length) {
+      void Promise.allSettled(missing.map(([, binding]) => getRequirementSnapshot(binding.owner, selectedProjectId, "", binding.runId)))
+        .then(results => {
+          if (active) setSnapshots(current => [...current, ...results.flatMap(result =>
+            result.status === "fulfilled" ? [result.value] : [])]);
+        });
+    }
+    return () => { active = false; };
+  }, [bindings, selectedProjectId]);
   const allProjectTasks = selectedProjectId
     ? tasks.filter(
         (task) => task.projectId === selectedProjectId
@@ -294,7 +321,7 @@ export function useWorkbenchState({
   const projectArtifacts = getProjectArtifacts({
     projectRequirements,
     projectTasks,
-    workflowFiles,
+    workflowFiles: [...workflowFiles, ...snapshots],
     workflowRunsByTaskId
   });
   const latestStatusMessage =
@@ -373,7 +400,7 @@ export function useWorkbenchState({
       latestStatusMessage, hasProjects, hasGeneratedWork, showControlRoomPanels,
       showModelConfigurationStatus, workbenchTitle, workbenchBody
     },
-    templates: { ...library, activeWorkflowTemplateDialog, setActiveWorkflowTemplateDialog },
+    templates: { ...library, snapshots, activeWorkflowTemplateDialog, setActiveWorkflowTemplateDialog },
     projects: {
       selectedProjectId, setSelectedProjectId, projects, setProjects, setProjectsLoaded, projectName,
       setProjectName, projectWorkspacePath, setProjectWorkspacePath, showProjectFormWorkspacePicker,

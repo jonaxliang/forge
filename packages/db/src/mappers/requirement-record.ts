@@ -92,6 +92,7 @@ export function toRequirement(row: RequirementRow): Requirement {
     projectId: row.projectId,
     title: row.title,
     body: row.body,
+    ...(row.workflowMode === "dynamic" || row.workflowMode === "predefined" ? { workflowMode: row.workflowMode } : {}),
     workflowFileId: row.workflowFileId,
     status: row.status as RequirementStatus,
     autoLoop: Boolean(row.autoLoop),

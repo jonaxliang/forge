@@ -255,6 +255,57 @@
   gap: 14px;
 }
 
+.task-run-details {
+  min-width: 0;
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.codex-chat-bubble > .task-run-details {
+  border-top: 1px solid var(--forge-border-subtle);
+  padding-top: 4px;
+  margin-bottom: -5px;
+}
+
+.task-run-details > summary {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 6px;
+  margin-inline-start: -6px;
+  border-radius: var(--forge-radius-control);
+  gap: 6px;
+}
+
+.task-run-details > summary .workspace-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.task-run-details > summary:is(:hover, :focus-visible) {
+  color: var(--forge-ink-primary);
+  background: var(--forge-surface-hover);
+}
+
+.task-run-details__body {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.task-run-details__body strong {
+  color: var(--forge-ink-secondary);
+  font-weight: 500;
+}
+
+.task-run-details__body p {
+  margin: 0;
+}
+
 .codex-chat-row {
   display: flex;
   width: 100%;

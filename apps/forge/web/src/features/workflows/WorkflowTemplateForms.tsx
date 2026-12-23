@@ -7,15 +7,41 @@ import {
   ForgeSelect,
   ForgeTextarea
 } from "@forge/ui";
-import type { Skill } from "@forge/sdk";
+import type { Project, Skill } from "@forge/sdk";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import type { getMessages } from "../../i18n";
 import { createWorkflowSourceFromBuilder, type TemplateBuilderNode } from "./workflow-builder";
 
 type FormProps = {
   t: ReturnType<typeof getMessages>;
-  onSubmit: (source: string) => Promise<void>;
+  project: Project | null;
+  onSubmit: (source: string, projectId?: string) => Promise<void>;
 };
+
+export function WorkflowScope({ t, project, shared, onChange }: Pick<FormProps, "t" | "project"> & {
+  shared: boolean; onChange: (shared: boolean) => void;
+}) {
+  return <div className="workflow-save-scope">
+    <label>{t.workbench.scope}
+      <ForgeSelect value={shared ? "global" : "project"} aria-label={t.workbench.scope}
+        onChange={event => onChange(event.target.value === "global")}>
+        <option disabled={!project?.workspacePath} value="project">{t.workbench.projectScope}</option>
+        <option value="global">{t.workbench.globalScope}</option>
+      </ForgeSelect>
+    </label>
+    <span className="form-helper">{!project?.workspacePath && t.workbench.noDirectory}{" "}
+      {shared ? "~/.forge/workflows/" : project?.workspacePath + "/.forge/workflows/"}
+    </span>
+  </div>;
+}
+
+function useWorkflowScope(t: FormProps["t"], project: FormProps["project"]) {
+  const [shared, setShared] = useState(!project?.workspacePath);
+  return {
+    scope: <WorkflowScope project={project} t={t} shared={shared} onChange={setShared} />,
+    projectId: shared ? undefined : project?.id
+  };
+}
 
 export function useWorkflowBuilder() {
   const [builderWorkflowName, setBuilderWorkflowName] = useState("");
@@ -68,7 +94,7 @@ export function useWorkflowBuilder() {
 }
 
 export function WorkflowBuilderForm({
-  t, onSubmit, builder, skills
+  t, onSubmit, builder, skills, project
 }: FormProps & {
   builder: ReturnType<typeof useWorkflowBuilder>;
   skills: Skill[];
@@ -78,13 +104,16 @@ export function WorkflowBuilderForm({
     addBuilderNode, updateBuilderNode, removeBuilderNode
   } = builder;
 
+  const { scope, projectId } = useWorkflowScope(t, project);
+
   function handleCreateWorkflowFromBuilder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void onSubmit(createWorkflowSourceFromBuilder(builderWorkflowName, builderNodes, skills));
+    void onSubmit(createWorkflowSourceFromBuilder(builderWorkflowName, builderNodes, skills), projectId);
   }
 
   return (
     <ForgeForm className="stack-form" onSubmit={handleCreateWorkflowFromBuilder}>
+      {scope}
       <label>
         {t.templatePage.builderNameLabel}
         <ForgeInput
@@ -215,8 +244,9 @@ export function WorkflowBuilderForm({
   );
 }
 
-export function WorkflowImportForm({ t, onSubmit }: FormProps) {
-  const [workflowSource, setWorkflowSource] = useState("");
+export function WorkflowImportForm({ t, onSubmit, project, initialSource }: FormProps & { initialSource: string }) {
+  const { scope, projectId } = useWorkflowScope(t, project);
+  const [workflowSource, setWorkflowSource] = useState(initialSource);
   const [workflowImportMode, setWorkflowImportMode] =
     useState<"source" | "file">("source");
 
@@ -233,11 +263,12 @@ export function WorkflowImportForm({ t, onSubmit }: FormProps) {
 
   function handleImportWorkflow(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void onSubmit(workflowSource);
+    void onSubmit(workflowSource, projectId);
   }
 
   return (
     <ForgeForm className="stack-form" onSubmit={handleImportWorkflow}>
+      {scope}
         <div
           className="template-import-modes template-import-modes-compact"
           aria-label={t.templatePage.importModeLabel}

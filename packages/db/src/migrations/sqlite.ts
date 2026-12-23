@@ -108,6 +108,14 @@ export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Databa
     )
   `);
   db.run(`
+    CREATE TABLE IF NOT EXISTS task_images (
+      id TEXT PRIMARY KEY NOT NULL,
+      project_id TEXT NOT NULL,
+      media_type TEXT NOT NULL,
+      data TEXT NOT NULL
+    )
+  `);
+  db.run(`
     CREATE TABLE IF NOT EXISTS tasks (
       id TEXT PRIMARY KEY NOT NULL,
       project_id TEXT,
@@ -186,6 +194,8 @@ export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Databa
   ensureSqliteColumn(db, "tasks", "collaborators_json", "TEXT NOT NULL DEFAULT '[]'");
   ensureSqliteColumn(db, "workflow_files", "template_type", "TEXT NOT NULL DEFAULT 'custom'");
   dropLegacyWorkflowFileScopeColumn(sqlite);
+  ensureSqliteColumn(db, "workflow_files", "project_id", "TEXT");
+  ensureSqliteColumn(db, "requirements", "workflow_mode", "TEXT");
   ensureSqliteColumn(db, "requirements", "project_id", "TEXT");
   ensureSqliteColumn(db, "tasks", "project_id", "TEXT");
   ensureSqliteColumn(db, "tasks", "source_item_id", "TEXT NOT NULL DEFAULT ''");

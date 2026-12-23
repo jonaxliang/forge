@@ -1,3 +1,5 @@
+export * from "./task-images.js";
+
 export function createHealthPayload() {
   return {
     ok: true,
@@ -51,6 +53,7 @@ export {
   localCliPermissionModes,
   localCliPresetIds,
   localCliPresets,
+  nvmCliDirectories,
   splitShellArgs,
   type LocalCliInvocation,
   type LocalCliInvocationInput,

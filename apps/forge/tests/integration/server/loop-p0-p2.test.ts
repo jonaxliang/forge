@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createInMemoryExecutionSettingsRepository } from "@forge/db";
+import { resolveSettingsForExecutor } from "../../../src/execution/providers.js";
+import { readOnlyArgs } from "../../../src/execution/workflow-executor.js";
 import { createApp } from "../../../src/app.js";
 
 async function waitFor<T>(
@@ -17,6 +20,36 @@ async function waitFor<T>(
 }
 
 describe("P0 & P2 end-to-end API flows", () => {
+  it("keeps the default CLI's overrides out of other presets", async () => {
+    const settings = await createInMemoryExecutionSettingsRepository().getExecutionSettings();
+    const effective = resolveSettingsForExecutor({
+      ...settings, defaultLocalCliPreset: "codex", localCliCommandOverride: "/bin/codex",
+      localCliModel: "other", localCliExtraArgs: "--other", localCliPermissionMode: "auto-approve"
+    }, { executorLabel: "Pi", executorType: "local-cli", localCliPreset: "pi" });
+    expect(effective).toMatchObject({
+      localCliCommandOverride: "", localCliModel: "", localCliExtraArgs: "", localCliPermissionMode: "default"
+    });
+    expect(readOnlyArgs("pi")).toContain("--no-extensions");
+    expect(() => readOnlyArgs("custom")).toThrow(/read-only/);
+  });
+
+  it.each(["", "Please sign in", "OK\n"])("checks CLI replies for both test routes (%j)", async stdout => {
+    const app = createApp({
+      localCliExecutor: async () => ({
+        args: [], command: "pi", durationMs: 1, exitCode: 0, stderr: "", stdout, trace: [], sessionId: null
+      })
+    });
+    const post = (path: string, data = {}) => app.request("/api/" + path, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data)
+    });
+    const created = await post("execution-settings/models", { name: "Pi", kind: "local-cli", localCliPreset: "pi" });
+    const { modelConfig } = await created.json() as { modelConfig: { id: string } };
+    const status = stdout === "OK\n" ? 200 : 400;
+    expect((await post("local-clis/test", { presetId: "pi" })).status).toBe(status);
+    expect((await post(`execution-settings/models/${modelConfig.id}/test`)).status).toBe(status);
+    expect((await app.request("/api/local-clis?presetId=unknown")).status).toBe(400);
+  });
+
   it.each([false, true])("guards Auto-Loop publication and acceptance (stop during notification: %s)", async (stop) => {
     const stopLoop = (): Promise<Response> => Promise.resolve(
       app.request(`/api/requirements/${requirement.id}/auto-loop/stop`, { method: "POST" })
@@ -87,7 +120,7 @@ describe("P0 & P2 end-to-end API flows", () => {
           durationMs: 10,
           exitCode: 0,
           stderr: "",
-          stdout: "Delivered via Local CLI"
+          stdout: prompt === "Reply with exactly: ok" ? "ok" : "Delivered via Local CLI"
         };
       },
       publishFetcher: (async (url: string | URL | Request, init?: RequestInit) => {

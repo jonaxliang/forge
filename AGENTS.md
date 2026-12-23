@@ -43,6 +43,12 @@ when starting from the repository root. Apply them together with this guide.
 
 ## Working rules
 
+- Forge is a new product. Default to the current design and skip backward
+  compatibility unless the owner requests it. Update callers, tests and docs
+  together. Prefer a one-time migration for existing user data. If there is a
+  concrete reason to retain an old interface or format, ask the owner before
+  adding compatibility code. The data safety rules below still apply.
+
 - Read callers, tests and existing changes first. State important assumptions and define how to verify the result.
 - Prefer small changes using existing helpers. Avoid speculative abstractions, incidental cleanup and unrelated formatting.
 - Use public workspace exports and Zod at structured boundaries. Respect [ESLint dependency rules](eslint.config.js).

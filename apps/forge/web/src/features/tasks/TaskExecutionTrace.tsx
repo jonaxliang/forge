@@ -113,6 +113,17 @@ function getTraceKindLabel(kind: NodeRunTraceItem["kind"], isZh: boolean): strin
   }
 }
 
+export function traceTitle(item: NodeRunTraceItem, isZh: boolean) {
+  if (!isZh || !item.id.startsWith("routing:")) return item.title;
+  const categories: Record<string, string> = { simple: "简单任务", standard: "常规任务", complex: "复杂任务" };
+  const goals: Record<string, string> = { balanced: "均衡", cost: "节省用量", quality: "质量优先", speed: "速度优先" };
+  const tiers: Record<string, string> = { fast: "轻量", standard: "标准", powerful: "强力" };
+  const match = /^Execute task with (.+?) · (simple|standard|complex) \/ (balanced|cost|quality|speed) · (.+?) · (fast|standard|powerful)$/.exec(item.title);
+  if (!match) return item.title;
+  const model = match[4]!.replace(/^Local CLI · /, "");
+  return [model, categories[match[2]!], goals[match[3]!], tiers[match[5]!] + "档"].join(" · ");
+}
+
 export function ExecutionTraceSection({
   trace,
   isRunning,
@@ -164,7 +175,7 @@ export function ExecutionTraceSection({
               <span className={`codex-trace-kind kind-${item.kind}`}>
                 {getTraceKindLabel(item.kind, isZh)}
               </span>
-              <span className="codex-trace-title">{item.title}</span>
+              <span className="codex-trace-title">{traceTitle(item, isZh)}</span>
               <span className={`codex-trace-state status-${item.status}`}>
                 {item.status === "running"
                   ? isZh

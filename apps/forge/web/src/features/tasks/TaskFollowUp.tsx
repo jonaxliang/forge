@@ -1,9 +1,12 @@
+import { getMessages } from "../../i18n";
+import { TaskImages, type useTaskImages } from "./TaskImages";
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { Task, WorkflowRunWithNodes } from "@forge/sdk";
 import { ExecutorBadge, ForgeButton, ForgeForm, ForgeTextarea } from "@forge/ui";
 import { getTaskProtocolKind, renderTaskModelSummary } from "./task-presentation";
 
 type TaskFollowUpProps = {
+  images: ReturnType<typeof useTaskImages>;
   selectedTask: Task;
   latestRun: WorkflowRunWithNodes | null;
   busy: boolean;
@@ -17,6 +20,7 @@ type TaskFollowUpProps = {
 };
 
 export function TaskFollowUp({
+  images,
   selectedTask, latestRun, busy, isZh, isEditingTaskModels, followUpFeedback,
   setFollowUpFeedback, openTaskModelDialog, handleRunTask, handleCancelRun
 }: TaskFollowUpProps) {
@@ -31,8 +35,9 @@ export function TaskFollowUp({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [followUpFeedback, selectedTask?.id]);
 
+  const ready = Boolean(followUpFeedback.trim() || images.files.length);
   function submitFeedback() {
-    if (followUpFeedback.trim() && !busy &&
+    if (ready && !busy &&
         (selectedTask.status !== "running" || selectedTask.mode === "direct")) {
       void handleRunTask(selectedTask, followUpFeedback);
     }
@@ -56,6 +61,7 @@ export function TaskFollowUp({
     >
       <div className="codex-chat-composer-box">
         <ForgeTextarea
+          onPaste={images.paste}
           aria-label={isZh ? "发送消息" : "Send message"}
           className="codex-chat-input"
           disabled={
@@ -73,6 +79,7 @@ export function TaskFollowUp({
           rows={1}
           value={followUpFeedback}
         />
+        <TaskImages draft={images} disabled={busy || (selectedTask.status === "running" && selectedTask.mode !== "direct")} isZh={isZh} />
         <div className="codex-chat-composer-bar">
           <ExecutorBadge
             active={isEditingTaskModels}
@@ -93,7 +100,8 @@ export function TaskFollowUp({
 
           <div className="codex-chat-composer-actions">
             {selectedTask.status === "running" && selectedTask.mode === "direct" && (
-              <ForgeButton variant="secondary" type="submit" disabled={!followUpFeedback.trim() || busy}>
+              <ForgeButton variant="secondary" type="submit" disabled={!ready || busy}
+                data-forge-hint={getMessages(isZh ? "zh" : "en").taskHints.follow}>
                 {isZh ? "追加指令" : "Queue follow-up"}
               </ForgeButton>
             )}
@@ -115,10 +123,10 @@ export function TaskFollowUp({
             ) : (
               <ForgeButton variant="custom"
                 className={`codex-chat-send-btn${
-                  followUpFeedback.trim() ? " is-ready" : ""
+                  ready ? " is-ready" : ""
                 }`}
                 disabled={
-                  !followUpFeedback.trim() ||
+                  !ready ||
                   selectedTask.status === "running" ||
                   busy
                 }

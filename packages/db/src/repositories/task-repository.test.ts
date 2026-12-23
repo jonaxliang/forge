@@ -1,7 +1,28 @@
+import Database from "better-sqlite3";
+import { createTaskRepository } from "./task-repository.js";
 import { describe, expect, it } from "vitest";
 import { createInMemoryTaskRepository } from "../index.js";
 
 describe("TaskRepository", () => {
+  it("adds project-scoped images to an existing database and preserves them on reopen", async () => {
+    const sqlite = new Database(":memory:");
+    try {
+      const before = createTaskRepository(sqlite);
+      const task = await before.createDirectTask({
+        projectId: "p", title: "Task", body: "Original", executorLabel: "API", executorType: "model-api"
+      });
+      sqlite.exec("DROP TABLE task_images");
+      const upgraded = createTaskRepository(sqlite);
+      const id = await upgraded.saveImage("p", "image/png", "AQID");
+      const reopened = createTaskRepository(sqlite);
+      expect(await reopened.getImage("p", id)).toEqual({ mediaType: "image/png", data: "AQID" });
+      expect(await reopened.getImage("other", id)).toBeUndefined();
+      expect((await reopened.getTask(task.id))?.body).toBe("Original");
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it("only restores deleted direct tasks in their original project", async () => {
     const repository = createInMemoryTaskRepository();
     const input = { title: "Task", body: "Test", executorLabel: "CLI", executorType: "local-cli" as const };

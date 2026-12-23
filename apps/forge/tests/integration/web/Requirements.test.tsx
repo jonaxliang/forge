@@ -290,6 +290,11 @@ describe("Requirements", () => {
     expect(markup).toContain("Generate Tasks");
     expect(markup).toContain('class="workflow-focus"');
     expect(markup).toContain('class="workflow-actions"');
+    const actions = markup.split('class="workflow-actions"')[1].split("</div>")[0];
+    expect(actions.match(/forge-btn--ember/g)).toHaveLength(1);
+    expect(actions).toMatch(/forge-btn--secondary forge-btn--md"[^>]*>Edit</);
+    expect(actions).toMatch(/forge-btn--secondary forge-btn--md"[^>]*>Reset Requirement</);
+    expect(actions).toMatch(/forge-btn--danger forge-btn--md"[^>]*>Delete Requirement</);
     expect(markup).toContain('aria-pressed="true"');
     expect(markup).toContain("Goal");
   });
@@ -387,7 +392,7 @@ describe("Requirements", () => {
     );
 
     expect(readOnlyMarkup).toContain("Answer questions");
-    expect(readOnlyMarkup).not.toContain(">Decompose Requirement</button>");
+    expect(readOnlyMarkup).not.toContain(">Start requirement</button>");
     expect(readOnlyMarkup).toContain("Answer clarification for LLM Wiki material");
     expect(readOnlyMarkup).toContain("Need target reader details.");
     expect(dialogMarkup).toContain('class="modal-panel clarification-dialog"');
@@ -431,7 +436,7 @@ describe("Requirements", () => {
 
     expect(markup).toContain('class="requirement-current-status"');
     expect(markup).toContain("Open");
-    expect(markup).toContain("Decompose Requirement");
+    expect(markup).toContain(">Start requirement</button>");
   });
 
   it("shows a planning action for open Requirements without generated Tasks", () => {
@@ -477,7 +482,9 @@ describe("Requirements", () => {
       />
     );
 
-    expect(markup).toContain("Decompose Requirement");
+    expect(markup).toContain(">Start requirement</button>");
+    expect(markup).not.toContain("Decompose Requirement");
+    expect(markup).not.toContain("Start Auto-Loop");
     expect(markup).toContain("LLM Wiki research report");
   });
 

@@ -165,10 +165,27 @@ function createTransientModelSettings(
   };
 }
 
+const scanCliSchema = z.object({
+  presetId: z.enum(localCliPresetIds).optional(),
+  includeVersion: z.enum(["true", "false"]).optional(),
+  refresh: z.enum(["true", "false"]).optional()
+});
+
+function validateCliReply(result: { stdout: string; exitCode: number }) {
+  if (result.exitCode !== 0 || result.stdout.trim().toLowerCase() !== "ok") {
+    throw new Error(result.stdout.trim() ? "CLI did not return the expected reply (ok)." : "CLI returned no output.");
+  }
+}
+
 export function registerSettingsRoutes(api: Hono, { executionSettings, projects, detectLocalClis, runLocalCliPrompt, testModelApi }: Services) {
   api.get("/local-clis", async (c) => {
-    const localClis = await detectLocalClis();
-    return c.json({ localClis });
+    const query = scanCliSchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid CLI scan options" }, 400);
+    const { presetId, includeVersion, refresh } = query.data;
+    const detected = await detectLocalClis({
+      presetId, includeVersion: includeVersion !== "false", refresh: refresh === "true"
+    });
+    return c.json({ localClis: detected.filter(cli => !presetId || cli.id === presetId) });
   });
 
   api.post("/local-clis/test", async (c) => {
@@ -190,6 +207,7 @@ export function registerSettingsRoutes(api: Hono, { executionSettings, projects,
         prompt: "Reply with exactly: ok",
         timeoutMs: 30_000
       });
+      validateCliReply(result);
 
       return c.json({
         durationMs: result.durationMs,
@@ -428,6 +446,7 @@ export function registerSettingsRoutes(api: Hono, { executionSettings, projects,
           prompt: "Reply with exactly: ok",
           timeoutMs: 30_000
         });
+        validateCliReply(result);
         return c.json({
           durationMs: result.durationMs,
           ok: true,

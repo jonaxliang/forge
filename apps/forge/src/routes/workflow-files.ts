@@ -6,6 +6,7 @@ import { getErrorMessage } from "../shared/errors.js";
 
 const importWorkflowFileSchema = z.object({
   source: z.string().trim().min(1),
+  projectId: z.string().trim().min(1).nullable().optional(),
   templateType: z.enum(["builtin", "custom"]).optional()
 });
 
@@ -226,6 +227,7 @@ function isLegacyRequirementWorkflowDefinition(definition: string) {
 }
 
 function getBaseWorkflowTemplateSemanticKey(workflowFile: WorkflowFileMetadata) {
+  if (workflowFile.projectId || workflowFile.filename) return null;
   const parsedWorkflow = parseStoredWorkflowDefinition(workflowFile.definition);
   const names = [workflowFile.name, parsedWorkflow?.name ?? ""];
 
@@ -259,9 +261,9 @@ function selectWorkflowFileToKeep(
 }
 
 async function deleteDuplicateBaseWorkflowTemplates(
-  workflowFiles: WorkflowFileRepository
+  workflowFiles: WorkflowFileRepository, projectId?: string
 ) {
-  const existingWorkflowFiles = await workflowFiles.listWorkflowFileMetadata();
+  const existingWorkflowFiles = await workflowFiles.listWorkflowFileMetadata(projectId);
   const keptWorkflowFileBySemanticKey = new Map<string, WorkflowFileMetadata>();
   const duplicateWorkflowFileIds = new Set<string>();
 
@@ -292,6 +294,8 @@ async function deleteDuplicateBaseWorkflowTemplates(
     duplicateWorkflowFileIds.add(workflowFileToDelete.id);
   }
 
+  if (!keptWorkflowFileBySemanticKey.size) return existingWorkflowFiles;
+
   await Promise.all(
     [...duplicateWorkflowFileIds].map((workflowFileId) =>
       workflowFiles.deleteWorkflowFileMetadata(workflowFileId)
@@ -315,7 +319,7 @@ async function deleteDuplicateBaseWorkflowTemplates(
         return workflowFiles.updateWorkflowFileMetadata({
           ...(workflow
             ? {
-                definition: JSON.stringify(workflow),
+                definition: JSON.stringify({ ...workflow, scope: "task" }),
                 nodeCount: workflow.nodes.length
               }
             : {}),
@@ -326,7 +330,7 @@ async function deleteDuplicateBaseWorkflowTemplates(
     )
   );
 
-  return (await workflowFiles.listWorkflowFileMetadata()).map((workflowFile) =>
+  return (await workflowFiles.listWorkflowFileMetadata(projectId)).map((workflowFile) =>
     getBaseWorkflowTemplateSemanticKey(workflowFile)
       ? { ...workflowFile, templateType: "builtin" as const }
       : workflowFile
@@ -335,11 +339,12 @@ async function deleteDuplicateBaseWorkflowTemplates(
 
 export function registerWorkflowFileRoutes(api: Hono, workflowFiles: WorkflowFileRepository) {
   api.get("/workflow-files", async (c) => {
-    const metadata = await deleteDuplicateBaseWorkflowTemplates(workflowFiles);
+    const metadata = await deleteDuplicateBaseWorkflowTemplates(workflowFiles, c.req.query("projectId"));
 
     return c.json({
       workflowFiles: metadata.filter(
         (workflowFile) =>
+          (!workflowFile.projectId || workflowFile.projectId === c.req.query("projectId")) &&
           !isLegacyRequirementWorkflowDefinition(workflowFile.definition)
       )
     });
@@ -360,21 +365,25 @@ export function registerWorkflowFileRoutes(api: Hono, workflowFiles: WorkflowFil
       }
 
       const workflowScope = readLegacyWorkflowScope(payload.data.source);
+      if (workflowScope !== null && workflowScope !== "task") throw new Error("Unsupported workflow scope");
+      const projectId = payload.data.projectId ?? undefined;
+      if (projectId && payload.data.templateType === "builtin") throw new Error("Built-in templates are read-only");
       const workflow = parseWorkflowFile(payload.data.source);
-      const existingWorkflowFiles = await workflowFiles.listWorkflowFileMetadata();
+      const existingWorkflowFiles = await workflowFiles.listWorkflowFileMetadata(projectId);
       const workflowName = deduplicateWorkflowName(
         workflow.name,
-        existingWorkflowFiles.map((workflowFile) => workflowFile.name)
+        existingWorkflowFiles.filter(file => (file.projectId ?? undefined) === projectId).map(file => file.name)
       );
       const storedWorkflow = {
         ...workflow,
-        ...(workflowScope ? { scope: workflowScope } : {}),
+        scope: "task",
         name: workflowName
       };
       const workflowFile = await workflowFiles.createWorkflowFileMetadata({
         definition: JSON.stringify(storedWorkflow),
         name: storedWorkflow.name,
         nodeCount: storedWorkflow.nodes.length,
+        projectId,
         templateType: payload.data.templateType
       });
 
@@ -394,19 +403,21 @@ export function registerWorkflowFileRoutes(api: Hono, workflowFiles: WorkflowFil
     }
 
     try {
+      const projectId = c.req.query("projectId");
       const workflowFile = await workflowFiles.getWorkflowFileMetadata(
         c.req.param("id")
       );
 
-      if (!workflowFile) {
+      if (!workflowFile || workflowFile.templateType === "snapshot" || (workflowFile.projectId && workflowFile.projectId !== c.req.query("projectId"))) {
         return c.json({ error: "Workflow file was not found" }, 404);
       }
 
-      const existingWorkflowFiles = await workflowFiles.listWorkflowFileMetadata();
+      if (workflowFile.templateType === "builtin") return c.json({ error: "Built-in templates are read-only" }, 403);
+      const existingWorkflowFiles = await workflowFiles.listWorkflowFileMetadata(projectId);
       const workflowName = deduplicateWorkflowName(
         payload.data.name,
         existingWorkflowFiles
-          .filter((existingWorkflowFile) => existingWorkflowFile.id !== workflowFile.id)
+          .filter(file => file.id !== workflowFile.id && (file.projectId ?? null) === (workflowFile.projectId ?? null))
           .map((existingWorkflowFile) => existingWorkflowFile.name)
       );
       const updatedWorkflowFile = await workflowFiles.updateWorkflowFileMetadata({

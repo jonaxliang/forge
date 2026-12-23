@@ -12,8 +12,8 @@ import {
 } from "./planning-fixtures.js";
 
 describe("Task Workflow API", () => {
-  it("rejects starting Task Workflow Runs with non-task Workflow Files", async () => {
-    const app = createPlanningApp();
+  it("imports an unscoped 1.1 file as a runnable task workflow", async () => {
+    const app = createPlanningApp({ taskWorkflowNodeExecutor: async () => "done" });
     await configureModel(app);
     const createdTask = await createTask(app);
     const workflowResponse = await app.request("/api/workflow-files/import", {
@@ -50,10 +50,7 @@ nodes:
       }
     );
 
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toMatchObject({
-      error: "Task Workflow File must declare scope: task"
-    });
+    expect(response.status).toBe(201);
   });
 
   it("passes succeeded dependency Task outputs into downstream Task Workflow executors", async () => {

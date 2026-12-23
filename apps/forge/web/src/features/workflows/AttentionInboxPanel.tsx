@@ -1,4 +1,4 @@
-import { ForgeButton, ForgeInput } from "@forge/ui";
+import { StatusBadge, ForgeButton, ForgeInput } from "@forge/ui";
 import { useState } from "react";
 import type { AttentionInboxItem, Task } from "@forge/sdk";
 import { getMessages } from "../../i18n";
@@ -73,9 +73,9 @@ export function AttentionInboxPanel({
           <article hidden={!expanded && items.length + index > 0} className="attention-inbox-item" key={task.id}>
             <div className="attention-inbox-copy">
               <div className="integration-card-title">
-                <span className={`loop-pill ${task.status === "failed" ? "tone-danger" : "tone-info"}`}>
+                <StatusBadge showBeacon={false} tone={task.status === "failed" ? "danger" : "info"}>
                   {copy.taskStatus[task.status]}
-                </span>
+                </StatusBadge>
                 <strong>{task.title}</strong>
               </div>
             </div>
@@ -88,25 +88,25 @@ export function AttentionInboxPanel({
           const isBusy = busyId === item.id;
           const badge =
             item.kind === "node_review"
-              ? { label: isZh ? "待评审" : "Review", tone: "tone-warning" }
+              ? { label: isZh ? "待评审" : "Review", tone: "warning" as const }
               : item.kind === "node_blocked"
-                ? { label: isZh ? "已阻塞" : "Blocked", tone: "tone-danger" }
+                ? { label: isZh ? "已阻塞" : "Blocked", tone: "danger" as const }
                 : item.kind === "node_failed"
-                  ? { label: isZh ? "失败" : "Failed", tone: "tone-danger" }
+                  ? { label: isZh ? "失败" : "Failed", tone: "danger" as const }
                   : item.kind === "task_acceptance"
-                    ? { label: isZh ? "待验收" : "Accept", tone: "tone-info" }
-                    : { label: isZh ? "待澄清" : "Clarify", tone: "tone-warning" };
+                    ? { label: isZh ? "待验收" : "Accept", tone: "info" as const }
+                    : { label: isZh ? "待澄清" : "Clarify", tone: "warning" as const };
 
           return (
             <article hidden={!expanded && index > 0} className="attention-inbox-item" key={item.id}>
               <div className="attention-inbox-copy">
                 <div className="integration-card-title">
-                  <span className={`loop-pill ${badge.tone}`}>{badge.label}</span>
+                  <StatusBadge showBeacon={false} tone={badge.tone}>{badge.label}</StatusBadge>
                   <strong>{isZh && item.taskTitle ? [item.taskTitle, item.nodeId].filter(Boolean).join(" · ") : item.summary}</strong>
                   {typeof item.attemptCount === "number" && item.attemptCount > 0 ? (
-                    <span className="loop-pill tone-neutral">
+                    <StatusBadge showBeacon={false}>
                       {isZh ? `尝试 #${item.attemptCount}` : `Attempt #${item.attemptCount}`}
-                    </span>
+                    </StatusBadge>
                   ) : null}
                 </div>
                 {item.detail ? (

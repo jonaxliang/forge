@@ -11,9 +11,9 @@ import type {
 } from "../types/index.js";
 
 export async function listWorkflowFiles(
-  baseUrl = ""
+  baseUrl = "", projectId?: string
 ): Promise<WorkflowFileMetadata[]> {
-  const response = await fetch(apiUrl(baseUrl, "/workflow-files"));
+  const response = await fetch(apiUrl(baseUrl, "/workflow-files" + (projectId ? "?projectId=" + encodeURIComponent(projectId) : "")));
 
   if (!response.ok) {
     throw new Error(`Workflow file list failed with status ${response.status}`);
@@ -29,7 +29,7 @@ export async function listWorkflowFiles(
 export async function importWorkflowFile(
   source: string,
   baseUrl = "",
-  options: { templateType?: WorkflowFileMetadata["templateType"] } = {}
+  options: { templateType?: "builtin" | "custom"; projectId?: string | null } = {}
 ): Promise<ImportWorkflowFileResponse> {
   const response = await fetch(apiUrl(baseUrl, "/workflow-files/import"), {
     body: JSON.stringify({ source, ...options }),
@@ -51,9 +51,9 @@ export async function importWorkflowFile(
 export async function updateWorkflowFile(
   id: string,
   input: UpdateWorkflowFileRequest,
-  baseUrl = ""
+  baseUrl = "", projectId?: string
 ): Promise<WorkflowFileMetadata> {
-  const response = await fetch(apiUrl(baseUrl, `/workflow-files/${id}`), {
+  const response = await fetch(apiUrl(baseUrl, `/workflow-files/${id}` + (projectId ? "?projectId=" + encodeURIComponent(projectId) : "")), {
     body: JSON.stringify(input),
     headers: {
       "content-type": "application/json"

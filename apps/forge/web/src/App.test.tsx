@@ -264,11 +264,11 @@ describe("App workbench layout", () => {
     const settingsMarkup = renderToStaticMarkup(<App initialPage="settings" />);
 
     expect(homeMarkup).toContain('aria-label="Settings"');
-    expect(homeMarkup).toContain('class="button-secondary settings-icon-button"');
+    expect(homeMarkup).toContain('class="forge-icon-btn forge-icon-btn--secondary forge-icon-btn--md settings-icon-button"');
     expect(homeMarkup).toContain('class="settings-gear-icon"');
     expect(homeMarkup).not.toContain(">Settings</button>");
     expect(settingsMarkup).toContain(
-      'aria-current="page" aria-label="Settings" class="button-secondary settings-icon-button"'
+      'aria-current="page" aria-label="Settings"'
     );
   });
 

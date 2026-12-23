@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { parseTaskImages, taskImageUrl } from "@forge/sdk";
 import type { NodeRun, Task, WorkflowRunWithNodes } from "@forge/sdk";
 import {
   DiagnosticCallout,
@@ -17,6 +18,7 @@ import { MarkdownMessage } from "../../shared/components/MarkdownMessage";
 import { readNodeExecutorLabel, formatNodeRoleLabel, formatChatTime, formatDuration, ExecutionTraceSection } from "./TaskExecutionTrace";
 import { getStatusText, getStatusTone, renderTaskModelSummary } from "./task-presentation";
 import { readLocal, saveLocal } from "./task-drafts";
+import { reviewLayout } from "./TaskReview";
 
 export function TaskConversation({
   scope, locale, selectedTask, selectedRuns, isBusy, onRetry, children
@@ -26,7 +28,7 @@ export function TaskConversation({
   selectedTask: Task;
   selectedRuns: WorkflowRunWithNodes[];
   isBusy: boolean;
-  onRetry: (task: Task) => void;
+  onRetry: (task: Task, feedback?: string) => void;
   children: ReactNode;
 }) {
   const isZh = locale === "zh";
@@ -37,6 +39,7 @@ export function TaskConversation({
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [runningNowMs, setRunningNowMs] = useState<number>(() => Date.now());
   const latestRun = selectedRuns.at(-1) ?? null;
+  const inlineReview = reviewLayout(selectedTask, latestRun) === "inline";
   const hasRunningNode = Boolean(
     selectedTask?.status === "running" ||
       latestRun?.nodeRuns.some((node) => node.status === "running")
@@ -283,7 +286,10 @@ export function TaskConversation({
                 !isBusy ? (
                   <ForgeButton
                     className="codex-chat-retry-btn"
-                    onClick={() => void onRetry(task)}
+                    onClick={() => {
+                      const feedback = nodeRun.reviewFeedback ?? "";
+                      void onRetry(task, parseTaskImages(feedback).ids.length ? feedback : undefined);
+                    }}
                     size="xs"
                     variant="secondary"
                   >
@@ -351,6 +357,7 @@ export function TaskConversation({
               <pre>{nodeRun.verificationOutput}</pre>
             </ForgeDetails>
           ) : null}
+          {isLatestTurn && inlineReview && children}
         </div>
       </div>
     );
@@ -362,6 +369,7 @@ export function TaskConversation({
     verifyCommands?: string[],
     key?: string
   ) {
+    const message = parseTaskImages(text);
     const timeLabel = formatChatTime(timestamp);
     return (
       <div className="codex-chat-row is-user" key={key}>
@@ -375,7 +383,13 @@ export function TaskConversation({
             ) : null}
           </div>
           <div className="codex-chat-body">
-            <MarkdownMessage content={text} locale={locale} />
+            <MarkdownMessage content={message.text} locale={locale} />
+            {selectedTask.projectId && message.ids.map((id, index) => {
+              const url = taskImageUrl(selectedTask.projectId!, id);
+              return <a key={index} href={url} target="_blank" rel="noreferrer">
+                <img className="task-sent-image" loading="lazy" src={url} alt={(isZh ? "附图 " : "Image ") + (index + 1)} />
+              </a>;
+            })}
           </div>
           {verifyCommands && verifyCommands.length > 0 ? (
             <div className="orca-verify-chips">
@@ -611,7 +625,7 @@ export function TaskConversation({
             );
           })
         )}
-        {children}
+        {!inlineReview && children}
         <div ref={messagesEndRef} />
       </div>
     </div>

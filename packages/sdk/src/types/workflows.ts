@@ -29,11 +29,13 @@ export type WorkflowNode = CoreWorkflowNode;
 export type WorkflowFile = CoreWorkflowFile;
 
 export type WorkflowFileMetadata = {
+  filename?: string;
   id: string;
   name: string;
   nodeCount: number;
   definition: string;
-  templateType?: "builtin" | "custom";
+  projectId?: string | null;
+  templateType?: "builtin" | "custom" | "snapshot";
   createdAt: string;
 };
 

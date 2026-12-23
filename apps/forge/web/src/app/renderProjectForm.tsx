@@ -1,6 +1,7 @@
 import { ForgeButton, ForgeForm, ForgeInput } from "@forge/ui";
 import { WorkspaceDirectoryDialog } from "../features/workspace/WorkspaceDirectoryDialog";
 import type { Workbench } from "./useWorkbench";
+import { ProjectIdField } from "../features/projects/ProjectIdField";
 
 export function renderProjectForm(
   {
@@ -25,15 +26,17 @@ export function renderProjectForm(
           value={projectName}
         />
       </label>
-      <label>
-        {locale === "zh"
+      <ProjectIdField locale={locale} />
+      <div className="project-create-workspace-field">
+        <label htmlFor="project-workspace-input">{locale === "zh"
           ? "本地工作目录（可选，用于 Git Diff 与 CLI 执行）"
-          : "Local workspace directory (optional)"}
+          : "Local workspace directory (optional)"}</label>
         <div className="project-manager-workspace-edit-row">
           <ForgeInput
             data-testid="project-workspace-input"
+            id="project-workspace-input"
             onChange={event => setProjectWorkspacePath(event.target.value)}
-            placeholder={locale === "zh" ? "/Users/you/path/to/repo" : "/path/to/repo"}
+            placeholder={t.workspace.defaultDirectory}
             value={projectWorkspacePath}
           />
           <ForgeButton
@@ -45,9 +48,10 @@ export function renderProjectForm(
             {locale === "zh" ? "选择仓库" : "Browse"}
           </ForgeButton>
         </div>
-      </label>
+      </div>
       {showProjectFormWorkspacePicker ? (
         <WorkspaceDirectoryDialog
+          creating
           locale={locale}
           onClose={() => setShowProjectFormWorkspacePicker(false)}
           onSelect={(pickedPath, repoName) => {

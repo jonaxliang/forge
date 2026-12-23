@@ -96,11 +96,12 @@ export function registerAutomationRoutes(api: Hono, services: Services & Executo
             }
             const content = { projectId, title: finding.title, body: finding.action };
             if (input.decision === "requirement") {
-              if (!input.workflowFileId || !await workflowFiles.getWorkflowFileMetadata(input.workflowFileId)) {
+              const template = input.workflowFileId && await workflowFiles.getWorkflowFileMetadata(input.workflowFileId);
+              if (!template || template.templateType === "snapshot" || (template.projectId && template.projectId !== projectId)) {
                 return c.json({ error: "Choose a workflow template" }, 400);
               }
               const requirement = await requirements.createRequirement({
-                ...content, workflowFileId: input.workflowFileId, triggerSource: "automation", externalRef: run.id
+                ...content, workflowFileId: template.id, triggerSource: "automation", externalRef: run.id
               });
               finding.targetId = requirement.id;
               services.realtimeEvents.publish({ type: "requirement.updated", requirement });

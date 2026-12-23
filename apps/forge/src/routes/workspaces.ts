@@ -1,3 +1,5 @@
+import { mkdir } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 import type { ProjectRepository } from "@forge/db";
 import type { Hono } from "hono";
 import { z } from "zod";
@@ -10,6 +12,13 @@ import {
   readProjectGitDiff,
   revertProjectGitChanges
 } from "../workspace/git-workspace.js";
+
+const newFolderSchema = z.object({
+  parent: z.string().refine(isAbsolute),
+  name: z.string().trim().min(1).max(255).refine(name =>
+    name !== "." && name !== ".." && !/[\\/]/.test(name) && !name.includes("\0")
+  )
+});
 
 export function registerWorkspaceRoutes(api: Hono, projects: ProjectRepository) {
   api.get("/projects/:id/git/status", async (c) => {
@@ -130,6 +139,21 @@ export function registerWorkspaceRoutes(api: Hono, projects: ProjectRepository) 
       return c.json(result);
     } catch (error) {
       return c.json({ error: getErrorMessage(error) }, 400);
+    }
+  });
+
+  api.post("/workspaces/directories", async c => {
+    const input = newFolderSchema.safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({ error: "Invalid directory name or parent" }, 400);
+    const path = join(input.data.parent, input.data.name);
+    try {
+      await mkdir(path, { mode: 0o700 });
+      return c.json({ path }, 201);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        return c.json({ error: "Directory already exists" }, 409);
+      }
+      return c.json({ error: "Cannot create directory" }, 400);
     }
   });
 

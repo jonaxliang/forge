@@ -3,6 +3,11 @@ dist
 release
 .turbo
 .forge
+!/.forge/
+/.forge/*
+!/.forge/workflows/
+/.forge/workflows/*
+!/.forge/workflows/*.wf
 .DS_Store
 *.log
 coverage

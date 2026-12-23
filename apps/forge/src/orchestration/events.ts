@@ -14,7 +14,7 @@ export function createWorkflowEvents({
     const requirement = await requirements.getRequirement(event.task.requirementId);
 
     if (event.type === "node.reviewing") {
-      if (requirement?.autoLoop) {
+      if ((requirement?.autoLoop || (requirement?.workflowMode && ["running", "waiting_human"].includes(requirement.loopStatus)))) {
         const updated = await requirements.updateRequirementLoop({
           id: requirement.id,
           loopStatus: "waiting_human"
@@ -35,7 +35,7 @@ export function createWorkflowEvents({
     }
 
     if (event.type === "node.blocked") {
-      if (requirement?.autoLoop) {
+      if ((requirement?.autoLoop || (requirement?.workflowMode && ["running", "waiting_human"].includes(requirement.loopStatus)))) {
         const updated = await requirements.updateRequirementLoop({
           id: requirement.id,
           loopStatus: "waiting_human"
@@ -56,7 +56,7 @@ export function createWorkflowEvents({
     }
 
     if (event.type === "run.failed") {
-      if (requirement?.autoLoop) {
+      if ((requirement?.autoLoop || (requirement?.workflowMode && ["running", "waiting_human"].includes(requirement.loopStatus)))) {
         const updated = await requirements.updateRequirementLoop({
           id: requirement.id,
           loopStatus: "failed"
@@ -94,7 +94,7 @@ export function createWorkflowEvents({
         title: event.task.title
       });
 
-      if (requirement?.autoLoop &&
+      if ((requirement?.autoLoop || (requirement?.workflowMode && ["running", "waiting_human"].includes(requirement.loopStatus))) &&
           (requirement.loopStatus === "running" || requirement.loopStatus === "waiting_human")) {
         await driveRequirementAutoLoop(requirement.id);
       }

@@ -25,7 +25,7 @@ Forge exposes **two first-class operating modes** from the persistent top froste
 1. **Task Mode (`任务模式`, `/tasks`)**
    - Only directly dispatched Tasks (`mode: "direct"`) appear in session history, search, and queue actions. Their execution runs stay in the conversation.
    - The composer exposes solo, sequential handoff, and parallel collaboration. Agent focus follows each model when reordered. The first parallel agent synthesizes the proposals. Paired review reserves the second agent for review.
-   - **Left Session Sidebar**: `+ 新建任务` CTA, search input, full-width `SegmentedControl` (`全部 / 活跃 / 历史`), and `ForgeList` groups for attention, running, and history. Counts reflect the current search and filter.
+   - **Left Session Sidebar**: `+ 新建任务` CTA, search input, full-width `SegmentedControl` (`全部 / 进行中 / 已完成`), and `ForgeList` groups for attention, running, completed and cancelled tasks. Counts reflect the current search and filter.
    - The model picker opens collaboration options on demand. Each multi-agent turn has its own overview, agent outputs, and synthesis when available. Selecting an output keeps the follow-up addressed to the team.
    - **Workspace Context Bar**: `30px` optical baseline aligning repository directory trigger, Git branch pill, and `变更` (`ForgeButton size="sm"`) split-diff toggle.
    - **Centered New Task Composer / Active Execution Thread**: Prompt capsule, strategy & model pickers, multi-agent timeline, deduplicated `DiagnosticCallout` + `ExecutionReceipt`, and bottom follow-up Composer.
@@ -78,16 +78,30 @@ All new UI features MUST compose `@forge/ui` primitives rather than styling raw 
 
 ### 4.1 Buttons & Square Icon Keycaps (`ForgeButton`, `IconButton`)
 
-1. **Variants (`ForgeButton`)**:
-   - `ember` (Primary): Tactile orange gradient + warm top specular bevel + high-contrast dark carbon ink (`#1f0f05`). **Budget**: At most **one** `ember` CTA per header, dialog footer, or composer bar.
-   - `secondary` (Default): Anodized raised graphite + top specular highlight. Used for general actions (`变更`, `加入队列`, `任务差异`, `取消`). Supports `active={true}` for toggle buttons (lights up with Ember border & tint).
-   - `ghost`: Borderless transparent control for low-noise inline toolbars; reveals subtle surface on hover.
-   - `danger`: Crimson tinted border & surface (`删除对话`, `移除工作树`). Destructive actions must require confirmation.
-2. **Height Scale (Optical Baseline Discipline)**:
+Choose the control by what the user expects to happen. Keep the same verb and visual treatment for the same action across pages.
+
+| Intent | Component | Examples and limits |
+| --- | --- | --- |
+| Advance the current task | `ForgeButton variant="ember"` | Run, save or accept. Use at most one orange action per group. A group of peers can have none. |
+| Offer another action | `ForgeButton` (default `secondary`) | Edit, reset, cancel, queue, preview and explicit Auto-Loop authorization. Keep a visible surface even at rest. |
+| Start a destructive flow | `variant="danger"` | Delete or discard. Use the secondary surface with a red verb. Explain the affected object and consequences before committing. |
+| Commit a destructive action | `variant="danger-confirm"` | Confirm deletion, rollback or reset. Use a solid red surface and a specific verb alongside a neutral cancel action. Omit orange in this group. |
+| Navigate or disclose details | `variant="ghost"` | A separate board shortcut, navigation item or disclosure. Keep text commands in a mixed action row visibly bounded. |
+| Download from an action row | `ForgeButtonLink` | Export a workflow. Keep native link and download behavior with the same size as adjacent actions. |
+| Change a selection | `SegmentedControl` or a secondary toggle | Use segments for exclusive choices. Pair a single toggle's active state with `aria-pressed`. Reserve `aria-expanded` for disclosures. |
+| Describe state or category | `StatusBadge` | Read-only text on a flat tinted surface. Use `showBeacon={false}` for scope, type, counts and static metadata. No focus, hover or click affordance. |
+| Select a rich item | `variant="custom"` | Composite rows, menu items, radio cards or embedded pickers that need direct child layout. Preserve keyboard focus, selection semantics and a visible hover state. |
+
+**Requirement example**. In Overview, order the available actions as Run, Auto-Loop, Edit, Reset and Delete. All share the same height, radius and type scale. Reset opens confirmation. Only the final reset uses the solid red treatment. Preserve the same treatment in the Requirements list.
+
+**Local adjustments**. Set spacing, placement, wrapping and available width on the container. Use a single size per row, with 6–10px gaps. Wrap whole actions before wrapping a long label. Allow extra height for translations at 320px. Keep the verb visible. Define surface, border, radius, focus and pressed states in the shared component. Hover and keyboard focus must preserve geometry. Disabled controls keep their place and explain unavailable actions where needed.
+
+**Minimum heights**
    - `xs` (`26px`): Dense inline table/checkpoint/diagnostic actions (`重试`, `恢复`).
    - `sm` (`30px`): Sub-toolbars, workspace context bar (`变更`), thread header actions, receipt footer actions. Every control inside a `44–50px` toolbar MUST share the `30px` (`sm`) height.
    - `md` (`36px`): Top navigation bar, form submit/cancel buttons, `ForgeDialog` footer actions.
-3. **Square Icon Keycaps (`IconButton`)**:
+
+**Square Icon Keycaps (`IconButton`)**
    - Used for icon-only triggers (`···` 更多操作, `⚙` 设置, `✕` 关闭弹窗).
    - **Geometry Lock**: `size="sm"` = `32×32px`, `size="md"` = `36×36px`, `padding: 0`, `flex-shrink: 0`. Child `<svg>` is locked to `16×16px` with `flex-shrink: 0` so sibling layout or global `.button-secondary` padding can **never** crush an icon into a dot.
    - **Accessibility**: `aria-label` is required at the TypeScript type level.
@@ -95,7 +109,7 @@ All new UI features MUST compose `@forge/ui` primitives rather than styling raw 
 ### 4.2 Segmented Controls (`SegmentedControl`)
 
 - **Visual Signature**: Recessed obsidian track (`rgba(7, 7, 10, 0.62)` + inner shadow) + elevated active keycap + **centered `14×2px` glowing Ember calibration bar** along the bottom edge of the active segment.
-- **Usage**: Switching between `2–5` mutually exclusive modes or filters (`任务模式 | 工作流模式`, `全部 | 活跃 | 已完成`, `单模型 | 接力协作 | 并行对比`, `桌面 | 手机`).
+- **Usage**: Switching between `2–5` mutually exclusive modes or filters (`任务模式 | 工作流模式`, `全部 | 进行中 | 已完成`, `单模型 | 接力协作 | 并行对比`, `桌面 | 手机`).
 - **Semantics**: Use `selectionAttr="aria-current"` when segments navigate top-level views, and `selectionAttr="aria-pressed"` (default) when toggling view filters or form state.
 
 ### 4.3 Harness Identity & Status Telemetry (`ExecutorBadge`, `StatusBeacon`, `StatusBadge`)
@@ -139,7 +153,7 @@ Forge enforces a **4-Tier Feedback Hierarchy** so alerts never overlap or repeat
 | **1. Passive State** | `StatusBeacon` + `StatusBadge` | Live run/task status in headers, lists, cards. | Never use toast popups for normal state transitions streamed via SSE. |
 | **2. Contextual Banner** | `ForgeAlert` (`info` / `success` / `warning` / `danger`) | Form validation, saved defaults, missing workspace path, settings feedback. | Place immediately adjacent to the form or toolbar that triggered it; include optional dismiss or action button. |
 | **3. Turn Diagnostic** | `DiagnosticCallout` | CLI exit failures, API errors, or review gate failures inside an execution turn. | Left `3px` semantic rail + header + recessed monospace `<pre>` payload + inline `xs` `重试` action. |
-| **4. Workbench Receipt** | `ExecutionReceipt` | Post-run / live task summary at the bottom of a task thread (`TaskReview`). | Structured header (`工位回执` + strategy tag + tabular `Harness / Elapsed / Retries` metrics) + worktree/check rows + `sm` action dock (`带日志修复`, `重新验证`, `任务差异`, `应用到项目`). **Must NOT duplicate `nodeRun.errorMessage` already shown in `DiagnosticCallout` above.** |
+| **4. Workbench Receipt** | `TaskReview` | Latest run in a task thread. | Successful single-node quick runs show a muted disclosure inside the reply. Other successful runs use a separate disclosure row. Expand once for metrics and routing. Omit zero retries. Keep the full `ExecutionReceipt` visible for live runs, failures, queued instructions, checks, previews and workspace actions. Avoid repeating errors from `DiagnosticCallout`. |
 
 ---
 
@@ -180,6 +194,6 @@ Forge enforces a **4-Tier Feedback Hierarchy** so alerts never overlap or repeat
 ## 6. Pre-Delivery Verification Checklist
 
 - **Zero White Glare**: Every `<select>`, `<option>`, `<input>`, `<pre>`, modal, and badge renders on dark surfaces (`color-scheme: dark`).
-- **Optical Alignment**: Sibling controls in any bar share an exact height token (`30px` `sm` or `36px` `md`); square `IconButton`s measure `32×32` or `36×36` with `16×16` unclipped SVGs.
+- **Optical Alignment**. Check sibling text controls at the same size, including hover, focus and disabled states. Compare computed heights, radii and borders at desktop and 320px in English and Chinese. Verify that square `IconButton`s measure `32×32` or `36×36` with unclipped `16×16` SVGs.
 - **No Duplicate Telemetry**: Error messages, project summaries, and eyebrows appear once in their canonical component.
 - **Responsive Collapse**: Split layouts collapse cleanly at `<= 960px` and remain operable down to `320px` width.

@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { basename, dirname, join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../../../src/app.js";
 import {
   checkoutProjectGitBranch,
@@ -19,6 +19,62 @@ function runGitSync(cwd: string, ...args: string[]) {
 }
 
 describe("Single-repo coding loop helpers and endpoints", () => {
+  it("creates only one new child and rejects collisions and path traversal", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "forge-folder-"));
+    try {
+      const app = createApp();
+      const create = (name: string) => app.request("/api/workspaces/directories", {
+        method: "POST", body: JSON.stringify({ parent, name })
+      });
+      for (const bad of ["", ".", "..", "../escape", "a/b", "a\\b"]) {
+        expect((await create(bad)).status).toBe(400);
+      }
+      const created = await create("测试 项目");
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ path: join(parent, "测试 项目") });
+      expect((await create("测试 项目")).status).toBe(409);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("allocates separate project folders only on request and preserves earlier files", async () => {
+    const home = await mkdtemp(join(tmpdir(), "forge-workspace-home-"));
+    vi.stubEnv("HOME", home);
+    try {
+      expect(homedir()).toBe(home);
+      const app = createApp();
+      const response = await app.request("/api/projects", {
+        method: "POST", body: JSON.stringify({ name: "TEST-测试项目", shortId: "demo-1", createWorkspace: true })
+      });
+      expect(response.status).toBe(201);
+      const project = await response.json();
+      expect(dirname(project.workspacePath)).toBe(join(home, ".forge", "workspaces"));
+      expect(project.shortId).toBe("demo-1");
+      expect(basename(project.workspacePath)).toBe("TEST-测试项目");
+      await writeFile(join(project.workspacePath, "keep"), "data");
+      const update = await app.request("/api/projects/" + project.id, {
+        method: "PATCH", body: JSON.stringify({ createWorkspace: true })
+      });
+      expect(update.status).toBe(200);
+      const next = await update.json();
+      expect(next.workspacePath).not.toBe(project.workspacePath);
+      expect(basename(next.workspacePath)).toBe("TEST-测试项目-2");
+      for (const [shortId, status] of [["demo-1", 409], ["../invalid", 400]] as const) {
+        const failed = await app.request("/api/projects", {
+          method: "POST", body: JSON.stringify({ name: "TEST-other", shortId, createWorkspace: true })
+        });
+        expect(failed.status).toBe(status);
+        await expect(realpath(join(dirname(project.workspacePath), "TEST-other"))).rejects.toMatchObject({ code: "ENOENT" });
+      }
+      await realpath(join(project.workspacePath, "keep"));
+      await realpath(next.workspacePath);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("detects pnpm/npm/go/make verification commands and enriches verify PATH", async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "forge-verify-detect-")));
     try {
@@ -132,6 +188,9 @@ describe("Single-repo coding loop helpers and endpoints", () => {
       expect(missingHomeTmp.pathExists).toBe(false);
       expect(missingHomeTmp.directories).toEqual([]);
       expect(missingHomeTmp.suggestedDirectories?.map((d) => d.path)).toContain("/tmp");
+      expect(discoverLocalWorkspaces({
+        browsePath: join(fakeHome, "tmp"), homeDir: fakeHome
+      }).suggestedDirectories?.map(d => d.path)).toContain("/tmp");
 
       expect(normalizeWorkspacePathInput("~/Codes/team/alpha", fakeHome)).toBe(repoA);
       expect(normalizeWorkspacePathInput("~", homedir())).toBe(homedir());

@@ -3,14 +3,16 @@ import {
   createCliStreamAccumulator,
   getLocalCliPreset,
   localCliPresets,
+  nvmCliDirectories,
   type ExecutionTraceItem,
   type LocalCliPermissionMode,
   type LocalCliPresetId
 } from "@forge/core";
 import { spawn } from "node:child_process";
-import { accessSync, constants } from "node:fs";
-import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { accessSync, constants, readdirSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { delimiter, dirname, join } from "node:path";
 
 export type DetectedLocalCli = {
   id: LocalCliPresetId;
@@ -20,6 +22,7 @@ export type DetectedLocalCli = {
   installed: boolean;
   resolvedPath: string | null;
   version: string | null;
+  versionIssue?: "timeout" | "start" | "exit" | "empty";
   docsHint: string;
   supportsModelFlag: boolean;
   supportsAutoApprove: boolean;
@@ -32,6 +35,7 @@ export type LocalCliProgressSnapshot = {
 };
 
 export type ExecuteLocalCliPromptInput = {
+  images?: { mediaType: string; data: string }[];
   presetId: LocalCliPresetId;
   prompt: string;
   systemPrompt?: string;
@@ -68,10 +72,30 @@ export function stripAnsi(text: string): string {
   return text.replace(ansiEscapePattern, "");
 }
 
+function nvmBins(env: NodeJS.ProcessEnv, home: string) {
+  const root = join(env.NVM_DIR || join(home, ".nvm"), "versions", "node");
+  let versions: string[] = [];
+  try {
+    versions = readdirSync(root);
+  } catch {
+    // NVM is optional.
+  }
+  return nvmCliDirectories(root, versions, env.NVM_BIN);
+}
+
+function cliEnvironment(command: string, env: NodeJS.ProcessEnv) {
+  const bin = dirname(command);
+  return /\/versions\/node\/v\d+\.\d+\.\d+\/bin$/.test(bin) || bin === env.NVM_BIN
+    ? { ...env, PATH: [bin, env.PATH].filter(Boolean).join(delimiter) }
+    : env;
+}
+
 export function resolveExecutablePath(
   binary: string,
   candidatePaths: string[] = [],
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  aliases: string[] = [],
+  fallbackDirs = nvmBins(env, env.HOME?.trim() || homedir())
 ): string | null {
   if (!binary.trim()) {
     return null;
@@ -85,7 +109,7 @@ export function resolveExecutablePath(
 
   const candidates = [
     ...candidatePaths.map((candidate) => expandHome(candidate, home)),
-    ...pathDirs.map((dir) => join(dir, binary))
+    ...[...pathDirs, ...fallbackDirs].flatMap((dir) => [binary, ...aliases].map((name) => join(dir, name)))
   ];
   const seen = new Set<string>();
 
@@ -98,6 +122,7 @@ export function resolveExecutablePath(
 
     try {
       accessSync(candidate, constants.X_OK);
+      if (!statSync(candidate).isFile()) continue;
       return candidate;
     } catch {
       continue;
@@ -107,17 +132,25 @@ export function resolveExecutablePath(
   return null;
 }
 
+type VersionResult = Pick<DetectedLocalCli, "version" | "versionIssue">;
+type ScanOptions = { includeVersion?: boolean; presetId?: LocalCliPresetId; refresh?: boolean };
+type VersionCache = Map<string, { path: string; expires: number; result: Promise<VersionResult> }>;
+
+export function createLocalCliDetector(env = process.env) {
+  const cache: VersionCache = new Map();
+  return (options: ScanOptions = {}) => detectInstalledLocalClis({ ...options, env }, cache);
+}
+
 export async function detectInstalledLocalClis(
-  options: {
-    env?: NodeJS.ProcessEnv;
-    includeVersion?: boolean;
-  } = {}
+  options: ScanOptions & { env?: NodeJS.ProcessEnv } = {},
+  cache?: VersionCache
 ): Promise<DetectedLocalCli[]> {
   const env = options.env ?? process.env;
   const includeVersion = options.includeVersion ?? true;
+  const fallbackDirs = nvmBins(env, env.HOME?.trim() || homedir());
 
   return Promise.all(
-    localCliPresets.map(async (preset) => {
+    localCliPresets.filter(preset => !options.presetId || options.presetId === preset.id).map(async (preset) => {
       if (preset.id === "custom") {
         return {
           id: preset.id,
@@ -136,12 +169,22 @@ export async function detectInstalledLocalClis(
       const resolvedPath = resolveExecutablePath(
         preset.binary,
         preset.candidatePaths,
-        env
+        env,
+        preset.aliases,
+        fallbackDirs
       );
-      const version =
-        resolvedPath && includeVersion && preset.versionArgs.length > 0
-          ? await readBinaryVersion(resolvedPath, preset.versionArgs, env)
-          : null;
+      let version: VersionResult = { version: null };
+      if (!resolvedPath) cache?.delete(preset.id);
+      if (resolvedPath && includeVersion && preset.versionArgs.length) {
+        let entry = cache?.get(preset.id);
+        if (options.refresh || entry?.path !== resolvedPath || entry.expires <= Date.now()) {
+          const result = readBinaryVersion(resolvedPath, preset.versionArgs, env, preset.id === "pi" ? 5000 : 2000);
+          entry = { path: resolvedPath, expires: Date.now() + 60_000, result };
+          cache?.set(preset.id, entry);
+        }
+        version = await entry.result;
+        if (version.versionIssue && cache?.get(preset.id) === entry) cache.delete(preset.id);
+      }
 
       return {
         id: preset.id,
@@ -150,7 +193,7 @@ export async function detectInstalledLocalClis(
         binary: preset.binary,
         installed: Boolean(resolvedPath),
         resolvedPath,
-        version,
+        ...version,
         docsHint: preset.docsHint,
         supportsModelFlag: preset.supportsModelFlag,
         supportsAutoApprove: preset.supportsAutoApprove
@@ -162,6 +205,24 @@ export async function detectInstalledLocalClis(
 export async function executeLocalCliPrompt(
   input: ExecuteLocalCliPromptInput
 ): Promise<LocalCliExecutionResult> {
+  if (!input.images?.length || getLocalCliPreset(input.presetId)?.imageTransport === "content-blocks") {
+    return runPrompt(input, []);
+  }
+  const dir = await mkdtemp(join(tmpdir(), "forge-images-"));
+  try {
+    const paths = [];
+    for (const [index, image] of input.images.entries()) {
+      const path = join(dir, index + "." + image.mediaType.split("/")[1]);
+      await writeFile(path, image.data, { encoding: "base64", mode: 0o600 });
+      paths.push(path);
+    }
+    return await runPrompt(input, paths);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Promise<LocalCliExecutionResult> {
   const env = input.env ?? process.env;
   const preset = getLocalCliPreset(input.presetId);
 
@@ -173,7 +234,7 @@ export async function executeLocalCliPrompt(
     input.binaryPath?.trim() ||
     (preset.id === "custom"
       ? undefined
-      : resolveExecutablePath(preset.binary, preset.candidatePaths, env) ??
+      : resolveExecutablePath(preset.binary, preset.candidatePaths, env, preset.aliases) ??
         undefined);
 
   const combinedPrompt = input.systemPrompt?.trim()
@@ -182,13 +243,14 @@ export async function executeLocalCliPrompt(
 
   const useStreamJson =
     Boolean(input.streamJson) &&
-    Boolean(preset.supportsStreamJson);
+    Boolean(preset.streamProtocol);
   const effectiveSessionId =
     preset.supportsSessionResume && input.sessionId?.trim()
       ? input.sessionId.trim()
       : undefined;
 
   const invocation = buildLocalCliInvocation({
+    imagePaths: paths,
     binaryPath: resolvedBinaryPath,
     commandOverride: input.commandOverride,
     cwd: input.cwd,
@@ -201,6 +263,18 @@ export async function executeLocalCliPrompt(
     streamJson: useStreamJson
   });
 
+  if (preset.imageTransport === "content-blocks" && input.images?.length) {
+    invocation.args.push("--input-format", "stream-json");
+    invocation.stdin = JSON.stringify({
+      type: "user", message: { role: "user", content: [
+        ...input.images.map(image => ({
+          type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data }
+        })),
+        { type: "text", text: combinedPrompt }
+      ] }
+    }) + "\n";
+  }
+
   const startedAt = Date.now();
   const timeoutMs = input.timeoutMs ?? 600_000;
   const accumulator = createCliStreamAccumulator(input.presetId, useStreamJson);
@@ -208,7 +282,7 @@ export async function executeLocalCliPrompt(
   return new Promise((resolve, reject) => {
     const child = spawn(invocation.command, invocation.args, {
       ...(invocation.cwd ? { cwd: invocation.cwd } : {}),
-      env,
+      env: cliEnvironment(invocation.command, env),
       stdio: ["pipe", "pipe", "pipe"]
     });
     const stdoutChunks: string[] = [];
@@ -340,6 +414,9 @@ export async function executeLocalCliPrompt(
       });
     });
 
+    child.stdin.on("error", error => {
+      if ((error as NodeJS.ErrnoException).code !== "EPIPE") reject(error);
+    });
     if (invocation.stdin !== null) {
       child.stdin.end(invocation.stdin);
     } else {
@@ -351,12 +428,13 @@ export async function executeLocalCliPrompt(
 async function readBinaryVersion(
   binaryPath: string,
   args: string[],
-  env: NodeJS.ProcessEnv
-): Promise<string | null> {
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number
+): Promise<VersionResult> {
   return new Promise((resolve) => {
     const child = spawn(binaryPath, args, {
-      env,
-      stdio: ["ignore", "pipe", "pipe"]
+      env: cliEnvironment(binaryPath, env),
+      stdio: ["ignore", "pipe", "ignore"]
     });
     const stdoutChunks: string[] = [];
     let settled = false;
@@ -369,9 +447,9 @@ async function readBinaryVersion(
         } catch {
           // ignore
         }
-        resolve(null);
+        resolve({ version: null, versionIssue: "timeout" });
       }
-    }, 2000);
+    }, timeoutMs);
     timer.unref();
 
     child.stdout.setEncoding("utf8");
@@ -381,7 +459,7 @@ async function readBinaryVersion(
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        resolve(null);
+        resolve({ version: null, versionIssue: "start" });
       }
     });
 
@@ -390,14 +468,14 @@ async function readBinaryVersion(
         settled = true;
         clearTimeout(timer);
         if (code !== 0) {
-          resolve(null);
+          resolve({ version: null, versionIssue: "exit" });
           return;
         }
         const firstLine = stripAnsi(stdoutChunks.join(""))
           .split(/\r?\n/)
           .map((line) => line.trim())
           .find(Boolean);
-        resolve(firstLine ? firstLine.slice(0, 120) : null);
+        resolve(firstLine ? { version: firstLine.slice(0, 120) } : { version: null, versionIssue: "empty" });
       }
     });
   });

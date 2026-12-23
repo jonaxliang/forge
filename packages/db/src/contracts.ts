@@ -95,6 +95,7 @@ export type Project = {
 };
 
 export type CreateProjectInput = {
+  shortId?: string;
   name: string;
   artifactStorageMode?: ArtifactStorageMode;
   dbStrategy?: DbStrategy;
@@ -122,11 +123,13 @@ export type ProjectRepository = {
 };
 
 export type WorkflowFileMetadata = {
+  filename?: string;
   id: string;
   name: string;
   nodeCount: number;
   definition: string;
-  templateType: "builtin" | "custom";
+  projectId?: string | null;
+  templateType: "builtin" | "custom" | "snapshot";
   createdAt: string;
 };
 
@@ -134,7 +137,8 @@ export type CreateWorkflowFileMetadataInput = {
   name: string;
   nodeCount: number;
   definition?: string;
-  templateType?: "builtin" | "custom";
+  projectId?: string | null;
+  templateType?: "builtin" | "custom" | "snapshot";
 };
 
 export type UpdateWorkflowFileMetadataInput = {
@@ -150,7 +154,7 @@ export type WorkflowFileRepository = {
   ): Promise<WorkflowFileMetadata>;
   deleteWorkflowFileMetadata(id: string): Promise<void>;
   getWorkflowFileMetadata(id: string): Promise<WorkflowFileMetadata | null>;
-  listWorkflowFileMetadata(): Promise<WorkflowFileMetadata[]>;
+  listWorkflowFileMetadata(projectId?: string): Promise<WorkflowFileMetadata[]>;
   updateWorkflowFileMetadata(
     input: UpdateWorkflowFileMetadataInput
   ): Promise<WorkflowFileMetadata>;
@@ -309,6 +313,7 @@ export type ExecutionSettingsRepository = {
 };
 
 export type Requirement = {
+  workflowMode?: "dynamic" | "predefined";
   id: string;
   projectId: string | null;
   title: string;
@@ -326,6 +331,7 @@ export type Requirement = {
 };
 
 export type CreateRequirementInput = {
+  workflowMode?: "dynamic" | "predefined";
   projectId?: string | null;
   title: string;
   body: string;
@@ -336,6 +342,7 @@ export type CreateRequirementInput = {
 };
 
 export type UpdateRequirementStatusInput = {
+  workflowFileId?: string;
   id: string;
   status: RequirementStatus;
   errorMessage?: string | null;
@@ -514,6 +521,8 @@ export type UpdateTaskInput = {
 };
 
 export type TaskRepository = {
+  saveImage(projectId: string, mediaType: string, data: string): Promise<string>;
+  getImage(projectId: string, id: string): Promise<{ mediaType: string; data: string } | undefined>;
   acceptDelivery(input: {
     requirementId: string;
     automatic: boolean;

@@ -11,7 +11,7 @@ import type { Workbench } from "./useWorkbench";
 export function renderRunDialogs(
   {
     navigation: { t },
-    templates: { workflowFiles },
+    templates: { workflowFiles, snapshots },
     planning: {
       requirements, requirementAcceptanceDialogRequirementId,
       setRequirementAcceptanceDialogRequirementId
@@ -28,7 +28,7 @@ export function renderRunDialogs(
   }: Pick<Workbench, "navigation" | "templates" | "planning" | "board" | "artifacts" | "projects" | "workflowActions" | "requirementActions" | "settings">
 ) {
   const activeWorkflowRunFile = workflowRunExecutorDialog
-    ? workflowFiles.find(
+    ? [...workflowFiles, ...snapshots].find(
         (workflowFile) => workflowFile.id === workflowRunExecutorDialog.workflowFileId
       )
     : null;
@@ -61,7 +61,7 @@ export function renderRunDialogs(
       ).find((run) => run.workflowRun.status === "succeeded")
     : undefined;
   const activeRequirementAcceptanceWorkflowFile = activeRequirementAcceptanceRun
-    ? workflowFiles.find(
+    ? [...workflowFiles, ...snapshots].find(
         (workflowFile) =>
           workflowFile.id ===
           activeRequirementAcceptanceRun.workflowRun.workflowFileId
@@ -95,8 +95,8 @@ export function renderRunDialogs(
               </h2>
               <p>{t.workspace.chooseWorkflowRunExecutorsHelp}</p>
             </div>
-            <ForgeButton variant="custom"
-              className="button-secondary modal-close"
+            <ForgeButton variant="secondary"
+              className="modal-close"
               onClick={() => setWorkflowRunExecutorDialog(null)}
               type="button"
             >
@@ -179,8 +179,8 @@ export function renderRunDialogs(
               </h2>
               <p>{activeRequirementAcceptanceRequirement.title}</p>
             </div>
-            <ForgeButton variant="custom"
-              className="button-secondary modal-close"
+            <ForgeButton variant="secondary"
+              className="modal-close"
               onClick={() => setRequirementAcceptanceDialogRequirementId("")}
               type="button"
             >

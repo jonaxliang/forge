@@ -1,37 +1,11 @@
 import type { DetectedLocalCli, ExecutionSettings, ExecutorType, Project } from "@forge/sdk";
-import { ExecutorBadge, ForgeButton, ForgeSelect, SegmentedControl } from "@forge/ui";
+import { ExecutorBadge, ForgeButton, IconButton, ForgeSelect, SegmentedControl } from "@forge/ui";
 import { getProviderLabel } from "../features/settings";
 import type { getMessages } from "../i18n";
 import { getModelLogo } from "../shared/components/ModelLogo";
 import { useTabIndicator } from "../shared/components/Motion";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
 import { getPageMode, getPathForPage, type ActivePage } from "./routes";
-
-function ProjectManageIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="project-manage-icon"
-      fill="none"
-      viewBox="0 0 24 24"
-    >
-      <path
-        d="M3.75 6.75A2 2 0 0 1 5.75 4.75h4.17a2 2 0 0 1 1.41.59l1.08 1.07a2 2 0 0 0 1.42.59h4.42a2 2 0 0 1 2 2v8.25a2 2 0 0 1-2 2H5.75a2 2 0 0 1-2-2V6.75Z"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.9"
-      />
-      <path
-        d="M8 12.25h8M8 15.5h5"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
 
 function SettingsGearIcon() {
   return (
@@ -162,6 +136,7 @@ export function AppNavigation({
             >
               <WorkspaceIcon name="plus" />
             </ForgeButton>
+            <WorkspaceIcon name="folder" />
             <ForgeSelect
               aria-label={t.workbench.currentProject}
               data-testid="project-switcher-select"
@@ -187,7 +162,7 @@ export function AppNavigation({
               data-forge-hint={t.workbench.manageProjects}
               type="button"
             >
-              <ProjectManageIcon />
+              <WorkspaceIcon name="sliders" />
             </ForgeButton>
           </div>
         </div>
@@ -228,16 +203,16 @@ export function AppNavigation({
           size="md"
           data-forge-hint={`${activeExecutorChipLabel} · ${locale === "zh" ? "管理模型配置" : "Manage model settings"}`}
         />
-        <ForgeButton variant="custom"
+        <IconButton size="md"
           aria-current={activePage === "settings" ? "page" : undefined}
           aria-label={t.nav.settings}
-          className="button-secondary settings-icon-button"
+          className="settings-icon-button"
           onClick={() => onNavigate("settings")}
           data-forge-hint={t.nav.settings}
           type="button"
         >
           <SettingsGearIcon />
-        </ForgeButton>
+        </IconButton>
       </div>
       {mode === "workflow" && (
         <nav className="workflow-nav" aria-label={t.nav.workflowPages}>

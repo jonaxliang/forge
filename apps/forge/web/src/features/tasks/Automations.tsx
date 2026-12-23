@@ -187,7 +187,7 @@ export function Automations({ project, locale, models, templates, version }: Pro
             {zh ? "永久删除此任务和全部执行历史？" : "Delete this automation and all its runs permanently?"}
             <div className="automation-actions">
               <ForgeButton disabled={busy} onClick={() => remove(false)}>{copy.cancel}</ForgeButton>
-              <ForgeButton variant="danger" disabled={busy || running} onClick={() => submit({ op: "delete", id: selected })}>{zh ? "确认删除" : "Confirm delete"}</ForgeButton>
+              <ForgeButton variant="danger-confirm" disabled={busy || running} onClick={() => submit({ op: "delete", id: selected })}>{zh ? "确认删除" : "Confirm delete"}</ForgeButton>
             </div>
           </ForgeAlert>}
           <div className="automation-actions"><strong>{copy.runHistory} · {current.runs.length}</strong>

@@ -3,6 +3,7 @@ import { userError } from "./user-error";
 
 describe("userError", () => {
   it.each([
+    ["Image input requires Codex CLI, Claude Code or a vision-capable API model.", "图片已保存", "saved image"],
     ["Failed to fetch", "确认操作结果", "confirm the result"],
     ["Project already exists: TEST-测试项目", "换一个名称", "different Project name"],
     ["Task not found", "刷新任务列表", "Refresh the Task list"],

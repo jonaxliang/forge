@@ -35,7 +35,8 @@ We measure progress by hands-on time, interventions, first-pass acceptance and
 cost per accepted result. These are design goals. The current workflow is described below.
 
 In the manual flow, a successful run leaves the task awaiting acceptance.
-Explicitly starting Auto-Loop allows Forge to accept finished tasks and close
+For saved requirements, choose **Start requirement** to preview a plan by default or select immediate execution.
+For legacy requirements, explicitly starting Auto-Loop allows Forge to accept finished tasks and close
 the requirement automatically. Use a human review node for mandatory sign-off.
 
 After a restart, an active Auto-Loop can continue from a saved decomposition
@@ -215,6 +216,25 @@ rules to opt in. Use an isolated worktree without a local snapshot, based on
 the target branch tracked under origin. Forge publishes the verified tree only,
 without switching the project branch or staging local edits.
 
+## Project directories
+
+When creating a Project, specify a case-sensitive Project ID (`shortId`) for task links
+or leave it blank to generate one. Use up to 64 ASCII letters, digits or hyphens, starting with a letter or digit.
+Leaving the directory blank during creation or confirming **Use default folder** in Task Mode
+creates a folder such as `~/.forge/workspaces/Demo` on the server. If taken, Forge tries
+`Demo-2`, `Demo-3` and so on. Existing files stay in place. In **Browse Folders**,
+**Create and open** creates the folder immediately. Save to bind it to the Project.
+Select an existing Git
+repository for Git features. The picker remembers the last five saved paths in
+this browser. Clearing history or unlinking a folder leaves files intact.
+API clients can request a new folder with `createWorkspace: true` on create or update.
+
+## Task images
+
+Paste images or choose **Add image** in a new task or follow-up. Each message accepts up to four PNG, JPEG or WebP files of up to 5 MiB each. Sending stores images in SQLite under the project. Execution and review receive up to four recent images. Resumed CLI sessions receive only new images.
+
+Forge sends native attachments to model APIs, TRAE CLI, Codex CLI, Claude Code, Pi and OpenCode. Other CLIs receive temporary image paths in the prompt. Forge removes these files when the process ends. Image analysis requires a vision-capable model and, for path-based input, a tool that can read the files.
+
 ## Automations
 
 Open Automations in the Task Mode sidebar to schedule a project goal. Set the
@@ -254,6 +274,22 @@ The registry defaults to `~/.config/forgecli/state.json`. Set `FORGECLI_HOME`
 to choose the directory containing `state.json`.
 
 ## Workflow Files
+
+New requirements default to **Smart workflow**. The planner selects a sequence of analysis, research, implementation, writing, verification and review steps. All tasks in a requirement share those steps. **Predefined workflow** pins a selected template at creation. Save a draft, preview the plan or start immediately. Both flows wait for human acceptance before closing.
+
+After acceptance, use **Save as template** on the Requirements page to reuse the steps of a smart workflow. The template excludes task details, task dependencies, outputs and permissions. Choose the same scope as when creating, importing or copying a workflow.
+
+| Scope | Definition | Availability |
+| --- | --- | --- |
+| Current project (default) | `<project>/.forge/workflows/*.wf` | Shared by projects pointing at that directory. Can be tracked in Git |
+| Global | `~/.forge/workflows/*.wf` | All projects for this OS user. Override with `FORGE_WORKFLOWS_ROOT` on the server |
+| System template | `apps/forge/workflows/*.wf` | Read-only, bundled at build time. Use **Save a copy** to customize |
+
+On startup Forge migrates SQLite task templates once to project or global `.wf` files. Retired requirement definitions go into the corresponding `archive/` directory. Triggers follow the new files or are disabled for archived definitions. Existing requirements and runs keep their original snapshots. Deleting a migrated file will not recreate it on restart.
+
+The library supports scope filters. Projects without a directory default to global storage. If a bound directory becomes unavailable, saving fails without changing scope. Refresh after external file edits. Use `version: "1.1"` and `scope: task`. Imports, copies and renames normalize the definition to formatted JSON compatible with YAML, dropping comments and original formatting. Renaming from Forge keeps the filename stable. Check automation references before moving files manually. Review external templates for verification commands before use.
+
+Execution snapshots remain in SQLite (`workflow_files.definition`). Predefined workflows freeze the selected definition when creating a requirement. Smart workflows only create a file when explicitly saved. Upgrade all instances sharing a database together.
 
 Forge imports `.wf` files as Workflow Templates. A Workflow File can declare
 Workflow Nodes, inputs, outputs, dependencies, Skills, Artifacts, Agent roles,

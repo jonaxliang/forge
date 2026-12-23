@@ -77,7 +77,7 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
 
         {hasProjects ? (
           <div className="workspace-actions">
-            <ForgeButton variant="custom" className="new-requirement" onClick={() => setActiveWorkbenchAction("requirement")} type="button">
+            <ForgeButton variant="ember" className="new-requirement" onClick={() => setActiveWorkbenchAction("requirement")} type="button">
               <WorkspaceIcon name="plus" />
               {t.workbench.newRequirement}
             </ForgeButton>

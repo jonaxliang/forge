@@ -28,7 +28,7 @@ export function getRequirementNextActionLabel(
     decompositionResult &&
     linkedTasks.length === 0
   ) {
-    return t.workspace.nextActionGenerateTasks;
+    return requirement.workflowMode ? t.workbench.confirmPlan : t.workspace.nextActionGenerateTasks;
   }
   if (
     linkedTasks.length > 0 &&
@@ -40,7 +40,7 @@ export function getRequirementNextActionLabel(
     return t.workspace.nextActionTrackTasks;
   }
 
-  return t.workspace.nextActionPlan;
+  return t.workspace.startRequirement;
 }
 
 export function RequirementDetails({

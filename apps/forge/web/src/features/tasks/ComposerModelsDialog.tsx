@@ -1,3 +1,4 @@
+import { getLocalCliPreset } from "@forge/core";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { TaskCollaborationMode, TaskCollaborator, TaskStrategy } from "@forge/sdk";
@@ -51,7 +52,7 @@ export function ComposerModelsDialog({
 }) {
   const isZh = locale === "zh";
   const t = (cn: string, en: string) => isZh ? cn : en;
-  const views = getMessages(locale).taskViews;
+  const { taskViews: views, taskHints: hints } = getMessages(locale);
   const pair = initial.strategy === "pair";
   const [mode, setMode] = useState(initial.collaborationMode);
   const [members, setMembers] = useState(() => pair
@@ -102,9 +103,11 @@ export function ComposerModelsDialog({
     : !solo && !smart && members.length < 2 ? t("请选择至少两位 Agent", "Select at least two agents")
     : members.some(item => !choices.some(choice => choice.id === choiceId(item) && choice.ready))
       ? t("有执行器不可用，请重新选择", "Replace unavailable agents")
-    : normalized.some((item, index) => (readOnly || mode === "parallel" || pair && index === 1) &&
-        item.executorType === "local-cli" && !["claude", "codex"].includes(item.localCliPreset ?? ""))
-      ? t("只读步骤需要 Codex、Claude 或模型 API", "Read-only steps require Codex, Claude or a Model API")
+    : normalized.some((item, index) => (readOnly || mode === "parallel" || pair && index === 1 ||
+        item.access === "read" || item.duty === "plan" || item.duty === "review" ||
+        initial.strategy === "loop" && !smart) &&
+        item.executorType === "local-cli" && !getLocalCliPreset(item.localCliPreset)?.readOnlyArgs)
+      ? t("请选择支持只读的本机 CLI 或模型 API", "Select a Local CLI with read-only support or a Model API")
     : budget && (!Number.isSafeInteger(Number(budget)) || Number(budget) < 1)
       ? t("预算必须为正整数", "Enter a positive integer budget")
     : normalized.some(item => item.model && (!/^[^\s-]\S*$/.test(item.model) || item.model.length > 256))
@@ -146,18 +149,18 @@ export function ComposerModelsDialog({
         {!pair && <div className="codex-model-section-header">
           <SegmentedControl aria-label={t("Agent 协作方式", "Agent collaboration")}
             size="sm" tone="ember" options={[
-              { label: views.smart, value: "smart" as const },
-              { label: t("单 Agent", "Solo"), value: "single" as const },
-              { label: t("接力", "Handoff"), value: "sequential" as const },
-              { label: t("并行", "Parallel"), value: "parallel" as const }
+              { label: views.smart, hint: hints.smart, value: "smart" as const },
+              { label: views.solo, hint: hints.single, value: "single" as const },
+              { label: t("接力", "Handoff"), hint: hints.sequential, value: "sequential" as const },
+              { label: t("并行", "Parallel"), hint: dev ? hints.development : hints.parallel, value: "parallel" as const }
             ]}
             value={dev ? "parallel" : mode} onChange={switchMode} />
-          {routing && <label className="agent-objective">{t("目标", "Objective")}
+          {routing && <label className="agent-objective" data-forge-hint={hints.objective}>{t("优先考虑", "Objective")}
             <ForgeSelect value={objective} onChange={e => setObjective(e.target.value as typeof objective)}>
-              <option value="cost">{t("经济", "Economy")}</option>
+              <option value="cost">{t("节省用量", "Economy")}</option>
               <option value="balanced">{t("均衡", "Balanced")}</option>
-              <option value="speed">{t("极速", "Speed")}</option>
-              <option value="quality">{t("严谨", "Quality")}</option>
+              <option value="speed">{t("执行速度", "Speed")}</option>
+              <option value="quality">{t("结果质量", "Quality")}</option>
             </ForgeSelect>
           </label>}
         </div>}
@@ -165,7 +168,7 @@ export function ComposerModelsDialog({
           <ForgeSelect aria-label={t("并行方式", "Parallel method")} value={mode}
             onChange={event => switchMode(event.target.value === "development" ? "development" : "parallel")}>
             <option value="parallel">{t("并行探索 · 独立提案，首位汇总", "Explore · first agent synthesizes")}</option>
-            <option value="development">{views.development} · Git Worktree</option>
+            <option value="development">{views.development} · {t("分目录修改，合并验证", "Git Worktree")}</option>
           </ForgeSelect>}
         <div className="agent-summary" aria-live="polite">{members.length > 0 && hint}</div>
         <div className="codex-model-section-header agent-picker-heading">
@@ -200,23 +203,23 @@ export function ComposerModelsDialog({
         <ForgeDetails className="agent-options team-options">
           <ForgeSummary>{pair ? t("Token 预算", "Token budget") : views.teamOptions}
             <span>{budget && Number(budget) > 0 ? Number(budget).toLocaleString() + " tokens" : ""}
-              {routing && (budget ? " · " : "") + (upgrades ? t(`失败后最多升级 ${upgrades} 次`, `Up to ${upgrades} upgrades`) : t("不升级", "No upgrades"))}
+              {routing && (budget ? " · " : "") + (upgrades ? t(`失败后最多切换成员 ${upgrades} 次`, `Up to ${upgrades} handovers`) : t("不切换", "No handovers"))}
             </span>
           </ForgeSummary>
           <div className="agent-fields">
-            {routing && <label>{t("失败后最多升级", "Upgrade limit")}
+            {routing && <label data-forge-hint={hints.upgrades}>{t("失败后切换成员次数", "Upgrade limit")}
               <ForgeSelect value={upgrades} onChange={e => setUpgrades(Number(e.target.value))}>
-                {[0, 1, 2].map(n => <option key={n} value={n}>{n ? t(`${n} 次`, String(n)) : t("不升级", "Off")}</option>)}
+                {[0, 1, 2].map(n => <option key={n} value={n}>{n ? t(`${n} 次`, String(n)) : t("不切换", "Off")}</option>)}
               </ForgeSelect>
             </label>}
-            <label>{t("每次运行的 Token 预算", "Token budget per run")}
+            <label data-forge-hint={hints.budget}>{t("每次运行的 Token 预算", "Token budget per run")}
               <ForgeInput type="number" min="1" placeholder={t("不限", "Unlimited")} value={budget}
                 onChange={e => setBudget(e.target.value)} />
             </label>
           </div>
           <p className="agent-summary">{t("已上报用量达到预算后，停止发起新的模型调用。进行中的调用可能超出预算。", "Reported usage stops new calls at the limit. Calls in progress can exceed it.")}</p>
           {!pair && <div className="codex-model-section-header">
-            <ForgeButton size="xs" disabled={disabled} onClick={() => {
+            <ForgeButton size="xs" data-forge-hint={hints.preset} disabled={disabled} onClick={() => {
               if (!saveLocal(presetKey, selection)) return setMessage(t("保存失败", "Could not save"));
               setPreset(selection);
               setMessage(t("已存到本机", "Saved locally"));

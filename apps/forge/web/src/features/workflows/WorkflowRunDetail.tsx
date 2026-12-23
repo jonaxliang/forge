@@ -52,8 +52,8 @@ export function WorkflowRunDetail({
               {task?.title ?? run.workflowRun.taskId}
             </h2>
           </div>
-          <ForgeButton variant="custom"
-            className="button-secondary modal-close"
+          <ForgeButton variant="secondary"
+            className="modal-close"
             onClick={onClose}
             type="button"
           >
@@ -148,11 +148,11 @@ export function WorkflowRunDetail({
                   <div className="workflow-run-detail-node-status">
                     {typeof nodeRun.attemptCount === "number" &&
                     nodeRun.attemptCount > 0 ? (
-                      <span className="loop-pill tone-neutral">
+                      <StatusBadge showBeacon={false}>
                         {locale === "zh"
                           ? `第 ${nodeRun.attemptCount} 次尝试`
                           : `Attempt #${nodeRun.attemptCount}`}
-                      </span>
+                      </StatusBadge>
                     ) : null}
                     <StatusBadge tone={getNodeRunTone(nodeRun.status)}>
                       {getStatusText(nodeRun.status, locale === "zh")}
@@ -313,8 +313,8 @@ export function WorkflowRunDetail({
                         <strong>{t.workspace.retryWorkflowNodeTitle}</strong>
                         <p>{t.workspace.retryWorkflowNodeHelp}</p>
                       </div>
-                      <ForgeButton variant="custom"
-                        className="button-secondary workflow-run-retry-button"
+                      <ForgeButton variant="secondary"
+                        className="workflow-run-retry-button"
                         disabled={retryingNodeRunIds.has(nodeRun.id)}
                         onClick={() =>
                           void onRetry(

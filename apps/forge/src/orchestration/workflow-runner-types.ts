@@ -14,6 +14,7 @@ import type { VerifyCommandRunner } from "../execution/verify-runner.js";
 
 export type ExecutorAssignment = Omit<TaskCollaborator, "id" | "label"> & {
   executorLabel: string;
+  imageIds?: string[];
   resumeSessionId?: string | null;
   resumePrompt?: string | null;
 };

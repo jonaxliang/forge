@@ -1,4 +1,4 @@
-import { ForgeButton, ForgeDetails, ForgeForm, ForgeNumberInput, ForgeSummary } from "@forge/ui";
+import { SegmentedControl, ForgeButton, ForgeDetails, ForgeForm, ForgeNumberInput, ForgeSummary } from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { ModelLogo } from "../../shared/components/ModelLogo";
 import { useMemo, useState, type FormEvent } from "react";
@@ -22,6 +22,7 @@ export function ModelConfigSettingsPanel({
   locale,
   executionSettings,
   localClis,
+  cliScanFailed,
   detectingLocalClis,
   selectedProject,
   onRefreshLocalClis,
@@ -116,7 +117,7 @@ export function ModelConfigSettingsPanel({
     try {
       const result = await createModelConfig({
         kind: "local-cli",
-        localCliPermissionMode: "auto-approve",
+        localCliPermissionMode: cli.supportsAutoApprove ? "auto-approve" : "default",
         localCliPreset: cli.id,
         name: cli.name,
         projectId: selectedProject?.id,
@@ -184,6 +185,7 @@ export function ModelConfigSettingsPanel({
     }));
     try {
       const result = await testModelConfig(config.id);
+      if (config.kind === "local-cli") editor.recordTest(config, true);
       setCardAlerts((current) => ({
         ...current,
         [config.id]: {
@@ -194,6 +196,7 @@ export function ModelConfigSettingsPanel({
         }
       }));
     } catch (error) {
+      if (config.kind === "local-cli") editor.recordTest(config, false);
       setCardAlerts((current) => ({
         ...current,
         [config.id]: {
@@ -307,6 +310,9 @@ export function ModelConfigSettingsPanel({
           </div>
         </div>
 
+        {cliScanFailed && !editor.editorDraft && <div role="alert" className="loop-inline-alert tone-danger">
+          {isZh ? "本机 CLI 检测请求失败，请检查 Forge 服务后重新检测。" : "CLI scan failed. Check the Forge server and rescan."}
+        </div>}
         {pageAlert ? (
           <div className={`loop-inline-alert tone-${pageAlert.tone}`}>
             {pageAlert.text}
@@ -322,38 +328,17 @@ export function ModelConfigSettingsPanel({
             </span>
           </div>
           {modelConfigs.length > 0 ? (
-            <div
-              className="model-config-filter-pills"
-              role="group"
+            <SegmentedControl<ModelConfigFilter>
+              size="sm"
               aria-label={isZh ? "筛选模型类型" : "Filter model configurations"}
-            >
-              <ForgeButton variant="custom"
-                aria-pressed={filter === "all"}
-                className="model-config-filter-pill"
-                onClick={() => setFilter("all")}
-                type="button"
-              >
-                {isZh
-                  ? `全部 (${modelConfigs.length})`
-                  : `All (${modelConfigs.length})`}
-              </ForgeButton>
-              <ForgeButton variant="custom"
-                aria-pressed={filter === "local-cli"}
-                className="model-config-filter-pill"
-                onClick={() => setFilter("local-cli")}
-                type="button"
-              >
-                {isZh ? `本机 CLI (${cliCount})` : `Local CLI (${cliCount})`}
-              </ForgeButton>
-              <ForgeButton variant="custom"
-                aria-pressed={filter === "model-api"}
-                className="model-config-filter-pill"
-                onClick={() => setFilter("model-api")}
-                type="button"
-              >
-                {isZh ? `模型 API (${apiCount})` : `Model API (${apiCount})`}
-              </ForgeButton>
-            </div>
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: "all", label: isZh ? "全部" : "All", badge: modelConfigs.length },
+                { value: "local-cli", label: isZh ? "本机 CLI" : "Local CLI", badge: cliCount },
+                { value: "model-api", label: isZh ? "模型 API" : "Model API", badge: apiCount }
+              ]}
+            />
           ) : null}
         </div>
 
@@ -423,8 +408,8 @@ export function ModelConfigSettingsPanel({
               {unaddedInstalledClis.map((cli) => {
                 const adding = Boolean(busyCardIds[`quick:${cli.id}`]);
                 return (
-                  <ForgeButton variant="custom"
-                    className="button-secondary model-config-quick-add-btn"
+                  <ForgeButton variant="secondary" size="sm"
+                    className="model-config-quick-add-btn"
                     disabled={adding}
                     key={cli.id}
                     onClick={() => void handleQuickAddCli(cli)}
@@ -504,6 +489,7 @@ export function ModelConfigSettingsPanel({
       </section>
 
       <ModelConfigEditor
+        cliScanFailed={cliScanFailed}
         editor={editor}
         isZh={isZh}
         effectiveLocalClis={effectiveLocalClis}

@@ -1,4 +1,4 @@
-import { ForgeButton, ForgeForm, ForgeInput, ForgeNumberInput, ForgeSelect } from "@forge/ui";
+import { StatusBadge, ForgeButton, ForgeForm, ForgeInput, ForgeNumberInput, ForgeSelect } from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { ModelLogo } from "../../shared/components/ModelLogo";
 import { useState, type FormEvent } from "react";
@@ -188,15 +188,7 @@ export function LocalCliSettingsPanel({
             >
               <div className="local-cli-card-top">
                 <strong><ModelLogo brand={cli.id} />{cli.name}</strong>
-                <span
-                  className={`loop-pill ${
-                    cli.id === "custom"
-                      ? "tone-neutral"
-                      : cli.installed
-                        ? "tone-success"
-                        : "tone-muted"
-                  }`}
-                >
+                <StatusBadge showBeacon={false} tone={cli.id !== "custom" && cli.installed ? "success" : "neutral"}>
                   {cli.id === "custom"
                     ? isZh
                       ? "自定义"
@@ -208,7 +200,7 @@ export function LocalCliSettingsPanel({
                       : isZh
                         ? "未检测到"
                         : "Not found"}
-                </span>
+                </StatusBadge>
               </div>
               <span className="local-cli-desc">{cli.description}</span>
               <code className="local-cli-path">

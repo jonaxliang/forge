@@ -338,7 +338,6 @@
   .codex-mode-tabs { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
   .codex-mode-tab { width: 100%; }
   .codex-thread-header, .codex-thread-controls { flex-wrap: wrap; }
-  .codex-composer-actions .codex-submit-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .codex-workspace-bar {
     flex-wrap: wrap;
     padding: 8px 10px;

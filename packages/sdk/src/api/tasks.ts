@@ -10,6 +10,21 @@ import type {
   StartTaskWorkflowRunRequest
 } from "../types/index.js";
 
+export { parseTaskImages, taskImageRef, taskImageLimit, taskImageBytes, taskImageTypes } from "@forge/core";
+
+export function taskImageUrl(projectId: string, id: string, baseUrl = "") {
+  const path = `/projects/${encodeURIComponent(projectId)}/task-images`;
+  return apiUrl(baseUrl, id ? path + "/" + encodeURIComponent(id) : path);
+}
+
+export async function uploadTaskImage(projectId: string, file: File, baseUrl = "") {
+  const response = await fetch(taskImageUrl(projectId, "", baseUrl), {
+    method: "POST", body: file
+  });
+  if (!response.ok) throw new Error("Image upload failed (" + response.status + ")");
+  return (await response.json() as { id: string }).id;
+}
+
 export async function listTasks(baseUrl = ""): Promise<Task[]> {
   const response = await fetch(apiUrl(baseUrl, "/tasks"));
 

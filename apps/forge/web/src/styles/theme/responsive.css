@@ -55,10 +55,6 @@
     grid-area: 1 / 1;
   }
 
-  .studio-nav .project-switcher select {
-    padding: 0 20px 0 6px;
-  }
-
   .studio-nav .project-create-button,
   .studio-nav .project-manage-button {
     width: 30px;
@@ -72,11 +68,6 @@
 
   #task-board {
     scroll-margin-top: 12px;
-  }
-
-  .studio-nav .project-switcher-control {
-    display: flex;
-    width: 100%;
   }
 
   .studio-nav .executor-status-chip {

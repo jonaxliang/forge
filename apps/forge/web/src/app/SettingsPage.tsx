@@ -184,6 +184,7 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
           ) : null}
           {activeSettingsSection === "model" ? (
             <ModelConfigSettingsPanel
+              cliScanFailed={workbench.sync.cliScanFailed}
               detectingLocalClis={isDetectingLocalClis}
               executionSettings={executionSettings}
               initialEditorKind={initialModelEditorKind}

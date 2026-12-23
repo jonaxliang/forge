@@ -1,5 +1,5 @@
 import { ExecutorSelect } from "../shared/components/ExecutorSelect";
-import { ForgeButton, ForgeDialog, ForgeForm, ForgeInput, ForgeTextarea, StatusBadge } from "@forge/ui";
+import { ForgeButton, ForgeDialog, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea, StatusBadge } from "@forge/ui";
 import { StatusMascotMessage } from "../shared/components/Feedback";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { getRequirementStatusLabel, getRequirementClarificationPrompt } from "../features/requirements/planning";
@@ -17,7 +17,7 @@ export function renderPlanningDialogs(
       activeClarificationRequirement
     },
     requirementActions: {
-      handleDeleteRequirement, handleResetRequirement, handleCreateDecompositionResult,
+      handleDeleteRequirement, handleResetRequirement, handleCreateDecompositionResult, handleStartRequirementAutoLoop,
       handleUpdateRequirement, closeClarificationDialog, handleSaveClarificationAnswer
     },
     settings: { executorOptions }
@@ -51,80 +51,55 @@ export function renderPlanningDialogs(
       return null;
     }
 
+    const requirement = activeDecompositionRequirement;
+    const running = decompositionDialog.mode === "running";
+    const preview = decompositionDialog.mode === "select";
+    const executeLabel = requirement.workflowMode ? t.workbench.start : t.workspace.startAutoLoop;
+    const close = () => setDecompositionDialog(null);
     return (
-      <MotionModalBackdrop>
-        <MotionModalPanel
-          aria-labelledby="decomposition-dialog-title"
-          aria-modal="true"
-          className="modal-panel decomposition-dialog"
-          role="dialog"
-        >
-          <div className="modal-heading-row">
+      <ForgeDialog open size="sm" onClose={close} closeLabel={t.workbench.close}
+        title={running ? t.workspace.decompositionRunningTitle : t.workspace.startRequirement}
+        description={requirement.title}
+        footer={!running && <>
+          <ForgeButton onClick={close}>{t.workspace.cancelRequirementEdit}</ForgeButton>
+          <ForgeButton variant="ember" onClick={() => {
+            close();
+            if (preview) void handleCreateDecompositionResult(requirement.id);
+            else void handleStartRequirementAutoLoop(requirement.id);
+          }}>{preview ? t.workbench.plan : executeLabel}</ForgeButton>
+        </>}>
+        {running ? (
+          <div className="decomposition-running-panel">
             <div>
-              <p className="eyebrow">{t.workspace.requirementsEyebrow}</p>
-              <h2 id="decomposition-dialog-title">
-                {decompositionDialog.mode === "select"
-                  ? t.workspace.chooseDecompositionExecutor
-                  : t.workspace.decompositionRunningTitle}
-              </h2>
-              <p>{activeDecompositionRequirement.title}</p>
+              <StatusBadge tone="info">{getRequirementStatusLabel(t, "decomposing")}</StatusBadge>
+              <strong>{decompositionDialog.executorLabel || selectedDecompositionExecutorLabel}</strong>
             </div>
-            <ForgeButton variant="custom"
-              className="button-secondary modal-close"
-              onClick={() => setDecompositionDialog(null)}
-              type="button"
-            >
-              {t.workspace.cancelRequirementEdit}
-            </ForgeButton>
+            <p>{t.workspace.decompositionRunningHelp}</p>
+            <span>{t.workspace.decompositionEstimatedTime(decompositionDialog.estimatedSeconds)}</span>
           </div>
-
-          {decompositionDialog.mode === "select" ? (
-            <ForgeForm
-              className="decomposition-start-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleCreateDecompositionResult(
-                  activeDecompositionRequirement.id
-                );
-              }}
-            >
-              <label>
-                {t.workspace.executorLabel}
-                <ExecutorSelect options={executorOptions}
-                  onChange={(event) =>
-                    setSelectedDecompositionExecutorValue(event.target.value)
-                  }
-                  value={selectedDecompositionExecutorValue}
-                />
-              </label>
-              <p className="form-helper">
-                {t.workspace.chooseDecompositionExecutorHelp}
-              </p>
-              <div className="decomposition-dialog-actions">
-                <ForgeButton variant="ember" type="submit">{t.workspace.startDecomposition}</ForgeButton>
-              </div>
-            </ForgeForm>
-          ) : (
-            <div className="decomposition-running-panel">
-              <div>
-                <StatusBadge tone="info">
-                  {getRequirementStatusLabel(t, "decomposing")}
-                </StatusBadge>
-                <strong>
-                  {decompositionDialog.executorLabel ||
-                    selectedDecompositionExecutorLabel}
-                </strong>
-              </div>
-              <p>{t.workspace.decompositionRunningHelp}</p>
-              <span>
-                {t.workspace.decompositionEstimatedTime(
-                  decompositionDialog.estimatedSeconds
-                )}
-              </span>
-            </div>
-          )}
-        </MotionModalPanel>
-      </MotionModalBackdrop>
+        ) : (
+          <div className="decomposition-start-form">
+            <label>
+              {t.workspace.startMode}
+              <ForgeSelect value={decompositionDialog.mode} onChange={event => setDecompositionDialog({
+                ...decompositionDialog, mode: event.target.value === "execute" ? "execute" : "select"
+              })}>
+                <option value="select">{t.workbench.preview}</option>
+                <option value="execute">{executeLabel}</option>
+              </ForgeSelect>
+            </label>
+            <p className="form-helper">{preview ? t.workspace.planOnlyHelp :
+              requirement.workflowMode ? t.workspace.executionHelp : t.workspace.autoLoopHelp}</p>
+            {preview && <label>
+              {t.workspace.executorLabel}
+              <ExecutorSelect options={executorOptions}
+                onChange={event => setSelectedDecompositionExecutorValue(event.target.value)}
+                value={selectedDecompositionExecutorValue}
+              />
+            </label>}
+          </div>
+        )}
+      </ForgeDialog>
     );
   }
 
@@ -145,7 +120,7 @@ export function renderPlanningDialogs(
         description={isReset ? t.workspace.resetRequirementConfirmBody : t.workspace.deleteRequirementConfirmBody}
         footer={<>
           <ForgeButton disabled={busy} onClick={close}>{t.workspace.cancelRequirementAction}</ForgeButton>
-          <ForgeButton variant="danger" disabled={busy}
+          <ForgeButton variant="danger-confirm" disabled={busy}
             onClick={() => void (isReset ? handleResetRequirement : handleDeleteRequirement)(requirement.id)}>
             {busy ? t.status[isReset ? "resettingRequirement" : "deletingRequirement"]
               : isReset ? t.workspace.confirmRequirementReset : t.workspace.deleteRequirementAction}
@@ -199,8 +174,8 @@ export function renderPlanningDialogs(
               </h2>
               <p>{t.workspace.requirementRenameHelp}</p>
             </div>
-            <ForgeButton variant="custom"
-              className="button-secondary modal-close"
+            <ForgeButton variant="secondary"
+              className="modal-close"
               onClick={() => {
                 setEditedRequirementTitles((currentTitles) => ({
                   ...currentTitles,
@@ -306,8 +281,8 @@ export function renderPlanningDialogs(
               </h2>
               <p>{t.workspace.clarificationDialogHelp}</p>
             </div>
-            <ForgeButton variant="custom"
-              className="button-secondary modal-close"
+            <ForgeButton variant="secondary"
+              className="modal-close"
               onClick={closeClarificationDialog}
               type="button"
             >

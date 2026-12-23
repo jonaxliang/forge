@@ -43,6 +43,7 @@ export function createRequirementRepository(
         projectId,
         title,
         body: input.body.trim(),
+        ...(input.workflowMode ? { workflowMode: input.workflowMode } : {}),
         workflowFileId: input.workflowFileId,
         status: "init",
         autoLoop: Boolean(input.autoLoop),
@@ -111,7 +112,7 @@ export function createRequirementRepository(
         db.update(tasks).set(changes).where(and(eq(tasks.requirementId, id), batch)).run();
         const restored = db.update(requirements).set({
           ...changes,
-          ...(row.autoLoop && row.loopStatus !== "completed" ? { autoLoop: 0, loopStatus: "stopped" as const } : {})
+          ...((row.autoLoop || row.workflowMode) && row.loopStatus !== "completed" ? { autoLoop: 0, loopStatus: "stopped" as const } : {})
         })
           .where(eq(requirements.id, id)).returning().get();
         return toRequirement(restored!);
@@ -200,6 +201,7 @@ export function createRequirementRepository(
       const updatedAt = nextTimestamp(row.updatedAt);
       const updated = {
         ...row,
+        workflowFileId: input.workflowFileId ?? row.workflowFileId,
         status: input.status,
         errorMessage: input.errorMessage ?? null,
         updatedAt
@@ -209,6 +211,7 @@ export function createRequirementRepository(
         .update(requirements)
         .set({
           errorMessage: updated.errorMessage,
+          workflowFileId: input.workflowFileId,
           status: updated.status,
           updatedAt
         })

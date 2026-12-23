@@ -39,8 +39,9 @@ export function createNodeExecution({
     const timeoutMs = Math.max(1, nodeTimeoutSeconds) * 1000;
 
     let currentNodeRun = input.nodeRun;
-    let retryContext = currentNodeRun.reviewFeedback?.trim() || null;
     const direct = input.workflowFile.id === "direct-task";
+    // Direct tasks keep the user turn in reviewFeedback, including its image references.
+    let retryContext = direct ? null : currentNodeRun.reviewFeedback?.trim() || null;
     const budget = direct && input.node.type !== "development-merge" ? input.executor.tokenBudget : undefined;
     async function checkBudget() {
       if (!budget) return;
@@ -144,7 +145,7 @@ export function createNodeExecution({
             currentNodeRun = await workflowRuns.updateNodeRunStatus({
               errorMessage: executionError,
               id: currentNodeRun.id,
-              reviewFeedback: retryContext,
+              ...(!direct && { reviewFeedback: retryContext }),
               status: "queued"
             });
 
@@ -291,7 +292,7 @@ export function createNodeExecution({
               errorMessage: failureSummary,
               id: currentNodeRun.id,
               output,
-              reviewFeedback: retryContext,
+              ...(!direct && { reviewFeedback: retryContext }),
               sessionId: latestSessionId,
               status: "queued",
               trace: latestTrace,

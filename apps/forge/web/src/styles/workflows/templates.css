@@ -3,12 +3,46 @@
 .template-library-summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 6px 16px;
   color: var(--forge-ink-muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
+.workflow-save-scope {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workflow-save-scope label {
+  display: grid;
+  gap: 6px;
+}
+
+.template-scope-filter .workspace-icon {
+  color: var(--forge-info-fg);
+}
+
+@media (max-width: 560px) {
+  .template-library-summary .template-scope-filter {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    order: 1;
+  }
+
+  .template-scope-filter.forge-segmented button.forge-segmented__item {
+    min-width: 0;
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+}
+
+.template-thin-row .template-row-title { min-width: 0; overflow-wrap: anywhere; }
+.template-thin-row .template-row-actions { flex-wrap: wrap; align-items: center; }
 
 .template-library-summary h3 {
   margin: 0;
@@ -40,7 +74,7 @@
 
 .template-thin-row .template-row-title h3 { font-size: 15px; }
 .template-thin-row .template-row-title p { font-size: 13px; line-height: 1.5; margin: 0; }
-.template-row-main :is(.template-node-count, .template-type-badge) {
+.template-row-main .template-node-count {
   color: var(--forge-ink-muted);
   background: transparent;
   border: 0;
@@ -126,15 +160,9 @@
   padding: 0 10px;
 }
 
-.template-type-badge {
-  min-height: 26px;
-  border: 1px solid var(--forge-info-border);
-  border-radius: 999px;
-  background: var(--forge-info-bg);
-  color: var(--forge-info-fg);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 0 10px;
+.template-type-badge .workspace-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .template-card-button {

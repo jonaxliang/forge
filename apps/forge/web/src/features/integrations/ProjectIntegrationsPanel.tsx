@@ -564,7 +564,7 @@ export function ProjectIntegrationsPanel({
                   : (isZh ? "将在当前项目创建一条真实需求，等待手动启动。" : "Create a real Requirement in this Project for manual execution."),
                 run: () => handleFireTrigger(trigger)
               })}>{run}</ForgeButton>
-              <ForgeButton size="sm" variant="ghost" disabled={busy}
+              <ForgeButton size="sm" variant="danger" disabled={busy}
                 onClick={() => confirmDelete(trigger.name, () => handleDeleteTrigger(trigger.id))}>{remove}</ForgeButton>
             </div>
           </article>
@@ -695,7 +695,7 @@ export function ProjectIntegrationsPanel({
                     message: isZh ? "将向此规则的接收方发送一条真实测试通知。" : "This sends a real test message to this destination.",
                     run: () => handleTestPublisher(publisher)
                   })}>{label}</ForgeButton>}
-                <ForgeButton size="sm" variant="ghost" disabled={busy}
+                <ForgeButton size="sm" variant="danger" disabled={busy}
                   onClick={() => confirmDelete(publisher.name, () => handleDeletePublisher(publisher.id))}>{remove}</ForgeButton>
               </div>
             </article>
@@ -749,7 +749,7 @@ export function ProjectIntegrationsPanel({
           onClose={() => setConfirmation(null)}
           footer={<>
             <ForgeButton onClick={() => setConfirmation(null)}>{cancel}</ForgeButton>
-            <ForgeButton variant={confirmation.danger ? "danger" : "ember"} onClick={() => {
+            <ForgeButton variant={confirmation.danger ? "danger-confirm" : "ember"} onClick={() => {
               setConfirmation(null);
               void confirmation.run();
             }}>{confirmation.label}</ForgeButton>

@@ -13,8 +13,10 @@ import {
   createSqliteWorkflowFileRepository
 } from "@forge/db";
 import { serve } from "@hono/node-server";
-import { dirname } from "node:path";
+import { homedir } from "node:os";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { migrateWorkflowTemplates } from "./workspace/workflow-library.js";
 import { createApp } from "./app.js";
 import { loadForgeConfig } from "./config/forge-config.js";
 import { ensurePortAvailable } from "./server/port-guard.js";
@@ -46,6 +48,12 @@ for (const key of ["FORGE_SQLITE_PATH", "FORGE_WEB_ASSETS_ROOT", "PORT"]) delete
 
 const taskRepository = createSqliteTaskRepository(sqlitePath);
 const workflowRunRepository = createSqliteWorkflowRunRepository(sqlitePath);
+const workflowFileRepository = createSqliteWorkflowFileRepository(sqlitePath);
+const projectRepository = createSqliteProjectRepository(sqlitePath);
+const workflowStorageRoot = process.env.FORGE_WORKFLOWS_ROOT
+  ? resolve(process.env.FORGE_WORKFLOWS_ROOT)
+  : resolve(homedir(), ".forge", "workflows");
+await migrateWorkflowTemplates(sqlitePath, workflowFileRepository, projectRepository, workflowStorageRoot);
 const app = createApp({
   coordinator: createInstanceCoordinator(sqlitePath, port),
   apiToken: serverSecurity.authToken,
@@ -54,7 +62,7 @@ const app = createApp({
   automationRepository: createSqliteAutomationRepository(sqlitePath),
   enableCronScheduler: true,
   executionSettingsRepository: createSqliteExecutionSettingsRepository(sqlitePath),
-  projectRepository: createSqliteProjectRepository(sqlitePath),
+  projectRepository,
   publisherRepository: createSqlitePublisherRepository(sqlitePath),
   requirementRepository: createSqliteRequirementRepository(sqlitePath),
   skillRepository: createSqliteSkillRepository(sqlitePath),
@@ -64,7 +72,8 @@ const app = createApp({
   releaseAssetsRoot,
   requireApiToken: serverSecurity.requireApiToken,
   workflowRunRepository,
-  workflowFileRepository: createSqliteWorkflowFileRepository(sqlitePath),
+  workflowFileRepository,
+  workflowStorageRoot,
   webAssetsRoot
 });
 

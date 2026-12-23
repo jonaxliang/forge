@@ -24,6 +24,7 @@ export type DetectedLocalCli = {
   installed: boolean;
   resolvedPath: string | null;
   version: string | null;
+  versionIssue?: "timeout" | "start" | "exit" | "empty";
   docsHint: string;
   supportsModelFlag: boolean;
   supportsAutoApprove: boolean;

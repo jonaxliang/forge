@@ -16,6 +16,7 @@ export const nodeExecutorAssignmentSchema = z.object({
 export function createWorkflowStarter({
     coordinator,
     executionSettings,
+    requirements,
     tasks,
     workflowRuns,
     workflowFiles,
@@ -29,12 +30,27 @@ export function createWorkflowStarter({
     task: Task;
     workflowFileId: string;
   }) {
-    const workflowFile = await workflowFiles.getWorkflowFileMetadata(
+    let workflowFile = await workflowFiles.getWorkflowFileMetadata(
       input.workflowFileId
     );
 
     if (!workflowFile) {
       throw new Error("Selected workflow file was not found");
+    }
+
+    const owner = await requirements.getRequirement(input.task.requirementId);
+    if (workflowFile.projectId && workflowFile.projectId !== input.task.projectId) {
+      throw new Error("Workflow does not match the project");
+    }
+    if (owner?.workflowMode) {
+      if (owner.workflowFileId !== workflowFile.id || workflowFile.templateType !== "snapshot") {
+        throw new Error("Workflow does not match the requirement snapshot");
+      }
+    } else if (workflowFile.templateType === "snapshot" && owner?.workflowFileId !== workflowFile.id) {
+      const history = await workflowRuns.listWorkflowRuns(input.task.id);
+      if (!history.some(run => run.workflowFileId === input.workflowFileId)) {
+        throw new Error("Workflow snapshot does not belong to this task");
+      }
     }
 
     if (!isTaskWorkflowDefinition(workflowFile.definition)) {
@@ -91,6 +107,12 @@ export function createWorkflowStarter({
       throw new Error("Model configuration is required before starting Task Workflows");
     }
 
+    if (workflowFile.filename) {
+      workflowFile = await workflowFiles.createWorkflowFileMetadata({
+        templateType: "snapshot", name: workflowFile.name, nodeCount: workflow.nodes.length,
+        definition: workflowFile.definition, projectId: input.task.projectId
+      });
+    }
     const serializedExecutorAssignments =
       serializeExecutorAssignments(executorAssignments);
     const { workflowRun } = await workflowRuns.createWorkflowRunWithNodes({

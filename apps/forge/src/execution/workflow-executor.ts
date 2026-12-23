@@ -2,6 +2,7 @@ import {
   type LocalCliPresetId,
   type WorkflowFile,
   buildExitEvaluationPrompt,
+  getLocalCliPreset,
   normalizeArtifactOutput,
   parseExitEvaluationResponse
 } from "@forge/core";
@@ -15,14 +16,16 @@ import {
   type LocalCliPromptExecutor,
   createPlanningLanguageModel
 } from "./providers.js";
+import { parseTaskImages, taskImageRef } from "@forge/core";
 import { generateText, streamText } from "ai";
 import { type LocalCliExecutionResult } from "./local-cli-runner.js";
 import type { ExecutorAssignment } from "../orchestration/workflow-runner-types.js";
 
 function cliArgs(preset: LocalCliPresetId, args?: string, effort?: ExecutorAssignment["effort"]) {
   if (!effort) return args;
-  if (preset !== "codex" && preset !== "claude") throw new Error("Unsupported CLI reasoning effort.");
-  const flag = preset === "codex" ? `-c model_reasoning_effort=${effort}` : `--effort ${effort}`;
+  const prefix = getLocalCliPreset(preset)?.effortArgPrefix;
+  if (!prefix) throw new Error("Unsupported CLI reasoning effort.");
+  const flag = prefix + effort;
   return [args, flag].filter(Boolean).join(" ");
 }
 
@@ -41,9 +44,9 @@ type TaskWorkflowNodeExecutionRequestInput = {
 };
 
 export function readOnlyArgs(preset?: string | null) {
-  if (preset === "codex") return "--sandbox read-only";
-  if (preset === "claude") return "--tools Read,Grep,Glob";
-  throw new Error("Read-only execution requires Codex CLI, Claude Code or a Model API.");
+  const args = getLocalCliPreset(preset)?.readOnlyArgs;
+  if (!args) throw new Error("Select a Local CLI with read-only support or a Model API.");
+  return args;
 }
 
 export function buildTaskWorkflowNodeExecutionRequest({
@@ -105,6 +108,22 @@ export function buildTaskWorkflowNodeExecutionRequest({
   };
 }
 
+type TaskImage = { id: string; mediaType: string; data: string };
+
+function labelImages(prompt: string, images: TaskImage[]) {
+  const labeled = images.reduce((text, image, index) =>
+    text.replaceAll(taskImageRef(image.id), "[Image " + (index + 1) + "]"), prompt);
+  return parseTaskImages(labeled).text;
+}
+
+export function imagePrompt(prompt: string, images: TaskImage[]) {
+  if (!images.length) return prompt;
+  return [{ role: "user" as const, content: [
+    { type: "text" as const, text: labelImages(prompt, images) },
+    ...images.map(({ data, mediaType }) => ({ type: "image" as const, image: Buffer.from(data, "base64"), mediaType }))
+  ] }];
+}
+
 export async function executeTaskWorkflowNodeWithExecutor(
   {
     executor,
@@ -122,7 +141,8 @@ export async function executeTaskWorkflowNodeWithExecutor(
     workflowFile,
     workspacePath
   }: Parameters<TaskWorkflowNodeExecutor>[0],
-  runLocalCli: LocalCliPromptExecutor
+  runLocalCli: LocalCliPromptExecutor,
+  images: TaskImage[] = []
 ) {
   const effectiveSettings = resolveSettingsForExecutor(settings, executor);
   const executionRequest = buildTaskWorkflowNodeExecutionRequest({
@@ -142,15 +162,18 @@ export async function executeTaskWorkflowNodeWithExecutor(
     const readOnly = executor.access === "read" || workflowFile.id === "direct-task" && (
       task.execution?.strategy === "analysis" || task.execution?.strategy === "plan" || node.type === "parallel-agent"
     );
-    const supportsStreamJson = presetId === "claude" || presetId === "codex";
+    const preset = getLocalCliPreset(presetId);
     const isRetryAttempt = nodeRun.attemptCount > 1;
     const resumeSessionId =
-      supportsStreamJson && executor.resumeSessionId?.trim() && !isRetryAttempt
+      preset?.supportsSessionResume && executor.resumeSessionId?.trim() && !isRetryAttempt
         ? executor.resumeSessionId.trim()
         : null;
 
-    const runOnce = async (useSessionId: string | null) =>
-      runLocalCli({
+    const runOnce = async (useSessionId: string | null) => {
+      const prompt = useSessionId && executor.resumePrompt?.trim() || executionRequest.prompt;
+      const ids = parseTaskImages(prompt).ids;
+      const attached = useSessionId ? images.filter(image => ids.includes(image.id)) : images;
+      return runLocalCli({
         commandOverride: effectiveSettings.localCliCommandOverride || undefined,
         cwd: workspacePath ?? undefined,
         extraArgs: cliArgs(presetId, readOnly ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined, executor.effort),
@@ -166,17 +189,15 @@ export async function executeTaskWorkflowNodeWithExecutor(
           : undefined,
         permissionMode: readOnly ? "default" : effectiveSettings.localCliPermissionMode,
         presetId,
-        prompt:
-          useSessionId && executor.resumePrompt?.trim()
-            ? executor.resumePrompt.trim()
-            : executionRequest.prompt,
+        prompt: labelImages(prompt, attached),
+        images: attached,
         sessionId: useSessionId,
         signal,
-        streamJson: supportsStreamJson,
+        streamJson: Boolean(preset?.streamProtocol),
         systemPrompt: useSessionId ? undefined : executionRequest.system,
         timeoutMs
       });
-
+    };
     let result: LocalCliExecutionResult;
     let resumed = false;
     if (resumeSessionId) {
@@ -219,7 +240,7 @@ export async function executeTaskWorkflowNodeWithExecutor(
     const streamed = streamText({
       abortSignal: signal,
       model: createPlanningLanguageModel(effectiveSettings),
-      prompt: executionRequest.prompt,
+      prompt: imagePrompt(executionRequest.prompt, images),
       system: executionRequest.system,
       ...apiOptions(executor?.effort, 0.2)
     });
@@ -235,7 +256,7 @@ export async function executeTaskWorkflowNodeWithExecutor(
   const { text, totalUsage, response } = await generateText({
     abortSignal: signal,
     model: createPlanningLanguageModel(effectiveSettings),
-    prompt: executionRequest.prompt,
+    prompt: imagePrompt(executionRequest.prompt, images),
     system: executionRequest.system,
     ...apiOptions(executor?.effort, 0.2)
   });
@@ -245,7 +266,8 @@ export async function executeTaskWorkflowNodeWithExecutor(
 
 export async function evaluateTaskWorkflowNodeExit(
   input: Parameters<TaskWorkflowExitEvaluator>[0],
-  runLocalCli: LocalCliPromptExecutor
+  runLocalCli: LocalCliPromptExecutor,
+  images: TaskImage[] = []
 ) {
   const effectiveSettings = resolveSettingsForExecutor(
     input.settings,
@@ -275,11 +297,12 @@ export async function evaluateTaskWorkflowNodeExit(
       cwd: input.workspacePath ?? undefined,
       extraArgs: cliArgs(presetId, input.task.mode === "direct" || input.executor.access === "read"
         ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined, input.executor.effort),
-      streamJson: presetId === "codex" || presetId === "claude",
+      streamJson: Boolean(getLocalCliPreset(presetId)?.streamProtocol),
       model: effectiveSettings.localCliModel || undefined,
       permissionMode: input.task.mode === "direct" || input.executor.access === "read" ? "default" : effectiveSettings.localCliPermissionMode,
       presetId,
-      prompt: evalPrompt.prompt,
+      prompt: labelImages(evalPrompt.prompt, images),
+      images,
       signal: input.signal,
       systemPrompt: evalPrompt.system,
       timeoutMs: Math.max(30, effectiveSettings.nodeTimeoutSeconds) * 1000
@@ -304,7 +327,7 @@ export async function evaluateTaskWorkflowNodeExit(
   const { text, totalUsage, response } = await generateText({
     abortSignal: input.signal,
     model: createPlanningLanguageModel(effectiveSettings),
-    prompt: evalPrompt.prompt,
+    prompt: imagePrompt(evalPrompt.prompt, images),
     system: evalPrompt.system,
     ...apiOptions(input.executor?.effort, 0)
   });

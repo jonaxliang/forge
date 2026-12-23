@@ -15,6 +15,7 @@ export function useTemplateLibrary(
   initialEditingWorkflowId: string
 ) {
   const workflowBuilder = useWorkflowBuilder();
+  const [copySource, setCopySource] = useState("");
   const [selectedPreviewWorkflowId, setSelectedPreviewWorkflowId] = useState(
     initialPreviewWorkflowId
   );
@@ -60,7 +61,7 @@ export function useTemplateLibrary(
   const taskWorkflowFiles = workflowFiles.filter(isTaskWorkflowTemplate);
 
   return {
-    workflowBuilder, workflowFiles, setWorkflowFiles, workflowPreview, setWorkflowPreview,
+    copySource, setCopySource, workflowBuilder, workflowFiles, setWorkflowFiles, workflowPreview, setWorkflowPreview,
     selectedPreviewWorkflowId, setSelectedPreviewWorkflowId, editedWorkflowNames,
     setEditedWorkflowNames, editingWorkflowId, setEditingWorkflowId, workflowImportStatus,
     setWorkflowImportStatus, visibleStoredWorkflowTemplates, visibleWorkflowTemplateCount,

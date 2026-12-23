@@ -1,11 +1,21 @@
-import { ForgeButton, ForgeInput, ForgeSelect } from "@forge/ui";
-import type { Dispatch, SetStateAction } from "react";
+import { StatusBadge, ForgeButton, ForgeInput, ForgeSelect } from "@forge/ui";
+import { getLocalCliPreset } from "@forge/core";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import type { DetectedLocalCli, LocalCliPermissionMode, ModelProviderKind } from "@forge/sdk";
-import { getProviderLabel, type EditorDraft } from "./model-config";
+import { getProviderLabel, switchCli, type EditorDraft } from "./model-config";
 import { ModelLogo } from "../../shared/components/ModelLogo";
 import { getModelSettingsForProviderChange, modelProviderOptions } from "./model-settings";
 
 const CONFIGURED_API_KEY_MASK = "••••••••";
+
+const cliGuides: Partial<Record<DetectedLocalCli["id"], string>> = {
+  claude: "https://code.claude.com/docs/en/setup",
+  codex: "https://developers.openai.com/codex/cli/",
+  opencode: "https://opencode.ai/docs/",
+  gemini: "https://geminicli.com/docs/get-started/installation/",
+  pi: "https://pi.dev/",
+  copilot: "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli"
+};
 
 type FieldProps = {
   editorDraft: EditorDraft;
@@ -14,12 +24,40 @@ type FieldProps = {
 };
 
 export function LocalCliFields({
+  busy, cliScanFailed, lastTest,
   editorDraft, setEditorDraft, isZh, effectiveLocalClis, detectingLocalClis, onRefreshLocalClis
 }: FieldProps & {
   effectiveLocalClis: DetectedLocalCli[];
   detectingLocalClis: boolean;
-  onRefreshLocalClis: () => Promise<void>;
+  onRefreshLocalClis: (id?: DetectedLocalCli["id"]) => Promise<void>;
+  cliScanFailed?: boolean;
+  busy: boolean;
+  lastTest?: { passed: boolean; time: number } | null;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const selected = effectiveLocalClis.find(cli => cli.id === editorDraft.localCliPreset);
+  const ready = effectiveLocalClis.filter(cli => cli.installed && cli.id !== "custom");
+  const custom = effectiveLocalClis.filter(cli => cli.id === "custom");
+  const missing = effectiveLocalClis.filter(cli => !cli.installed && cli.id !== "custom");
+  const hiddenCount = missing.filter(cli => cli !== selected).length;
+  const visible = [...ready, ...custom, ...missing.filter(cli => expanded || cli === selected)];
+  const preset = getLocalCliPreset(selected?.id);
+  const capabilities = [
+    preset && (preset.imageTransport === "prompt-path"
+      ? (isZh ? "图片路径（需工具能读取）" : "Image paths (requires file access)")
+      : (isZh ? "图片附件（需视觉模型）" : "Image attachments (requires vision)")),
+    preset?.readOnlyArgs && (isZh ? "只读分析" : "Read-only analysis"),
+    selected?.supportsModelFlag && (isZh ? "模型覆盖" : "Model override"),
+    selected?.supportsAutoApprove && (isZh ? "自动批准" : "Auto-approve"),
+    preset?.supportsSessionResume && (isZh ? "会话恢复" : "Session resume"),
+    preset?.streamProtocol && (isZh ? "流式事件" : "Streaming events")
+  ].filter(Boolean);
+  const issues = {
+    timeout: isZh ? "读取版本超时" : "Version check timed out",
+    start: isZh ? "无法启动程序，请检查运行环境" : "Could not start the executable. Check its runtime.",
+    exit: isZh ? "版本命令退出异常" : "Version command failed",
+    empty: isZh ? "版本命令没有返回内容" : "Version command returned no output"
+  };
   return (
     <div className="model-config-cli-fields" id="settings-local-cli">
       <div className="model-config-subrow">
@@ -28,7 +66,7 @@ export function LocalCliFields({
         </span>
         <ForgeButton
           variant="secondary"
-          disabled={detectingLocalClis}
+          disabled={busy || detectingLocalClis}
           onClick={() => void onRefreshLocalClis()}
           type="button"
         >
@@ -46,11 +84,12 @@ export function LocalCliFields({
         role="radiogroup"
         aria-label="Local CLI Presets"
       >
-        {effectiveLocalClis.map((cli) => {
+        {visible.map((cli) => {
           const isSelected = editorDraft.localCliPreset === cli.id;
           return (
             <ForgeButton variant="custom"
               aria-checked={isSelected}
+              disabled={busy}
               className={`local-cli-card${isSelected ? " is-selected" : ""}${
                 !cli.installed && cli.id !== "custom"
                   ? " is-missing"
@@ -58,32 +97,14 @@ export function LocalCliFields({
               }`}
               key={cli.id}
               onClick={() =>
-                setEditorDraft((current) =>
-                  current
-                    ? {
-                        ...current,
-                        localCliPreset: cli.id,
-                        name: current.nameManuallyEdited
-                          ? current.name
-                          : cli.name
-                      }
-                    : current
-                )
+                setEditorDraft(current => current && switchCli(current, cli))
               }
               role="radio"
               type="button"
             >
               <div className="local-cli-card-top">
                 <strong><ModelLogo brand={cli.id} />{cli.name}</strong>
-                <span
-                  className={`loop-pill ${
-                    cli.id === "custom"
-                      ? "tone-neutral"
-                      : cli.installed
-                        ? "tone-success"
-                        : "tone-muted"
-                  }`}
-                >
+                <StatusBadge showBeacon={false} tone={cli.id !== "custom" && cli.installed ? "success" : "neutral"}>
                   {cli.id === "custom"
                     ? isZh
                       ? "自定义"
@@ -95,24 +116,58 @@ export function LocalCliFields({
                       : isZh
                         ? "未检测到"
                         : "Not found"}
-                </span>
+                </StatusBadge>
               </div>
-              <span className="local-cli-desc">{cli.description}</span>
-              <code className="local-cli-path">
+              <code className="local-cli-path" data-forge-hint={cli.resolvedPath ?? cli.docsHint}>
                 {cli.resolvedPath || cli.docsHint}
               </code>
-              {cli.version ? (
-                <span className="local-cli-version">{cli.version}</span>
+              {cli.version || cli.versionIssue ? (
+                <span className="local-cli-version">{cli.versionIssue ? issues[cli.versionIssue] : cli.version}</span>
               ) : null}
             </ForgeButton>
           );
         })}
       </div>
 
+      {hiddenCount > 0 && (
+        <ForgeButton variant="ghost" size="sm" type="button" aria-expanded={expanded}
+          onClick={() => setExpanded(value => !value)}>
+          {expanded ? (isZh ? "收起未检测到的 CLI" : "Hide missing CLIs")
+            : (isZh ? "显示未检测到的 CLI" : "Show missing CLIs") + ` (${hiddenCount})`}
+        </ForgeButton>
+      )}
+      {cliScanFailed && <div role="alert" className="loop-inline-alert tone-danger">
+        {isZh ? "检测失败，请检查 Forge 服务后重试。" : "Scan failed. Check the Forge server and retry."}
+      </div>}
+      {selected && <div className="cli-selection-info">
+        <div className="model-config-subrow">
+          <strong>{selected.name}</strong>
+          {selected.id !== "custom" &&
+            <ForgeButton type="button" size="xs" disabled={busy || detectingLocalClis}
+              onClick={() => void onRefreshLocalClis(selected.id)}>
+              {isZh ? "仅检测此项" : "Rescan selected"}
+            </ForgeButton>}
+        </div>
+        {selected.resolvedPath && <code>{selected.resolvedPath}</code>}
+        {capabilities.length > 0 && <span>{capabilities.join(" · ")}</span>}
+        {!selected.installed && selected.id !== "custom" && !editorDraft.localCliCommandOverride.trim() && !cliScanFailed &&
+          <span>{isZh
+            ? `在 PATH、常用安装目录和 NVM 中未找到可执行文件。安装 ${selected.name} 后，运行 command -v ${selected.binary}，再重新检测或在下方填写完整路径。`
+            : `No executable in PATH, standard folders or NVM. Install ${selected.name}, run command -v ${selected.binary}, then rescan or enter its absolute path below. `}
+            {cliGuides[selected.id] && <a href={cliGuides[selected.id]} target="_blank" rel="noreferrer">
+              {isZh ? "安装指南" : "Installation guide"}
+            </a>}
+          </span>}
+        <span>{lastTest
+          ? [isZh ? "最近测试" : "Last test", new Date(lastTest.time).toLocaleTimeString(),
+            lastTest.passed ? (isZh ? "成功" : "Passed") : (isZh ? "失败" : "Failed")].join(" · ")
+          : isZh ? "本次尚未测试此配置" : "Not tested in this session"}</span>
+      </div>}
       <div className="settings-grid">
         <label>
           {isZh ? "权限模式" : "Permission mode"}
           <ForgeSelect
+            disabled={busy || selected?.supportsAutoApprove === false}
             onChange={(event) =>
               setEditorDraft((current) =>
                 current
@@ -124,7 +179,7 @@ export function LocalCliFields({
                   : current
               )
             }
-            value={editorDraft.localCliPermissionMode}
+            value={selected?.supportsAutoApprove === false ? "default" : editorDraft.localCliPermissionMode}
           >
             <option value="auto-approve">
               {isZh
@@ -139,6 +194,7 @@ export function LocalCliFields({
         <label>
           {isZh ? "可选模型覆盖" : "Optional model override"}
           <ForgeInput
+            disabled={busy || selected?.supportsModelFlag === false}
             onChange={(event) =>
               setEditorDraft((current) =>
                 current
@@ -164,6 +220,7 @@ export function LocalCliFields({
               ? "可执行文件路径覆盖（可选）"
               : "Binary path override (optional)"}
           <ForgeInput
+            disabled={busy}
             onChange={(event) =>
               setEditorDraft((current) =>
                 current
@@ -188,6 +245,7 @@ export function LocalCliFields({
         <label>
           {isZh ? "附加参数（可选）" : "Extra CLI args (optional)"}
           <ForgeInput
+            disabled={busy}
             onChange={(event) =>
               setEditorDraft((current) =>
                 current

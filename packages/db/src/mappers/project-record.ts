@@ -29,6 +29,7 @@ export function toWorkflowFileMetadata(row: WorkflowFileRow): WorkflowFileMetada
     name: row.name,
     nodeCount: row.nodeCount,
     definition: row.definition,
+    ...(row.projectId ? { projectId: row.projectId } : {}),
     templateType: row.templateType as WorkflowFileMetadata["templateType"],
     createdAt: row.createdAt
   };

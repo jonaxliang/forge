@@ -1,4 +1,8 @@
-import { ForgeButton, ForgeForm, ForgeInput, ForgeTextarea, StatusBadge } from "@forge/ui";
+import { useState } from "react";
+import { saveRequirementTemplate, type Requirement } from "@forge/sdk";
+import { parseWorkflowDefinition } from "../features/workflows/templates";
+import { WorkflowScope } from "../features/workflows/WorkflowTemplateForms";
+import { ForgeDialog, ForgeButton, ForgeForm, ForgeInput, ForgeTextarea, StatusBadge } from "@forge/ui";
 import { getNodeRunTone, isIdleStatus, StatusMascotMessage, MascotEmptyState } from "../shared/components/Feedback";
 import {
   getRequirementStatusLabel,
@@ -9,6 +13,46 @@ import { RequirementDetails } from "../features/requirements/RequirementDetails"
 import { getRequirementUnfinishedTaskCount } from "../features/tasks";
 import type { Workbench } from "./useWorkbench";
 import { requirementControls } from "./requirementControls";
+
+function SaveTemplate({ requirement, workbench }: { requirement: Requirement; workbench: Workbench }) {
+  const { t } = workbench.navigation;
+  const copy = t.workbench;
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const project = workbench.projects.selectedProject;
+  const [shared, setShared] = useState(!project?.workspacePath);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [saved, setSaved] = useState(false);
+  const snapshot = workbench.templates.snapshots.find(file => file.id === requirement.workflowFileId);
+  if (saved) return <span role="status">{copy.saved}</span>;
+  return <>
+    <ForgeButton type="button" onClick={() => { setShared(!project?.workspacePath); setOpen(true); }}>{copy.saveAs}</ForgeButton>
+    {open && <ForgeDialog open title={copy.saveAs} closeLabel={copy.close} onClose={() => setOpen(false)}>
+      <ForgeForm className="composer-form" onSubmit={async event => {
+        event.preventDefault();
+        if (busy) return;
+        setBusy(true);
+        try {
+          const file = await saveRequirementTemplate(requirement.id, {
+            workflowFileId: requirement.workflowFileId, name, shared
+          });
+          workbench.templates.setWorkflowFiles(files => [...files.filter(item => item.id !== file.id), file]);
+          setSaved(true);
+        } catch (error) {
+          setMessage(String(error));
+        } finally { setBusy(false); }
+      }}>
+        <p>{copy.templateHint}</p>
+        <p>{snapshot && parseWorkflowDefinition(snapshot.definition)?.nodes.map(node => node.id).join(" → ")}</p>
+        <label>{t.hero.nameLabel}<ForgeInput required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
+        <WorkflowScope t={t} project={project} shared={shared} onChange={setShared} />
+        {message && <p role="alert">{message}</p>}
+        <ForgeButton type="submit" variant="ember" disabled={busy || !name.trim()}>{copy.save}</ForgeButton>
+      </ForgeForm>
+    </ForgeDialog>}
+  </>;
+}
 
 export function RequirementsPage({ workbench }: { workbench: Workbench }) {
   const {
@@ -42,11 +86,11 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
           const linkedTasks = projectTasks.filter(
             (task) => task.requirementId === requirement.id
           );
-          const canPlanRequirement =
-            canPlanRequirementStatus(requirement.status) &&
-            linkedTasks.length === 0;
+          const loopActive = (requirement.workflowMode || requirement.autoLoop) &&
+            (requirement.loopStatus === "running" || requirement.loopStatus === "waiting_human");
+          const canStart = !loopActive && canPlanRequirementStatus(requirement.status) && !linkedTasks.length;
           const canViewDecompositionProgress =
-            requirement.status === "decomposing" && linkedTasks.length === 0;
+            !requirement.workflowMode && requirement.status === "decomposing" && linkedTasks.length === 0;
           const decompositionResult = decompositionResultByRequirementId.get(
             requirement.id
           );
@@ -129,13 +173,14 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                       >
                         {t.workspace.answerClarification}
                       </ForgeButton>
-                    ) : canPlanRequirement ? (
+                    ) : canStart ? (
                       <ForgeButton
-                        variant="secondary"
+                        variant={isEditingRequirement ? "secondary" : "ember"}
+                        disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                         onClick={() => openDecompositionDialog(requirement)}
                         type="button"
                       >
-                        {t.workspace.planRequirement}
+                        {t.workspace.startRequirement}
                       </ForgeButton>
                     ) : null}
                     {canViewDecompositionProgress ? (
@@ -147,10 +192,9 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                         {t.workspace.continueDecomposition}
                       </ForgeButton>
                     ) : null}
-                    {requirement.status !== "completed" ? (
-                      requirement.autoLoop &&
-                      (requirement.loopStatus === "running" ||
-                        requirement.loopStatus === "waiting_human") ? (
+                    {!canStart && requirement.status !== "completed" && (loopActive ||
+                      (!readyForAcceptance && !clarificationPrompt && requirement.status !== "decomposing")) ? (
+                      loopActive ? (
                         <ForgeButton
                           variant="secondary"
                           disabled={autoLoopBusyRequirementIds.has(requirement.id)}
@@ -159,23 +203,21 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                           }
                           type="button"
                         >
-                          {locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop"}
+                          {requirement.workflowMode ? t.workbench.pause : locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop"}
                         </ForgeButton>
                       ) : (
-                        <ForgeButton variant="ghost"
+                        <ForgeButton variant="secondary"
                           disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                           onClick={() =>
                             void handleStartRequirementAutoLoop(requirement.id)
                           }
                           type="button"
                         >
-                          {locale === "zh"
-                            ? "启动全自动 Loop"
-                            : "Start Auto-Loop"}
+                          {requirement.workflowMode ? (canGenerateTasks ? t.workbench.confirmPlan : t.workbench.start) : t.workspace.startAutoLoop}
                         </ForgeButton>
                       )
                     ) : null}
-                    {canGenerateTasks ? (
+                    {!requirement.workflowMode && canGenerateTasks ? (
                       <ForgeButton
                         variant="secondary"
                         onClick={() =>
@@ -213,6 +255,9 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                 <>
                   <div className="requirement-heading">
                     <h3>{requirement.title}</h3>
+                    {requirement.workflowMode && <p>{t.workbench[requirement.workflowMode]} {workbench.templates.snapshots
+                      .filter(file => file.id === requirement.workflowFileId)
+                      .map(file => parseWorkflowDefinition(file.definition)?.nodes.map(node => node.id).join(" → "))}</p>}
                     <StatusBadge tone={getNodeRunTone(requirement.status)}>
                       {getRequirementStatusLabel(t, requirement.status)}
                     </StatusBadge>
@@ -229,8 +274,10 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     ? renderDecompositionResultEditor(decompositionResult)
                     : null}
                   <div className="requirement-row-actions">
+                    {requirement.workflowMode === "dynamic" && requirement.status === "completed" &&
+                      <SaveTemplate requirement={requirement} workbench={workbench} />}
                     {hasWork && !clarificationPrompt && (
-                      <ForgeButton size="sm" onClick={() => {
+                      <ForgeButton onClick={() => {
                         if (readyForAcceptance) {
                           setRequirementAcceptanceDialogRequirementId(requirement.id);
                         } else {
@@ -253,13 +300,14 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                       >
                         {t.workspace.answerClarification}
                       </ForgeButton>
-                    ) : canPlanRequirement ? (
+                    ) : canStart ? (
                       <ForgeButton
-                        variant="secondary"
+                        variant={isEditingRequirement ? "secondary" : "ember"}
+                        disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                         onClick={() => openDecompositionDialog(requirement)}
                         type="button"
                       >
-                        {t.workspace.planRequirement}
+                        {t.workspace.startRequirement}
                       </ForgeButton>
                     ) : null}
                     {canViewDecompositionProgress ? (
@@ -271,10 +319,9 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                         {t.workspace.continueDecomposition}
                       </ForgeButton>
                     ) : null}
-                    {requirement.status !== "completed" ? (
-                      requirement.autoLoop &&
-                      (requirement.loopStatus === "running" ||
-                        requirement.loopStatus === "waiting_human") ? (
+                    {!canStart && requirement.status !== "completed" && (loopActive ||
+                      (!readyForAcceptance && !clarificationPrompt && requirement.status !== "decomposing")) ? (
+                      loopActive ? (
                         <ForgeButton
                           variant="secondary"
                           disabled={autoLoopBusyRequirementIds.has(requirement.id)}
@@ -283,23 +330,21 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                           }
                           type="button"
                         >
-                          {locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop"}
+                          {requirement.workflowMode ? t.workbench.pause : locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop"}
                         </ForgeButton>
                       ) : (
-                        <ForgeButton variant="ghost"
+                        <ForgeButton variant="secondary"
                           disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                           onClick={() =>
                             void handleStartRequirementAutoLoop(requirement.id)
                           }
                           type="button"
                         >
-                          {locale === "zh"
-                            ? "启动全自动 Loop"
-                            : "Start Auto-Loop"}
+                          {requirement.workflowMode ? (canGenerateTasks ? t.workbench.confirmPlan : t.workbench.start) : t.workspace.startAutoLoop}
                         </ForgeButton>
                       )
                     ) : null}
-                    {canGenerateTasks ? (
+                    {!requirement.workflowMode && canGenerateTasks ? (
                       <ForgeButton
                         variant="secondary"
                         onClick={() =>
@@ -313,7 +358,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                       </ForgeButton>
                     ) : null}
                     <ForgeButton
-                      variant="ghost"
+                      variant="secondary"
                       onClick={() => {
                         setEditedRequirementTitles((currentTitles) => ({
                           ...currentTitles,

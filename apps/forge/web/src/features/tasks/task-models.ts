@@ -1,3 +1,4 @@
+import { getLocalCliPreset } from "@forge/core";
 import { useMemo } from "react";
 import type { Task, DetectedLocalCli, ExecutionSettings, ExecutorType, TaskCollaborator } from "@forge/sdk";
 
@@ -59,12 +60,9 @@ export function useTaskModels(
           label: config.name,
           localCliPreset: preset,
           defaultModel: config.localCliModel,
-          supportsModel: cliInfo?.supportsModelFlag,
+          supportsModel: cliInfo?.supportsModelFlag ?? getLocalCliPreset(preset)?.supportsModelFlag,
           modelConfigId: config.id,
-          ready:
-            preset === "custom"
-              ? Boolean(config.localCliCommandOverride)
-              : Boolean(cliInfo?.installed),
+          ready: Boolean(config.localCliCommandOverride?.trim() || (preset !== "custom" && cliInfo?.installed)),
           sublabel:
             config.localCliModel ||
             cliInfo?.version ||

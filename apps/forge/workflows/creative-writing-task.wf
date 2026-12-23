@@ -1,0 +1,94 @@
+name: "创意写作模板"
+scope: task
+version: "1.1"
+inputs:
+  - id: task
+    type: task
+    required: true
+skills:
+  - id: drafting
+    ref: skill:creative-drafting
+  - id: revision
+    ref: skill:creative-revision
+  - id: editorial-review
+    ref: skill:editorial-review
+agents:
+  - id: writer
+    role: creative-writer
+  - id: editor
+    role: creative-editor
+  - id: reviewer
+    role: approval-reviewer
+artifacts:
+  - id: outline
+    type: outline
+    path: outline.md
+  - id: draft
+    type: draft
+    path: draft.md
+  - id: revision
+    type: draft
+    path: revision.md
+  - id: final
+    type: markdown
+    path: final.md
+nodes:
+  - id: outline
+    type: creative-outline
+    uses:
+      - skill:drafting
+    inputs:
+      - task
+    outputs:
+      - artifact: outline
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Outline names the creative premise, structure, and tone guardrails.
+      retryInstruction: Clarify premise, structure, or tone guardrails.
+  - id: draft
+    type: creative-draft
+    dependsOn: outline
+    uses:
+      - skill:drafting
+    inputs:
+      - artifact:outline
+    outputs:
+      - artifact: draft
+    exit:
+      maxRetries: 2
+      review: model
+      criteria:
+        - Draft follows the outline and preserves the requested voice.
+      retryInstruction: Revise for voice, structure, and completeness.
+  - id: revise
+    type: creative-revision
+    dependsOn: draft
+    uses:
+      - skill:revision
+    inputs:
+      - artifact:draft
+    outputs:
+      - artifact: revision
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Revision addresses clarity, pacing, and instruction fit.
+      retryInstruction: Revise against clarity, pacing, and requested constraints.
+  - id: approve
+    type: creative-approval
+    dependsOn: revise
+    uses:
+      - skill:editorial-review
+    inputs:
+      - artifact:revision
+    outputs:
+      - artifact: final
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Final output is ready for handoff with no unresolved editorial blockers.
+      retryInstruction: Resolve remaining editorial blockers before final handoff.

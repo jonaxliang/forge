@@ -1,0 +1,96 @@
+name: "调研写作模板"
+scope: task
+version: "1.1"
+inputs:
+  - id: task
+    type: task
+    required: true
+skills:
+  - id: research
+    ref: skill:research
+  - id: writing
+    ref: skill:writing
+  - id: editorial-review
+    ref: skill:editorial-review
+agents:
+  - id: researcher
+    role: researcher
+  - id: writer
+    role: writer
+  - id: editor
+    role: editor
+  - id: reviewer
+    role: reviewer
+artifacts:
+  - id: notes
+    type: markdown
+    path: notes.md
+  - id: outline
+    type: outline
+    path: outline.md
+  - id: draft
+    type: draft
+    path: draft.md
+  - id: editorial-review
+    type: markdown
+    path: editorial-review.md
+nodes:
+  - id: research
+    type: research
+    uses:
+      - skill:research
+    inputs:
+      - task
+    outputs:
+      - artifact: notes
+    exit:
+      maxRetries: 2
+      review: model
+      criteria:
+        - Notes include relevant evidence, source gaps, and constraints.
+      retryInstruction: Add missing evidence, caveats, or constraints.
+  - id: outline
+    type: writing-outline
+    dependsOn: research
+    uses:
+      - skill:writing
+    inputs:
+      - artifact:notes
+    outputs:
+      - artifact: outline
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Outline matches the audience, thesis, and required sections.
+      retryInstruction: Restructure the outline around the audience and thesis.
+  - id: draft
+    type: writing-draft
+    dependsOn: outline
+    uses:
+      - skill:writing
+    inputs:
+      - artifact:outline
+    outputs:
+      - artifact: draft
+    exit:
+      maxRetries: 2
+      review: model
+      criteria:
+        - Draft follows the outline and distinguishes evidence from interpretation.
+      retryInstruction: Revise the draft for structure, evidence, and clarity.
+  - id: edit
+    type: editorial-review
+    dependsOn: draft
+    uses:
+      - skill:editorial-review
+    inputs:
+      - artifact:draft
+    outputs:
+      - artifact: editorial-review
+    exit:
+      maxRetries: 1
+      review: model
+      criteria:
+        - Editorial review names required revisions or clears the draft.
+      retryInstruction: Make revision requests specific and actionable.

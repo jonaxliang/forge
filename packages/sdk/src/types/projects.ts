@@ -31,6 +31,8 @@ export type Project = {
 };
 
 export type CreateProjectRequest = {
+  shortId?: string;
+  createWorkspace?: boolean;
   name: string;
   artifactStorageMode: ArtifactStorageMode;
   dbStrategy: DbStrategy;
@@ -41,6 +43,7 @@ export type CreateProjectRequest = {
 };
 
 export type UpdateProjectRequest = {
+  createWorkspace?: boolean;
   taskDefaults?: ProjectTaskDefaults;
   name?: string;
   defaultExecutorType?: ExecutorType;

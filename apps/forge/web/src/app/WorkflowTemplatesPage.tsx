@@ -1,19 +1,46 @@
-import { ForgeButton, ForgeForm, ForgeInput } from "@forge/ui";
+import { useState } from "react";
+import { ForgeButton, ForgeButtonLink, StatusBadge, ForgeForm, ForgeInput, SegmentedControl } from "@forge/ui";
+import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
 import { defaultWorkflowTemplates } from "../features/workflows/default-workflow-templates";
-import { getWorkflowTemplateType, getWorkflowTemplateDisplayName } from "../features/workflows/templates";
+import { getWorkflowTemplateDisplayName, templateScope, templateScopeLabels } from "../features/workflows/templates";
 import type { Workbench } from "./useWorkbench";
+
+type TemplateScope = ReturnType<typeof templateScope>;
+
+function ScopeBadge({ scope, label }: { scope: TemplateScope; label: string }) {
+  return (
+    <span className="template-type-badge" data-scope={scope}>
+      <StatusBadge tone={scope === "builtin" ? "info" : "neutral"} showBeacon={false}>
+        {scope === "builtin" && <WorkspaceIcon name="artifacts" />}
+        {label}
+      </StatusBadge>
+    </span>
+  );
+}
 
 export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
   const {
     navigation: { t },
     templates: {
       setSelectedPreviewWorkflowId, editedWorkflowNames, setEditedWorkflowNames, editingWorkflowId,
-      setEditingWorkflowId, visibleStoredWorkflowTemplates, visibleWorkflowTemplateCount,
-      visibleWorkflowNodeCount
+      setEditingWorkflowId, visibleStoredWorkflowTemplates, setCopySource
     },
     sync: { handleOpenWorkflowTemplateDialog },
     workflowActions: { handleUpdateWorkflowFile }
   } = workbench;
+
+  const [filter, setFilter] = useState<"all" | TemplateScope>("all");
+  const labels = { all: t.workbench.allScopes, ...templateScopeLabels(t) };
+  const builtins = filter === "all" || filter === "builtin" ? defaultWorkflowTemplates : [];
+  const stored = visibleStoredWorkflowTemplates.filter(item => filter === "all" || templateScope(item) === filter);
+  const visibleWorkflowTemplateCount = builtins.length + stored.length;
+  const visibleWorkflowNodeCount = builtins.reduce((n, item) => n + item.workflow.nodes.length, 0)
+    + stored.reduce((n, item) => n + item.nodeCount, 0);
+  function openImport(source = "") {
+    setCopySource(source);
+    setFilter("all");
+    handleOpenWorkflowTemplateDialog("import");
+  }
 
   return (
     <section
@@ -26,14 +53,14 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
         </div>
         <div className="template-page-actions">
           <ForgeButton variant="ember"
-            onClick={() => handleOpenWorkflowTemplateDialog("new")}
+            onClick={() => { setFilter("all"); handleOpenWorkflowTemplateDialog("new"); }}
             type="button"
           >
             {t.templatePage.newWorkflow}
           </ForgeButton>
           <ForgeButton
             variant="secondary"
-            onClick={() => handleOpenWorkflowTemplateDialog("import")}
+            onClick={() => openImport()}
             type="button"
           >
             {t.templatePage.importWorkflow}
@@ -43,11 +70,25 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
       <section className="template-library-panel template-library-panel-thin">
         <div className="template-library-summary">
           <h3>{t.templatePage.libraryTitle}</h3>
+          <SegmentedControl<"all" | TemplateScope>
+            aria-label={t.workbench.filterScope}
+            className="template-scope-filter"
+            tone="ember"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: labels.all },
+              { value: "builtin", label: labels.builtin, icon: <WorkspaceIcon name="artifacts" /> },
+              { value: "global", label: labels.global },
+              { value: "project", label: labels.project }
+            ]}
+          />
           <span>{t.templatePage.totalTemplates} {visibleWorkflowTemplateCount}</span>
           <span>{t.templatePage.totalWorkflowNodes} {visibleWorkflowNodeCount}</span>
         </div>
         <div className="template-card-list template-thin-list">
-          {defaultWorkflowTemplates.map((template) => (
+          {!visibleWorkflowTemplateCount && <p className="form-helper">{t.workbench.emptyScope}</p>}
+          {builtins.map((template) => (
               <article
                 className="template-card template-thin-row"
                 key={template.key}
@@ -68,11 +109,14 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                       template.workflow.nodes.length
                     )}
                   </span>
-                  <span className="template-type-badge">
-                    {t.templatePage.templateTypeLabels.builtin}
-                  </span>
+                  <ScopeBadge scope="builtin" label={labels.builtin} />
                 </div>
                 <div className="template-row-actions">
+                  <ForgeButton variant="secondary" onClick={() => openImport(template.source)}>{t.workbench.copyWorkflow}</ForgeButton>
+                  <ForgeButtonLink download={template.workflow.name + ".wf"}
+                    href={"data:text/plain;charset=utf-8," + encodeURIComponent(template.source)}>
+                    {t.workbench.exportWorkflow}
+                  </ForgeButtonLink>
                   <ForgeButton
                     variant="secondary"
                     onClick={() => {
@@ -85,16 +129,13 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                 </div>
               </article>
             ))}
-          {visibleStoredWorkflowTemplates.map((workflowFile) => {
+          {stored.map((workflowFile) => {
               const isEditing = editingWorkflowId === workflowFile.id;
               const displayName = getWorkflowTemplateDisplayName(
                 t,
                 workflowFile
               );
-              const templateType =
-                t.templatePage.templateTypeLabels[
-                  getWorkflowTemplateType(workflowFile)
-                ];
+              const scope = templateScope(workflowFile);
               return (
                 <article
                   className="template-card template-thin-row"
@@ -103,15 +144,14 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                   <div className="template-row-main">
                     <div className="template-row-title">
                       <h3>{displayName}</h3>
+                      {workflowFile.filename && <p>{workflowFile.filename}</p>}
                     </div>
                     <span className="template-node-count">
                       {t.templatePage.templateSummary(
                         workflowFile.nodeCount
                       )}
                     </span>
-                    <span className="template-type-badge">
-                      {templateType}
-                    </span>
+                    <ScopeBadge scope={scope} label={labels[scope]} />
                   </div>
                   {isEditing ? (
                     <ForgeForm
@@ -162,14 +202,19 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                     </ForgeForm>
                   ) : (
                     <div className="template-row-actions">
-                      <ForgeButton
+                      <ForgeButtonLink download={workflowFile.name + ".wf"}
+                        href={"data:application/json;charset=utf-8," + encodeURIComponent(workflowFile.definition)}>
+                        {t.workbench.exportWorkflow}
+                      </ForgeButtonLink>
+                      <ForgeButton variant="secondary" onClick={() => openImport(workflowFile.definition)}>{t.workbench.copyWorkflow}</ForgeButton>
+                      {workflowFile.templateType !== "builtin" && <ForgeButton
                         aria-label={`${t.templatePage.editWorkflowAria} ${workflowFile.name}`}
                         variant="secondary"
                         onClick={() => setEditingWorkflowId(workflowFile.id)}
                         type="button"
                       >
                         {t.templatePage.editWorkflow}
-                      </ForgeButton>
+                      </ForgeButton>}
                       <ForgeButton
                         aria-label={`${t.templatePage.previewWorkflow} ${workflowFile.name}`}
                         variant="secondary"

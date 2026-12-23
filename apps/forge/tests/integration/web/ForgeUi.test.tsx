@@ -94,7 +94,7 @@ describe("@forge/ui signature components & Task Mode integration", () => {
     expect(html).toContain("is-pulsing");
   });
 
-  it("deduplicates CLI errorMessage between chat diagnostic and ExecutionReceipt in failed Task Mode threads", () => {
+  function renderThread(scenario: "failed" | "quick" | "plan" | "queued") {
     const errorMsg =
       "Local CLI \"Codex CLI\" failed (exit 2): error: unexpected argument '--full-auto' found";
     const task = {
@@ -138,6 +138,10 @@ describe("@forge/ui signature components & Task Mode integration", () => {
           errorMessage: errorMsg,
           finishedAt: "2026-12-21T11:03:00.100Z",
           id: "ndr_fail",
+          trace: [{
+            id: "routing:1", kind: "status" as const, status: "failed" as const,
+            title: "Execute task with Codex CLI · standard / balanced · Local CLI · Codex CLI · powerful"
+          }],
           nodeId: "execute",
           output: null,
           reviewFeedback: null,
@@ -166,7 +170,23 @@ describe("@forge/ui signature components & Task Mode integration", () => {
       }
     };
 
-    const html = renderToStaticMarkup(
+    const success = scenario !== "failed";
+    const selectedTask = success ? {
+      ...task, status: "pending_acceptance" as const,
+      execution: {
+        ...task.execution,
+        strategy: scenario === "plan" ? "plan" as const : "quick" as const,
+        pending: scenario === "queued" ? ["next"] : []
+      }
+    } : task;
+    const completed = {
+      workflowRun: { ...run.workflowRun, id: "latest", status: "succeeded" as const },
+      nodeRuns: run.nodeRuns.map(node => ({
+        ...node, id: "reply", workflowRunId: "latest", errorMessage: null,
+        output: "Latest answer", status: "succeeded" as const, trace: []
+      }))
+    };
+    return renderToStaticMarkup(
       <TaskModeWorkspace
         executionSettings={null}
         localClis={[
@@ -183,7 +203,7 @@ describe("@forge/ui signature components & Task Mode integration", () => {
             version: "0.178"
           }
         ]}
-        locale="zh"
+        locale={scenario === "plan" ? "en" : "zh"}
         onCreateProject={vi.fn()}
         onOpenSettings={vi.fn()}
         onTaskCreated={vi.fn()}
@@ -201,11 +221,32 @@ describe("@forge/ui signature components & Task Mode integration", () => {
           name: "Demo",
           updatedAt: "2026-12-21T00:00:00.000Z"
         }}
-        tasks={[task]}
-        workflowRunsByTaskId={{ tsk_fail: [run] }}
+        tasks={[selectedTask]}
+        workflowRunsByTaskId={{ tsk_fail: success ? [run, completed] : [run] }}
       />
     );
+  }
 
+  it("attaches only one collapsed quick disclosure to the latest reply", () => {
+    const html = renderThread("quick");
+    expect(html.match(/class="task-run-details"/g)).toHaveLength(1);
+    expect(html).toMatch(/Latest answer<\/p>\s*<\/div><\/div><details class="task-run-details"/);
+    expect(html).toContain("执行详情");
+    expect(html).not.toContain("不含首次执行");
+    expect(html).not.toContain("forge-receipt");
+  });
+
+  it("keeps other strategies separate and queued actions visible", () => {
+    const html = renderThread("plan");
+    expect(html).toContain("Run details");
+    expect(html).toContain('class="task-run-details"');
+    const queued = renderThread("queued");
+    expect(queued).toContain("继续执行");
+    expect(queued).not.toContain("task-run-details");
+  });
+
+  it("deduplicates CLI errorMessage between chat diagnostic and ExecutionReceipt in failed Task Mode threads", () => {
+    const html = renderThread("failed");
     // Uses IconButton (not .button-secondary padding) for More actions
     expect(html).toContain('data-testid="task-more-actions"');
     expect(html).toContain("forge-icon-btn");
@@ -214,8 +255,10 @@ describe("@forge/ui signature components & Task Mode integration", () => {
     // Uses DiagnosticCallout + ExecutionReceipt without repeating error text twice
     expect(html).toContain("forge-diagnostic");
     expect(html).toContain("forge-receipt");
-    expect(html).toContain("工位回执");
-    expect(html).toContain("带日志修复");
+    expect(html).toContain("执行摘要");
+    expect(html).toContain("根据日志修复");
+    expect(html).toContain("将失败原因和验证日志发给模型");
+    expect(html).toContain("Codex CLI · 常规任务 · 均衡 · 强力档");
     expect(html.split("--full-auto").length - 1).toBe(1);
   });
 
@@ -281,7 +324,7 @@ describe("@forge/ui signature components & Task Mode integration", () => {
       />
     );
 
-    expect(html).toContain("工程闭环");
+    expect(html).toContain("执行并验证");
     expect(html.match(/role="tooltip"/g)).toHaveLength(6);
     expect(html).toContain("不含首次执行");
     expect(html).toContain("输入 Token");

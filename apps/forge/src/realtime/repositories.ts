@@ -6,6 +6,8 @@ export function createRealtimeTaskRepository(
   publish: (event: RealtimeEvent) => void
 ): TaskRepository {
   return {
+    saveImage: repository.saveImage,
+    getImage: repository.getImage,
     async acceptDelivery(input) {
       const result = await repository.acceptDelivery(input);
       if (result) {

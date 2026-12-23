@@ -338,7 +338,9 @@ describe("P0 & P2 Web UI components", () => {
     expect(emptyHtml).toContain("执行策略，快速执行");
     expect(emptyHtml).toContain("Claude Code");
     expect(emptyHtml).toContain("更多设置");
-    expect(emptyHtml).not.toContain("工程闭环");
+    expect(emptyHtml).not.toContain("执行并验证");
+    expect(emptyHtml).toContain("添加图片");
+    expect(emptyHtml).toContain("进行中");
     expect(emptyHtml).toContain('data-testid="agent-picker"');
     expect(emptyHtml).not.toContain("Agent 协作方式");
     expect(emptyHtml).not.toContain("codex-model-pills");

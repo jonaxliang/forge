@@ -425,18 +425,14 @@ input.forge-number {
 .forge-status-badge {
   --badge-fg: var(--forge-neutral-fg, #c2c6d4);
   --badge-bg: rgba(255, 255, 255, 0.06);
-  --badge-border: rgba(255, 255, 255, 0.14);
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 22px;
   min-height: 22px;
-  padding: 0 8px 0 6px;
+  padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid var(--badge-border);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, transparent 100%),
-    var(--badge-bg);
+  background: var(--badge-bg);
   color: var(--badge-fg);
   font-size: 11.5px;
   font-weight: 650;
@@ -444,41 +440,43 @@ input.forge-number {
   line-height: 1;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
+}
+
+.forge-status-badge__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .forge-status-badge--success {
   --badge-fg: #4be172;
   --badge-bg: rgba(48, 209, 88, 0.12);
-  --badge-border: rgba(48, 209, 88, 0.30);
 }
 
 .forge-status-badge--info {
   --badge-fg: #76d8ff;
   --badge-bg: rgba(100, 210, 255, 0.12);
-  --badge-border: rgba(100, 210, 255, 0.30);
 }
 
 .forge-status-badge--warning {
   --badge-fg: #ffdf38;
   --badge-bg: rgba(255, 214, 10, 0.12);
-  --badge-border: rgba(255, 214, 10, 0.30);
 }
 
 .forge-status-badge--danger {
   --badge-fg: #ff6961;
   --badge-bg: rgba(255, 69, 58, 0.13);
-  --badge-border: rgba(255, 69, 58, 0.34);
 }
 
 .forge-status-badge--ember {
   --badge-fg: #ff9a5c;
   --badge-bg: rgba(255, 107, 26, 0.14);
-  --badge-border: rgba(255, 107, 26, 0.38);
 }
 
 /* --- 2. Machined Buttons & Tactile Square Icon Keycaps --- */
+
+a.forge-btn { text-decoration: none; }
 
 button.forge-btn,
 .forge-btn {
@@ -490,7 +488,10 @@ button.forge-btn,
   font-family: inherit;
   font-weight: 600;
   letter-spacing: -0.008em;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
   cursor: pointer;
   user-select: none;
   transition:
@@ -502,7 +503,7 @@ button.forge-btn,
 
 button.forge-btn--xs,
 .forge-btn--xs {
-  height: 26px;
+  height: auto;
   min-height: 26px;
   padding: 0 9px;
   border-radius: 8px;
@@ -511,7 +512,7 @@ button.forge-btn--xs,
 
 button.forge-btn--sm,
 .forge-btn--sm {
-  height: 30px;
+  height: auto;
   min-height: 30px;
   padding: 0 11px;
   border-radius: 9px;
@@ -520,7 +521,7 @@ button.forge-btn--sm,
 
 button.forge-btn--md,
 .forge-btn--md {
-  height: 36px;
+  height: auto;
   min-height: 36px;
   padding: 0 14px;
   border-radius: 10px;
@@ -548,6 +549,7 @@ button.forge-btn--ember:hover:not(:disabled),
     0 6px 18px rgba(255, 107, 26, 0.34);
 }
 
+button.forge-btn--danger,
 button.forge-btn--secondary,
 .forge-btn--secondary {
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -598,19 +600,40 @@ button.forge-btn--ghost:hover:not(:disabled),
 }
 
 button.forge-btn--danger,
-.forge-btn--danger {
-  border: 1px solid rgba(255, 69, 58, 0.34);
-  background: rgba(255, 69, 58, 0.12);
-  color: #ff7b73;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+button.forge-icon-btn.forge-icon-btn--danger {
+  color: #ff8982;
 }
 
 button.forge-btn--danger:hover:not(:disabled),
-.forge-btn--danger:hover:not(:disabled) {
-  border-color: rgba(255, 69, 58, 0.58);
-  background: rgba(255, 69, 58, 0.22);
-  color: #ffffff;
+button.forge-icon-btn.forge-icon-btn--danger:hover:not(:disabled) {
+  border-color: var(--forge-danger-border);
+  background: var(--forge-danger-bg);
+  color: #ffaaa5;
   box-shadow: none;
+}
+
+button.forge-btn--danger-confirm {
+  border: 1px solid #ff8982;
+  background: #ff736b;
+  color: #260806;
+  box-shadow: var(--forge-specular-top);
+}
+
+button.forge-btn--danger-confirm:hover:not(:disabled) {
+  border-color: #ffaaa5;
+  background: #ff8982;
+  color: #260806;
+  box-shadow: none;
+}
+
+a.forge-btn:focus-visible,
+button:is(.forge-btn, .forge-icon-btn):focus-visible {
+  outline: 2px solid var(--forge-accent);
+  outline-offset: 2px;
+}
+
+button:is(.forge-btn, .forge-icon-btn):active:not(:disabled) {
+  box-shadow: inset 0 0 0 100px rgb(0 0 0 / 12%);
   transform: none;
 }
 
@@ -635,11 +658,8 @@ button.forge-btn--danger:hover:not(:disabled),
   min-width: 0;
 }
 
-/* Square IconButton Keycap — immune to .button-secondary padding overrides */
-button.forge-icon-btn,
-button.button-secondary.forge-icon-btn,
-button.button-secondary.settings-icon-button,
-button.button-secondary.codex-more-btn {
+/* Square icon buttons */
+button.forge-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -657,8 +677,7 @@ button.button-secondary.codex-more-btn {
   cursor: pointer;
 }
 
-button.forge-icon-btn--sm,
-button.button-secondary.codex-more-btn {
+button.forge-icon-btn--sm {
   width: 32px;
   min-width: 32px;
   height: 32px;
@@ -666,8 +685,7 @@ button.button-secondary.codex-more-btn {
   border-radius: 9px;
 }
 
-button.forge-icon-btn--md,
-button.button-secondary.settings-icon-button {
+button.forge-icon-btn--md {
   width: 36px;
   min-width: 36px;
   height: 36px;
@@ -680,9 +698,7 @@ button.forge-icon-btn--ghost {
   box-shadow: none;
 }
 
-button.forge-icon-btn:hover:not(:disabled),
-button.button-secondary.settings-icon-button:hover:not(:disabled),
-button.button-secondary.codex-more-btn:hover:not(:disabled) {
+button.forge-icon-btn:hover:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.26);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, transparent 100%),
@@ -693,9 +709,7 @@ button.button-secondary.codex-more-btn:hover:not(:disabled) {
 
 button.forge-icon-btn.is-active,
 button.forge-icon-btn[aria-expanded="true"],
-button.forge-icon-btn[aria-current="page"],
-button.button-secondary.settings-icon-button[aria-current="page"],
-button.button-secondary.codex-more-btn.is-open {
+button.forge-icon-btn[aria-current="page"] {
   border-color: rgba(255, 107, 26, 0.48);
   background:
     linear-gradient(180deg, rgba(255, 107, 26, 0.20) 0%, rgba(255, 107, 26, 0.08) 100%),
@@ -706,10 +720,7 @@ button.button-secondary.codex-more-btn.is-open {
     0 0 0 1px rgba(255, 107, 26, 0.14);
 }
 
-button.forge-icon-btn svg,
-button.button-secondary.settings-icon-button svg,
-button.button-secondary.codex-more-btn svg,
-.forge-icon-svg {
+button.forge-icon-btn svg {
   width: 16px;
   height: 16px;
   min-width: 16px;
@@ -723,6 +734,7 @@ button.button-secondary.codex-more-btn svg,
 .forge-segmented {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   gap: 3px;
   padding: 3px;
   border-radius: 12px;
@@ -750,6 +762,10 @@ button.button-secondary.codex-more-btn svg,
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   min-height: 30px;
   padding: 0 12px;
   border-radius: 9px;

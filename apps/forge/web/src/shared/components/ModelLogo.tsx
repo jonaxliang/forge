@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 const modelLogos = new Map([
+  ["dsh", "deepseek"],
+  ["pi", "pi"], ["trae", "trae"], ["copilot", "githubcopilot"],
   ["codex", "codex"], ["claude", "claude"], ["opencode", "opencode"],
   ["agy", "antigravity"], ["gemini", "gemini"], ["cursor", "cursor"],
   ["anthropic", "claude"], ["google", "gemini"], ["deepseek", "deepseek"],

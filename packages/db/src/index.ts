@@ -26,6 +26,7 @@ export * from "./domain.js";
 export { createInstanceCoordinator, type InstanceCoordinator } from "./instance-coordinator.js";
 export * from "./model-providers.js";
 export type * from "./contracts.js";
+export { retireWorkflowTemplates } from "./repositories/workflow-migration.js";
 export { TaskGenerationConflictError } from "./repositories/task-repository.js";
 
 export function createDatabaseStatus(): DatabaseStatus {

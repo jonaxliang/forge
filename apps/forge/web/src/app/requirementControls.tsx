@@ -43,7 +43,7 @@ export function requirementControls(
     return (
       <>
         {requirement.status !== "init" && (
-          <ForgeButton variant="ghost" disabled={busy}
+          <ForgeButton variant="secondary" disabled={busy}
             data-forge-hint={busy ? t.workspace.requirementBusy : t.workspace.resetRequirementConfirmTitle}
             onClick={() => setPendingRequirementAction({ kind: "reset", requirementId: requirement.id })}>
             {t.workspace.resetRequirement}

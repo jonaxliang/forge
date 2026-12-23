@@ -13,6 +13,7 @@ export {
 } from "./primitives.js";
 export {
   ForgeButton,
+  ForgeButtonLink,
   IconButton,
   MoreHorizontalIcon,
   type ForgeButtonProps,

@@ -426,8 +426,7 @@ export function GitChangesPanel({
         </div>
         <div className="git-changes-header-actions">
           {gitStatus?.isGitRepo && files.length > 0 ? (
-            <ForgeButton variant="custom"
-              className="button-secondary git-mini-btn is-danger"
+            <ForgeButton variant="danger" size="xs"
               disabled={isReverting || isCommitting}
               onClick={() => setConfirmRevertTarget("ALL")}
               type="button"
@@ -435,8 +434,7 @@ export function GitChangesPanel({
               {isZh ? "全部回滚" : "Revert all"}
             </ForgeButton>
           ) : null}
-          <ForgeButton variant="custom"
-            className="button-secondary git-mini-btn"
+          <ForgeButton variant="secondary" size="xs"
             disabled={isLoading}
             onClick={onRefresh}
             type="button"
@@ -449,9 +447,8 @@ export function GitChangesPanel({
                 ? "刷新"
                 : "Refresh"}
           </ForgeButton>
-          <ForgeButton variant="custom"
+          <ForgeButton variant="secondary" size="xs"
             aria-label={isZh ? "收起变更面板" : "Close changes panel"}
-            className="button-secondary git-mini-btn"
             onClick={onClose}
             type="button"
           >
@@ -492,8 +489,7 @@ export function GitChangesPanel({
                 type="text"
                 value={newBranchName}
               />
-              <ForgeButton variant="custom"
-                className="git-mini-btn"
+              <ForgeButton variant="ember" size="xs"
                 disabled={isSwitchingBranch || !newBranchName.trim()}
                 type="submit"
               >
@@ -522,8 +518,7 @@ export function GitChangesPanel({
                 : `Revert changes in "${confirmRevertTarget}"? This cannot be undone.`}
           </p>
           <div className="git-revert-confirm-actions">
-            <ForgeButton variant="custom"
-              className="project-manager-confirm-danger-btn"
+            <ForgeButton variant="danger-confirm"
               disabled={isReverting}
               onClick={() => void handleConfirmRevert()}
               type="button"
@@ -629,8 +624,7 @@ export function GitChangesPanel({
                 type="text"
                 value={commitMessage}
               />
-              <ForgeButton variant="custom"
-                className="button-secondary git-mini-btn"
+              <ForgeButton variant="secondary" size="xs"
                 disabled={isCommitting}
                 onClick={handleDraftCommitMessage}
                 data-forge-hint={
@@ -657,8 +651,8 @@ export function GitChangesPanel({
                     ? `全选文件 (${selectedCommitFiles.length}/${files.length})`
                     : `Select all (${selectedCommitFiles.length}/${files.length})`}
               </ForgeButton>
-              <ForgeButton variant="custom"
-                className="git-commit-submit-btn git-mini-btn"
+              <ForgeButton variant="ember" size="xs"
+                className="git-commit-submit-btn"
                 data-testid="git-commit-submit"
                 disabled={
                   isCommitting ||

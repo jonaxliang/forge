@@ -30,12 +30,6 @@
   gap: 10px;
 }
 
-.workspace-actions .new-requirement {
-  gap: 6px;
-  color: #ffffff;
-  min-height: 38px;
-}
-
 .workspace-main .section-heading-with-action {
   align-items: center;
 }
@@ -498,38 +492,6 @@ button.linked-tasks {
 }
 
 /* Pills, Alerts & Attention Inbox */
-
-.loop-pill.tone-success {
-  background: var(--forge-success-bg);
-  color: var(--forge-success-fg);
-}
-
-.loop-pill.tone-info {
-  background: var(--forge-info-bg);
-  color: var(--forge-info-fg);
-}
-
-.loop-pill.tone-warning {
-  background: var(--forge-warning-bg);
-  color: var(--forge-warning-fg);
-}
-
-.loop-pill.tone-danger {
-  background: var(--forge-danger-bg);
-  color: var(--forge-danger-fg);
-}
-
-.loop-pill.tone-accent {
-  background: var(--forge-accent-soft);
-  border: 1px solid var(--forge-accent-border);
-  color: #ffb085;
-}
-
-.loop-pill.tone-neutral,
-.loop-pill.tone-muted {
-  background: var(--forge-neutral-bg);
-  color: var(--forge-neutral-fg);
-}
 
 .loop-inline-alert {
   border: 1px solid var(--forge-border-default);

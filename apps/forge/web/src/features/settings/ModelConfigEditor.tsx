@@ -1,4 +1,4 @@
-import { ForgeButton, ForgeCheckbox, ForgeForm, ForgeInput } from "@forge/ui";
+import { StatusBadge, ForgeButton, ForgeCheckbox, ForgeForm, ForgeInput } from "@forge/ui";
 import type { DetectedLocalCli } from "@forge/sdk";
 import { getCliPresetLabel, getProviderLabel } from "./model-config";
 import type { useModelEditor } from "./use-model-editor";
@@ -9,11 +9,12 @@ type ModelConfigEditorProps = {
   isZh: boolean;
   effectiveLocalClis: DetectedLocalCli[];
   detectingLocalClis: boolean;
-  onRefreshLocalClis: () => Promise<void>;
+  cliScanFailed?: boolean;
+  onRefreshLocalClis: (id?: DetectedLocalCli["id"]) => Promise<void>;
 };
 
 export function ModelConfigEditor({
-  editor, isZh, effectiveLocalClis, detectingLocalClis, onRefreshLocalClis
+  editor, isZh, effectiveLocalClis, detectingLocalClis, onRefreshLocalClis, cliScanFailed
 }: ModelConfigEditorProps) {
   const {
     editorDraft, setEditorDraft, editorAlert, setEditorAlert, editorBusy,
@@ -70,6 +71,7 @@ export function ModelConfigEditor({
               aria-label={isZh ? "模型连接方式" : "Model connection type"}
             >
               <ForgeButton variant="custom"
+                disabled={Boolean(editorBusy)}
                 aria-checked={editorDraft.kind === "local-cli"}
                 className={`model-config-kind-option${
                   editorDraft.kind === "local-cli" ? " is-selected" : ""
@@ -98,11 +100,12 @@ export function ModelConfigEditor({
                 <strong>{isZh ? "本机 CLI（免 API Key）" : "Local CLI (No Key)"}</strong>
                 <span>
                   {isZh
-                    ? "使用本机已登录的 Claude Code、Codex、OpenCode、Antigravity 等"
-                    : "Use installed Claude Code, Codex, OpenCode, Antigravity, Gemini, or custom CLI"}
+                    ? "检测本机已安装的 CLI 或填写自定义命令"
+                    : "Detect installed CLIs or enter a custom command"}
                 </span>
               </ForgeButton>
               <ForgeButton variant="custom"
+                disabled={Boolean(editorBusy)}
                 aria-checked={editorDraft.kind === "model-api"}
                 className={`model-config-kind-option${
                   editorDraft.kind === "model-api" ? " is-selected" : ""
@@ -135,11 +138,7 @@ export function ModelConfigEditor({
             </div>
           ) : (
             <div className="model-config-editing-kind">
-              <span
-                className={`loop-pill ${
-                  editorDraft.kind === "local-cli" ? "tone-info" : "tone-neutral"
-                }`}
-              >
+              <StatusBadge showBeacon={false}>
                 {editorDraft.kind === "local-cli"
                   ? isZh
                     ? "本机 CLI（免 Key）"
@@ -147,7 +146,7 @@ export function ModelConfigEditor({
                   : isZh
                     ? "模型 API（API Key）"
                     : "Model API"}
-              </span>
+              </StatusBadge>
             </div>
           )}
 
@@ -181,8 +180,11 @@ export function ModelConfigEditor({
 
           {editorDraft.kind === "local-cli" ? (
             <LocalCliFields
+              busy={Boolean(editorBusy)}
+              cliScanFailed={cliScanFailed}
+              lastTest={editor.lastTest}
               editorDraft={editorDraft}
-              setEditorDraft={setEditorDraft}
+              setEditorDraft={update => { setEditorAlert(null); setEditorDraft(update); }}
               isZh={isZh}
               effectiveLocalClis={effectiveLocalClis}
               detectingLocalClis={detectingLocalClis}

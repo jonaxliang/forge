@@ -16,6 +16,7 @@ import { GitChangesPanel, renderColorizedDiff } from "../workspace";
 import { TaskThreadHeader } from "./TaskThreadHeader";
 import { TaskModelSwitcher, useTaskModelSwitcher } from "./TaskModelSwitcher";
 import { TaskWorkspaceBar } from "./TaskWorkspaceBar";
+import { useTaskImages } from "./TaskImages";
 import { TaskFollowUp } from "./TaskFollowUp";
 import { useTaskModels } from "./task-models";
 import { Automations } from "./Automations";
@@ -93,6 +94,7 @@ export function TaskModeWorkspace({
   });
 
   const [followUpFeedback, setFollowUpFeedback] = useDraft(scope + ":feedback:" + selectedTaskId);
+  const followUpImages = useTaskImages(scope + ":feedback:" + selectedTaskId);
 
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState<TaskNotice>(null);
@@ -247,10 +249,13 @@ export function TaskModeWorkspace({
     setNotice(null);
   }
 
-  async function handleRunTask(task: Task, feedback?: string, consume = false) {
+  async function handleRunTask(task: Task, feedback?: string, consume = false, fromComposer = false) {
     setTaskBusy(task.id, true);
     setNotice(null);
     try {
+      if (fromComposer && project) {
+        feedback = await followUpImages.attach(project.id, feedback?.trim() || (isZh ? "请分析附图" : "Analyze the attached images"));
+      }
       const started = consume
         ? await submitTaskFeedback(task.id, { consumePending: true })
         : feedback
@@ -263,7 +268,8 @@ export function TaskModeWorkspace({
           workflowRun: started.workflowRun
         }]);
       }
-      if (feedback && feedback === followUpFeedback) {
+      if (fromComposer) {
+        followUpImages.update([]);
         setFollowUpFeedback("");
       }
     } catch (error) {
@@ -501,6 +507,7 @@ export function TaskModeWorkspace({
                 </TaskConversation>
 
                 <TaskFollowUp
+                  images={followUpImages}
                   selectedTask={selectedTask}
                   latestRun={latestRun}
                   busy={busyTaskIds.has(selectedTask.id)}
@@ -509,7 +516,7 @@ export function TaskModeWorkspace({
                   followUpFeedback={followUpFeedback}
                   setFollowUpFeedback={setFollowUpFeedback}
                   openTaskModelDialog={editor.openTaskModelDialog}
-                  handleRunTask={handleRunTask}
+                  handleRunTask={(task, text) => handleRunTask(task, text, false, true)}
                   handleCancelRun={handleCancelRun}
                 />
               </div>

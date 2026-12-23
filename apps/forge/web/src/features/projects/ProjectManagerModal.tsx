@@ -1,10 +1,11 @@
-import { ForgeButton, ForgeForm, ForgeInput } from "@forge/ui";
+import { StatusBadge, ForgeButton, ForgeForm, ForgeInput } from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Project, Requirement, Task } from "@forge/sdk";
-import type { Locale } from "../../i18n";
+import { getMessages, type Locale } from "../../i18n";
 import { WorkspaceDirectoryDialog } from "../workspace";
+import { ProjectIdField, readProjectId } from "./ProjectIdField";
 
 export type ProjectStats = {
   totalTasks: number;
@@ -23,11 +24,12 @@ export type ProjectManagerModalProps = {
   requirements: Requirement[];
   onClose: () => void;
   onSelectProject: (projectId: string) => void;
-  onCreateProject: (name: string, workspacePath?: string | null) => Promise<Project>;
+  onCreateProject: (name: string, workspacePath?: string | null, shortId?: string) => Promise<Project>;
   onRenameProject: (
     projectId: string,
     name: string,
-    workspacePath?: string | null
+    workspacePath?: string | null,
+    createWorkspace?: boolean
   ) => Promise<Project>;
   onDeleteProject: (projectId: string) => Promise<void>;
   initialCreateOpen?: boolean;
@@ -130,6 +132,7 @@ export function ProjectManagerModal({
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [workspaceDraft, setWorkspaceDraft] = useState("");
+  const [useDefaultWorkspace, setUseDefaultWorkspace] = useState(false);
   const [showRenameWorkspacePicker, setShowRenameWorkspacePicker] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [isRenaming, setIsRenaming] = useState(false);
@@ -220,7 +223,7 @@ export function ProjectManagerModal({
     setCreateError(null);
 
     try {
-      await onCreateProject(trimmed, newWorkspacePath.trim() || null);
+      await onCreateProject(trimmed, newWorkspacePath.trim() || null, readProjectId(event.currentTarget));
       setNewProjectName("");
       setNewWorkspacePath("");
       setShowCreateWorkspacePicker(false);
@@ -240,6 +243,7 @@ export function ProjectManagerModal({
     setEditingProjectId(project.id);
     setRenameDraft(project.name);
     setWorkspaceDraft(project.workspacePath ?? "");
+    setUseDefaultWorkspace(false);
     setShowRenameWorkspacePicker(false);
     setRenameError(null);
   }
@@ -254,7 +258,7 @@ export function ProjectManagerModal({
       return;
     }
 
-    if (trimmed === project.name && normalizedWorkspace === (project.workspacePath ?? null)) {
+    if (!useDefaultWorkspace && trimmed === project.name && normalizedWorkspace === (project.workspacePath ?? null)) {
       setEditingProjectId(null);
       setRenameError(null);
       return;
@@ -268,7 +272,7 @@ export function ProjectManagerModal({
     setRenameError(null);
 
     try {
-      await onRenameProject(project.id, trimmed, normalizedWorkspace);
+      await onRenameProject(project.id, trimmed, normalizedWorkspace, useDefaultWorkspace);
       setEditingProjectId(null);
     } catch (error) {
       setRenameError(
@@ -337,9 +341,9 @@ export function ProjectManagerModal({
                 : "Enter a Project name and optionally type or browse a local workspace directory."}
             </p>
           </div>
-          <ForgeButton variant="custom"
+          <ForgeButton variant="secondary"
             aria-label={isZh ? "关闭新建项目弹窗" : "Close New Project dialog"}
-            className="button-secondary modal-close"
+            className="modal-close"
             disabled={isCreating}
             onClick={closeCreateModal}
             type="button"
@@ -370,6 +374,7 @@ export function ProjectManagerModal({
             />
           </label>
 
+          <ProjectIdField locale={locale} />
           <div className="project-create-workspace-field">
             <label htmlFor="project-manager-new-workspace">
               {isZh ? "本地工作目录（可选）" : "Workspace directory (optional)"}
@@ -380,9 +385,7 @@ export function ProjectManagerModal({
                 className="project-manager-workspace-input"
                 id="project-manager-new-workspace"
                 onChange={event => setNewWorkspacePath(event.target.value)}
-                placeholder={
-                  isZh ? "输入路径（如 ~/Codes/repo）或右侧选择" : "Type a path or click Browse"
-                }
+                placeholder={getMessages(locale).workspace.defaultDirectory}
                 type="text"
                 value={newWorkspacePath}
               />
@@ -399,6 +402,7 @@ export function ProjectManagerModal({
 
           {showCreateWorkspacePicker ? (
             <WorkspaceDirectoryDialog
+              creating
               locale={locale}
               onClose={() => setShowCreateWorkspacePicker(false)}
               onSelect={(pickedPath, repoName) => {
@@ -476,9 +480,9 @@ export function ProjectManagerModal({
           >
             {isZh ? "新建项目" : "New Project"}
           </ForgeButton>
-          <ForgeButton variant="custom"
+          <ForgeButton variant="secondary"
             aria-label={isZh ? "关闭项目管理" : "Close Project Management"}
-            className="button-secondary modal-close"
+            className="modal-close"
             onClick={onClose}
             type="button"
           >
@@ -553,16 +557,18 @@ export function ProjectManagerModal({
                           <ForgeInput
                             aria-label={isZh ? "项目本地工作目录" : "Project workspace directory"}
                             className="project-manager-rename-input project-manager-workspace-input"
-                            onChange={event => setWorkspaceDraft(event.target.value)}
-                            placeholder={
+                            onChange={event => {
+                              setUseDefaultWorkspace(false);
+                              setWorkspaceDraft(event.target.value);
+                            }}
+                            placeholder={useDefaultWorkspace ? getMessages(locale).workspace.defaultDirectory :
                               isZh ? "本地代码仓库目录（可选）" : "Local repository path (optional)"
                             }
                             type="text"
                             value={workspaceDraft}
                           />
-                          <ForgeButton variant="custom"
+                          <ForgeButton variant="secondary" size="xs"
                             aria-haspopup="dialog"
-                            className="button-secondary git-mini-btn"
                             onClick={() =>
                               setShowRenameWorkspacePicker(true)
                             }
@@ -575,7 +581,9 @@ export function ProjectManagerModal({
                           <WorkspaceDirectoryDialog
                             locale={locale}
                             onClose={() => setShowRenameWorkspacePicker(false)}
-                            onSelect={(pickedPath) => {
+                            defaultSelected={useDefaultWorkspace}
+                            onSelect={(pickedPath, _name, createWorkspace) => {
+                              setUseDefaultWorkspace(!!createWorkspace);
                               setWorkspaceDraft(pickedPath);
                               setShowRenameWorkspacePicker(false);
                             }}
@@ -620,9 +628,9 @@ export function ProjectManagerModal({
                             {project.name}
                           </strong>
                           {isActive ? (
-                            <span className="project-manager-active-badge">
+                            <StatusBadge tone="ember" showBeacon={false}>
                               {isZh ? "当前" : "Active"}
-                            </span>
+                            </StatusBadge>
                           ) : null}
                         </div>
                         <div className="project-manager-meta">
@@ -668,8 +676,7 @@ export function ProjectManagerModal({
                   {!isEditing ? (
                     <div className="project-manager-actions">
                       {!isActive ? (
-                        <ForgeButton variant="custom"
-                          className="button-secondary project-manager-action-btn"
+                        <ForgeButton variant="secondary" size="sm"
                           onClick={() => {
                             onSelectProject(project.id);
                             onClose();
@@ -679,25 +686,23 @@ export function ProjectManagerModal({
                           {isZh ? "切换" : "Switch"}
                         </ForgeButton>
                       ) : null}
-                      <ForgeButton variant="custom"
+                      <ForgeButton variant="secondary" size="sm"
                         aria-label={
                           isZh
                             ? `重命名项目 ${project.name}`
                             : `Rename Project ${project.name}`
                         }
-                        className="button-secondary project-manager-action-btn"
                         onClick={() => startRename(project)}
                         type="button"
                       >
                         {isZh ? "重命名" : "Rename"}
                       </ForgeButton>
-                      <ForgeButton variant="custom"
+                      <ForgeButton variant="danger" size="sm"
                         aria-label={
                           isZh
                             ? `删除项目 ${project.name}`
                             : `Delete Project ${project.name}`
                         }
-                        className="button-secondary project-manager-delete-btn"
                         onClick={() => startDelete(project)}
                         type="button"
                       >
@@ -710,32 +715,32 @@ export function ProjectManagerModal({
                 {stats.totalTasks > 0 ? (
                   <div className="project-manager-breakdown">
                     {stats.runningTasks > 0 ? (
-                      <span className="project-manager-chip tone-info">
+                      <StatusBadge tone="info" showBeacon={false}>
                         {isZh
                           ? `${stats.runningTasks} 进行中`
                           : `${stats.runningTasks} running`}
-                      </span>
+                      </StatusBadge>
                     ) : null}
                     {stats.pendingAcceptanceTasks > 0 ? (
-                      <span className="project-manager-chip tone-warning">
+                      <StatusBadge tone="warning" showBeacon={false}>
                         {isZh
                           ? `${stats.pendingAcceptanceTasks} 待验收`
                           : `${stats.pendingAcceptanceTasks} review`}
-                      </span>
+                      </StatusBadge>
                     ) : null}
                     {stats.failedTasks > 0 ? (
-                      <span className="project-manager-chip tone-danger">
+                      <StatusBadge tone="danger" showBeacon={false}>
                         {isZh
                           ? `${stats.failedTasks} 失败`
                           : `${stats.failedTasks} failed`}
-                      </span>
+                      </StatusBadge>
                     ) : null}
                     {stats.completedTasks > 0 ? (
-                      <span className="project-manager-chip tone-success">
+                      <StatusBadge tone="success" showBeacon={false}>
                         {isZh
                           ? `${stats.completedTasks} 已完成`
                           : `${stats.completedTasks} completed`}
-                      </span>
+                      </StatusBadge>
                     ) : null}
                   </div>
                 ) : null}
@@ -756,8 +761,7 @@ export function ProjectManagerModal({
                           : `Delete "${project.name}"? This cannot be undone.`}
                     </p>
                     <div className="project-manager-delete-confirm-actions">
-                      <ForgeButton variant="custom"
-                        className="project-manager-confirm-danger-btn"
+                      <ForgeButton variant="danger-confirm"
                         disabled={isDeleting}
                         onClick={() => void confirmDelete(project.id)}
                         type="button"

@@ -1,5 +1,6 @@
 import { apiUrl } from "./http.js";
 import type {
+  WorkflowFileMetadata,
   Requirement,
   DecompositionResult,
   CreateRequirementRequest,
@@ -12,6 +13,25 @@ import type {
   ResetRequirementResponse,
   AcceptRequirementResponse
 } from "../types/index.js";
+
+export async function getRequirementSnapshot(
+  id: string, projectId: string, baseUrl = "", runId?: string
+): Promise<WorkflowFileMetadata> {
+  const response = await fetch(apiUrl(baseUrl,
+    `/requirements/${encodeURIComponent(id)}/snapshot?projectId=${encodeURIComponent(projectId)}` + (runId ? "&runId=" + encodeURIComponent(runId) : "")));
+  if (!response.ok) throw new Error("Snapshot not found");
+  return (await response.json() as { workflowFile: WorkflowFileMetadata }).workflowFile;
+}
+
+export async function saveRequirementTemplate(
+  id: string, input: { workflowFileId: string; name: string; shared: boolean }, baseUrl = ""
+): Promise<WorkflowFileMetadata> {
+  const response = await fetch(apiUrl(baseUrl, `/requirements/${encodeURIComponent(id)}/template`), {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input)
+  });
+  if (!response.ok) throw new Error((await response.json() as { error: string }).error);
+  return (await response.json() as { workflowFile: WorkflowFileMetadata }).workflowFile;
+}
 
 export async function listRequirements(baseUrl = ""): Promise<Requirement[]> {
   const response = await fetch(apiUrl(baseUrl, "/requirements"));

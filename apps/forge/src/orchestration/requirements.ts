@@ -4,6 +4,7 @@ import {
   type DecompositionResult,
   type WorkflowFileMetadata
 } from "@forge/db";
+import { buildDynamicWorkflow } from "./dynamic-workflow.js";
 import { parseRunnableWorkflowDefinition } from "./workflow-definition.js";
 import { getErrorMessage } from "../shared/errors.js";
 import { type ExecutorAssignment } from "./task-workflow-runner.js";
@@ -46,14 +47,19 @@ export function createRequirementLoop({
     id: string;
     projectId: string | null;
     workflowFileId: string;
+    workflowMode?: "dynamic" | "predefined";
     title: string;
     body: string;
   }) {
+    if (requirement.workflowMode === "dynamic" && !requirement.workflowFileId) {
+      return { id: "", name: "Dynamic workflow", definition: "{}", templateType: "snapshot" as const, nodeCount: 0, createdAt: "" };
+    }
     const workflowFile = await workflowFiles.getWorkflowFileMetadata(
       requirement.workflowFileId
     );
 
-    if (!workflowFile) {
+    if (!workflowFile || (workflowFile.projectId && workflowFile.projectId !== requirement.projectId) ||
+        (requirement.workflowMode && workflowFile.templateType !== "snapshot")) {
       throw new Error("Selected workflow file was not found");
     }
 
@@ -64,10 +70,13 @@ export function createRequirementLoop({
     executor: ExecutorAssignment;
     plannedDecomposition: PlannedRequirementTasks;
     requirement: {
+      workflowMode?: "dynamic" | "predefined";
       id: string;
       projectId: string | null;
     };
   }) {
+    const workflow = input.requirement.workflowMode === "dynamic"
+      ? buildDynamicWorkflow(input.plannedDecomposition.steps) : null;
     const decompositionResult =
       await decompositionResults.saveDecompositionResult({
         items: input.plannedDecomposition.items.map((item) => ({
@@ -79,7 +88,12 @@ export function createRequirementLoop({
         summary: input.plannedDecomposition.summary
       });
 
+    const snapshot = workflow && await workflowFiles.createWorkflowFileMetadata({
+      definition: JSON.stringify(workflow), name: workflow.name, nodeCount: workflow.nodes.length,
+      templateType: "snapshot", projectId: input.requirement.projectId
+    });
     const updatedRequirement = await requirements.updateRequirementStatus({
+      ...(snapshot ? { workflowFileId: snapshot.id } : {}),
       id: input.requirement.id,
       status: "ready_to_generate_tasks"
     });
@@ -88,7 +102,7 @@ export function createRequirementLoop({
       type: "requirement.updated"
     });
 
-    if (updatedRequirement.autoLoop && updatedRequirement.loopStatus === "running") {
+    if ((updatedRequirement.workflowMode || updatedRequirement.autoLoop) && updatedRequirement.loopStatus === "running") {
       void driveRequirementAutoLoop(updatedRequirement.id).catch(async (error) => {
         await requirements.updateRequirementLoop({
           autoLoop: false,
@@ -125,7 +139,7 @@ export function createRequirementLoop({
       id: input.requirement.id,
       status: "decomposition_failed"
     });
-    if (!failed.autoLoop || failed.loopStatus !== "running") return failed;
+    if ((!failed.workflowMode && !failed.autoLoop) || failed.loopStatus !== "running") return failed;
     const waiting = await requirements.updateRequirementLoop({
       id: failed.id, loopStatus: "waiting_human"
     });
@@ -137,6 +151,7 @@ export function createRequirementLoop({
     executor: ExecutorAssignment;
     plannedDecomposition: PlannedRequirementDecomposition;
     requirement: {
+      workflowMode?: "dynamic" | "predefined";
       id: string;
       projectId: string | null;
     };
@@ -163,6 +178,7 @@ export function createRequirementLoop({
       id: string;
       projectId: string | null;
       workflowFileId: string;
+      workflowMode?: "dynamic" | "predefined";
       title: string;
       body: string;
     };
@@ -178,23 +194,29 @@ export function createRequirementLoop({
           executor: input.executor,
           requirement: input.requirement,
           settings: input.settings,
-          workflowFile: input.workflowFile,
+          workflowFile: input.requirement.workflowMode === "dynamic" ? { ...input.workflowFile, id: "" } : input.workflowFile,
           workspacePath: projectDefaults?.workspacePath ?? null
         });
 
+        const current = await requirements.getRequirement(input.requirement.id);
+        if (!current || current.status !== "decomposing") return;
+        if (current.body !== input.requirement.body || current.title !== input.requirement.title) {
+          throw new Error("Requirement changed while planning. Generate a new plan.");
+        }
         await handlePlannedDecomposition({
           executor: input.executor,
           plannedDecomposition,
           requirement: input.requirement
         });
       } catch (error) {
-        const failed = await requirements.updateRequirementStatus({
+        if ((await requirements.getRequirement(input.requirement.id))?.status !== "decomposing") return;
+        let failed = await requirements.updateRequirementStatus({
           errorMessage: getErrorMessage(error),
           id: input.requirement.id,
           status: "decomposition_failed"
         });
-        if (failed.autoLoop) {
-          await requirements.updateRequirementLoop({
+        if (failed.autoLoop || (failed.workflowMode && failed.loopStatus === "running")) {
+          failed = await requirements.updateRequirementLoop({
             id: failed.id,
             loopStatus: "failed"
           });
@@ -235,7 +257,7 @@ export function createRequirementLoop({
 
   async function advanceRequirement(requirementId: string) {
     const requirement = await requirements.getRequirement(requirementId);
-    if (!requirement?.autoLoop || requirement.status === "completed" ||
+    if ((!requirement?.autoLoop && !(requirement?.workflowMode && requirement.loopStatus !== "idle")) || requirement.status === "completed" ||
         !["idle", "running", "waiting_human"].includes(requirement.loopStatus)) return requirement;
     const activeRequirement = requirement.loopStatus === "idle"
       ? await requirements.updateRequirementLoop({ id: requirementId, loopStatus: "running" })
@@ -303,10 +325,12 @@ export function createRequirementLoop({
       return activeRequirement;
     }
 
-    const accepted = await tasks.acceptDelivery({ requirementId, automatic: true });
+    const accepted = activeRequirement.workflowMode
+      ? { tasks: reqTasks, requirement: activeRequirement, closed: false }
+      : await tasks.acceptDelivery({ requirementId, automatic: true });
     if (!accepted) {
       const current = await requirements.getRequirement(requirementId);
-      if (!current?.autoLoop || current.loopStatus !== "running") return current;
+      if ((!current?.autoLoop && !current?.workflowMode) || current.loopStatus !== "running") return current;
       const waiting = await requirements.updateRequirementLoop({ id: requirementId, loopStatus: "waiting_human" });
       realtimeEvents.publish({ type: "requirement.updated", requirement: waiting });
       return waiting;
@@ -338,7 +362,13 @@ export function createRequirementLoop({
       if (running.length || refreshedTasks.some(task => task.status === "failed")) return accepted.requirement;
       await requirements.updateRequirementLoop({ id: requirementId, loopStatus: "running" });
     }
-    const done = new Set(refreshedTasks.filter(task => task.status === "completed").map(task => task.id));
+    const done = new Set(refreshedTasks.filter(task => task.status === "completed" ||
+      (activeRequirement.workflowMode && task.status === "pending_acceptance")).map(task => task.id));
+    if (activeRequirement.workflowMode && done.size === refreshedTasks.length) {
+      const waiting = await requirements.updateRequirementLoop({ id: requirementId, loopStatus: "stopped" });
+      realtimeEvents.publish({ type: "requirement.updated", requirement: waiting });
+      return waiting;
+    }
     const ready = refreshedTasks.filter(task => task.status === "init" && task.dependsOn.every(id => done.has(id)));
     if (!ready.length || running.length) return accepted.requirement;
     const template = await getRequirementWorkflowFile(activeRequirement);
@@ -347,7 +377,7 @@ export function createRequirementLoop({
       workflow.nodes.every(node => !node.exit.verifyCommands?.length && node.exit.review !== "human");
     for (const task of ready.slice(0, parallel ? 2 : 1)) {
       const current = await requirements.getRequirement(requirementId);
-      if (!current?.autoLoop || current.loopStatus !== "running") return current;
+      if ((!current?.autoLoop && !current?.workflowMode) || current.loopStatus !== "running") return current;
       await startTaskWorkflowExecution({
         deferModelExecution: true,
         nodeExecutorAssignments: parallel

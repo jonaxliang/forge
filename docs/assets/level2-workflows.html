@@ -106,16 +106,23 @@ const simple=[['完成修改','根据目标实施并自查'],['验证结果','�
 const docs=[['梳理材料','确认受众、范围与来源'],['撰写文稿','组织内容并标注来源'],['核对事实','检查引文和遗漏'],['由你验收','查看文稿或提出修改']]
 const reusable=[['存取状态','保存与重新读取'],['实现交互','切换、撤销和筛选'],['整体验证','复验重启后的状态'],['由你验收','核对交付物和证据']]
 let templates=[{name:'小功能交付',steps:simple},{name:'文档撰写与核对',steps:docs}]
-let stage='new',smart=true,goal=sample,peek=false,chosen=0,position=0,round=1,timer,feedback='',draft,steps,source,example,model='Codex CLI',paused=false
+let stage='new',smart=true,goal=sample,peek=false,chosen=0,position=0,round=1,timer,feedback='',draft,steps,source,example,model='Codex CLI',paused=false,saved
+const startLabel=()=>peek?(smart?'生成方案 →':'预览方案 →'):'开始执行 →'
 const footer=(items)=>'<footer>'+items+'</footer>'
 const btn=(action,text,main=false)=>'<button data-do="'+action+'" class="'+(main?'primary':'')+'">'+text+'</button>'
 function preview(){
  if(stage==='new'){
-  steps=smart?(/文档|调研|报告|撰写/.test(goal)?docs:/收藏|持久化/.test(goal)?feature:simple):templates[chosen].steps
+  steps=smart?(!goal.trim()?[]:/文档|调研|报告|撰写/.test(goal)?docs:/收藏|持久化/.test(goal)?feature:simple):templates[chosen].steps
   source=smart?'智能工作流':templates[chosen].name
  }
  const items=stage==='save'?(steps===feature?reusable:steps):steps
- el('plan').textContent=stage==='new'?(smart?'示例方案':'模板步骤'):stage==='save'?'可复用步骤':'执行进度'
+ el('plan').textContent=stage==='new'?(smart?'示例方案':'模板步骤'):stage==='save'?'可复用步骤':stage==='plan'?'执行方案':'执行进度'
+ if(!items.length){
+  el('count').textContent=''
+  el('flow').textContent='写下想拿到的结果，以及如何判断它符合预期。'
+  el('hint').textContent='输入后显示示例，保存草稿不会调用模型。'
+  return
+ }
  el('count').textContent=items.length+' 个阶段'
  el('flow').innerHTML=items.map(([name,detail],i)=>{
   const done=['save','done'].includes(stage)||(['run','review','edit'].includes(stage)&&i<position)
@@ -138,8 +145,8 @@ function draw(message='',focus=true){
    '<div><b>工作流</b><div class="switch" role="group" aria-label="工作流"><button data-do="smart" aria-pressed="'+smart+'">✦ 智能工作流</button><button data-do="fixed" aria-pressed="'+!smart+'">预定义工作流</button></div>'+
    (smart?'<p class="muted">AI 根据目标设计步骤，需要时自动拆分任务。</p>':'<label>工作流模板<select id="template">'+templates.map((t,i)=>'<option '+(chosen===i?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label>')+'</div>'+
    '<label>执行模型<select id="model">'+['Codex CLI','Claude Code'].map(m=>'<option '+(model===m?'selected':'')+'>'+m+'</option>').join('')+'</select></label>'+
-   '<label class="check"><input id="peek" type="checkbox" '+(peek?'checked':'')+'>执行前先看方案</label><small>自动执行，最后由你验收。需要授权时会暂停。</small>'+
-   footer((draft?btn('load','恢复草稿'):'')+btn('draft','保存草稿')+btn('start','开始执行 →',true))
+   '<label class="check"><input id="peek" type="checkbox" '+(peek?'checked':'')+'>执行前先看方案</label><small id="policy"></small>'+
+   footer((draft?btn('load','恢复草稿'):'')+btn('draft','保存草稿')+btn('start',startLabel(),true))
  }else{
   const summary='<div><small>需求目标</small><p class="summary">'+esc(goal)+'</p></div>'
   if(stage==='plan')html=summary+'<p>'+(smart?(steps===feature?'先定义收藏状态的存取方式，再让列表读取同一份状态。最后核对取消、筛选和重启后的结果。':'根据目标安排步骤，完成后独立核对产物。'):'沿用模板的步骤和审核规则，输入绑定到当前需求。')+'</p>'+footer(btn('back','修改需求')+btn('go','确认并执行',true))
@@ -151,7 +158,9 @@ function draw(message='',focus=true){
    const evidence=example?[['收藏与取消','切换两次后恢复原始状态。'],['只看收藏','筛选结果仅包含收藏的任务。'],['重启后保留','重新打开后，已收藏任务仍显示为收藏。']]:steps.slice(0,-1).map(s=>[s[0],s[1]+' · 示例记录'])
    html=summary+'<div><h2>验收条件与证据 <small>· 模拟结果</small></h2>'+evidence.map(([a,b])=>'<div class="receipt"><span class="ok">✓</span>　'+a+'<small>'+b+'</small></div>').join('')+'</div>'+
     (feedback?'<div class="receipt">本轮已复验修改项<small>'+esc(feedback)+'</small></div>':'')+
-    (stage==='review'?footer(btn('edit','提出修改')+btn('accept','验收通过',true)):footer(btn('another','新建需求')+btn('save','沉淀为模板',true)))
+    (stage==='review'?footer(btn('edit','提出修改')+btn('accept','验收通过',true)):
+     (saved===undefined?'':'<div class="receipt ok">已保存模板 · '+esc(templates[saved].name)+'</div>')+
+     footer(btn('another','新建需求')+(saved===undefined?btn('save','沉淀为模板',true):btn('reuse','用此模板新建需求',true))))
   }
   if(stage==='edit')html=summary+'<label>哪里需要调整？<textarea id="change" placeholder="例如，把收藏按钮移到标题右侧"></textarea></label><small>本例演示定向修改后复验。保留上游已通过的结果。</small>'+footer(btn('cancel','返回验收')+btn('redo','提交修改',true))
   if(stage==='save')html='<label>模板名称<input id="name" maxlength="48" value="'+(steps===feature?'带持久化状态的交互功能':steps===docs?'文档核对与交付':'交付与验证')+'"></label>'+
@@ -163,7 +172,13 @@ function draw(message='',focus=true){
  if(stage==='new'){
   el('goal').oninput=e=>{goal=e.target.value;preview()}
   el('model').onchange=e=>model=e.target.value
-  el('peek').onchange=e=>peek=e.target.checked
+  const policy=()=>{
+   peek=el('peek').checked
+   el('policy').textContent=peek?'确认方案后才会开始执行，最后由你验收。':'自动执行，最后由你验收。需要授权时会暂停。'
+   document.querySelector('[data-do="start"]').textContent=startLabel()
+  }
+  el('peek').onchange=policy
+  policy()
   if(!smart){
    el('template').onchange=e=>{chosen=e.target.selectedIndex;preview();el('usage').textContent=templates[chosen].purpose||''}
    el('template').parentElement.insertAdjacentHTML('afterend','<small id="usage">'+esc(templates[chosen].purpose||'')+'</small>')
@@ -181,7 +196,7 @@ el('form').onclick=e=>{
   case 'load':({goal,smart,peek,chosen,model}=draft);message='已恢复草稿。';break
   case 'start':
    if(!goal.trim())return warn('goal','请填写需求目标。')
-   feedback='';round=1;position=0;example=steps===feature&&goal.trim()===sample;stage=peek?'plan':'run';break
+   feedback='';saved=undefined;round=1;position=0;example=steps===feature&&goal.trim()===sample;stage=peek?'plan':'run';break
   case 'go':stage='run';break
   case 'pause':paused=!paused;break
   case 'back':paused=false;stage='new';break
@@ -196,13 +211,14 @@ el('form').onclick=e=>{
   case 'store':{
    const name=el('name').value.trim()
    if(!name||templates.some(t=>t.name===name))return warn('name','请填写未使用的模板名称。')
-   chosen=templates.push({name,steps:steps===feature?reusable:steps,purpose:el('purpose').value.trim()})-1
-   smart=false;message='已保存到本页的预定义工作流。现在可以填写新需求。';goal='';stage='new';break
+   saved=templates.push({name,steps:steps===feature?reusable:steps,purpose:el('purpose').value.trim()})-1
+   message='已加入预定义工作流。原型数据仅在本页保留。';stage='done';break
   }
+  case 'reuse':chosen=saved;smart=false;goal='';stage='new';break
   case 'another':goal='';smart=true;stage='new';break
  }
  draw(message)
- if(['store','edit','another'].includes(action))el(stage==='edit'?'change':'goal').focus()
+ if(['reuse','edit','another'].includes(action))el(stage==='edit'?'change':'goal').focus()
 }
 el('reset').onclick=()=>location.reload()
 draw('',false)

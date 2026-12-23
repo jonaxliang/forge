@@ -42,7 +42,7 @@ export function TaskSettingsDialog({
   onClose: () => void;
 }) {
   const zh = locale === "zh";
-  const copy = getMessages(locale).taskViews;
+  const { taskViews: copy, taskHints: hints } = getMessages(locale);
   const formId = useId();
   const [draft, setDraft] = useState(initial);
   const [saveDefaults, setSaveDefaults] = useState(false);
@@ -96,7 +96,7 @@ export function TaskSettingsDialog({
             placeholder={zh ? "留空则使用任务描述首行" : "Use first prompt line"} />
         </label>
         {!readOnly && <div>
-          <label>
+          <label data-forge-hint={hints.verify}>
             {zh ? "自动验证命令" : "Verify command"}
             <ForgeTextarea rows={2} value={draft.commands} onChange={e => change({ commands: e.target.value })}
               placeholder={zh ? "执行后自动运行，每行一条命令" : "Run after execution, one command per line"} />
@@ -114,17 +114,17 @@ export function TaskSettingsDialog({
           )}
         </div>}
         {showWorkspace && <>
-          <label>
-            {zh ? "工作环境" : "Workspace"}
+          <label data-forge-hint={!draft.isolated ? hints.current : draft.snapshot ? hints.snapshot : hints.head}>
+            {zh ? "任务在哪个目录执行" : "Workspace"}
             <ForgeSelect value={!draft.isolated ? "current" : draft.snapshot ? "snapshot" : "head"}
               onChange={e => change({ isolated: e.target.value !== "current", snapshot: e.target.value === "snapshot" })}>
-              <option value="snapshot">{zh ? "当前快照 · 隔离" : "Snapshot · isolated"}</option>
-              <option value="head">{zh ? "干净 HEAD · 隔离" : "HEAD · isolated"}</option>
+              <option value="snapshot">{zh ? "独立目录 · 包含未提交修改" : "Isolated · include uncommitted changes"}</option>
+              <option value="head">{zh ? "独立目录 · 从最新提交开始" : "Isolated · latest commit only"}</option>
               <option value="current">{zh ? "直接修改当前目录" : "Edit current directory"}</option>
             </ForgeSelect>
           </label>
-          {draft.isolated && <label>
-            {zh ? "工作树初始化命令（仅首次）" : "Worktree setup command (once)"}
+          {draft.isolated && <label data-forge-hint={hints.setup}>
+            {zh ? "独立目录初始化命令（仅首次）" : "Worktree setup command (once)"}
             <ForgeInput value={draft.setupCommand} onChange={e => change({ setupCommand: e.target.value })}
               placeholder="pnpm install --frozen-lockfile" />
           </label>}
@@ -137,7 +137,7 @@ export function TaskSettingsDialog({
             <ForgeInput type="url" value={draft.previewUrl} placeholder="http://localhost:8666/tasks"
               onChange={e => change({ previewUrl: e.target.value })} />
           </label>
-          {previewUrl && <label>
+          {previewUrl && <label data-forge-hint={hints.selector}>
             {zh ? "验收时应可见的元素（CSS）" : "Required visible element (CSS)"}
             <ForgeInput value={draft.previewSelector} onChange={e => change({ previewSelector: e.target.value })}
               placeholder='[data-testid="task-list"]' />

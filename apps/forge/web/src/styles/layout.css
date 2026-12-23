@@ -399,11 +399,6 @@ h3 {
     box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.project-switcher-control:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px rgba(8, 127, 122, 0.12);
-}
-
 .project-create-button {
   width: 40px;
   min-width: 40px;

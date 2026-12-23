@@ -2,13 +2,14 @@ import {
   getExecutionSettings,
   listAttentionInbox,
   listLocalClis,
+  type LocalCliPresetId,
   listProjects,
   listSkills,
   listWorkflowFiles,
   type ExecutionSettings,
   type Project
 } from "@forge/sdk";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { saveStoredLocale, type Locale } from "../i18n";
 import { type ActivePage, getPathForPage, saveStoredPreferredMode, readActivePageFromLocation } from "./routes";
 import { getBrowserStorage, readStoredProjectId, saveStoredProjectId } from "./preferences";
@@ -35,24 +36,34 @@ export function useWorkbenchSync(
     board: { tasks, refreshTasks, setAttentionInboxItems, workspaceVersion, reconnectVersion }
   }: Pick<WorkbenchState, "navigation" | "templates" | "projects" | "settings" | "planning" | "board">
 ) {
-  async function refreshLocalClis() {
+  const [cliScanFailed, setCliScanFailed] = useState(false);
+  const scanId = useRef(0);
+  async function refreshLocalClis(presetId?: LocalCliPresetId, refresh = true) {
+    const id = ++scanId.current;
+    setCliScanFailed(false);
     setIsDetectingLocalClis(true);
     try {
-      const detected = await listLocalClis();
-      setLocalClis(detected);
-      setDefaultLocalCliPreset((current) => {
-        if (current) {
-          return current;
-        }
-        return (
-          detected.find((cli) => cli.id !== "custom" && cli.installed)?.id ??
-          "claude"
-        );
+      const detected = await listLocalClis("", { includeVersion: false, presetId });
+      if (id !== scanId.current) return;
+      const update = (rows: typeof detected) => setLocalClis(current => {
+        if (!presetId) return rows;
+        if (!current.some(cli => cli.id === presetId)) return [...current, ...rows];
+        return current.map(cli => rows.find(row => row.id === cli.id) ?? cli);
       });
+      update(detected);
+      if (presetId && !detected.some(cli => cli.installed)) return;
+      if (!presetId) {
+        setDefaultLocalCliPreset(current => current ||
+          detected.find(cli => cli.id !== "custom" && cli.installed)?.id || "claude");
+      }
+      if (detected.some(cli => cli.installed && cli.id !== "custom")) {
+        const versions = await listLocalClis("", { presetId, refresh });
+        if (id === scanId.current) update(versions);
+      }
     } catch {
-      // Ignore detection failure in unit tests without fetch mock
+      if (id === scanId.current) setCliScanFailed(true);
     } finally {
-      setIsDetectingLocalClis(false);
+      if (id === scanId.current) setIsDetectingLocalClis(false);
     }
   }
 
@@ -77,7 +88,8 @@ export function useWorkbenchSync(
   }
 
   useEffect(() => {
-    void refreshLocalClis();
+    void refreshLocalClis(undefined, false);
+    return () => { scanId.current++; };
   }, []);
 
   useEffect(() => {
@@ -90,7 +102,7 @@ export function useWorkbenchSync(
         setSelectedProjectId(current => next.some(p => p.id === current) ? current : next[0]?.id ?? "");
       }).catch(() => {});
       void getExecutionSettings().then(next => { if (active) setExecutionSettings(next); }).catch(() => {});
-      void listWorkflowFiles().then(next => { if (active) setWorkflowFiles(next); }).catch(() => {});
+      void listWorkflowFiles("", selectedProjectId).then(next => { if (active) setWorkflowFiles(next); }).catch(() => {});
       void listSkills(selectedProjectId).then(next => { if (active) setSkills(next); }).catch(() => {});
       void refreshPlanning().catch(() => {});
     }, 150);
@@ -107,7 +119,7 @@ export function useWorkbenchSync(
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([listWorkflowFiles(), getExecutionSettings()])
+    Promise.all([listWorkflowFiles("", selectedProjectId), getExecutionSettings()])
       .then(([nextWorkflowFiles, nextExecutionSettings]) => {
         if (!cancelled) {
           setWorkflowFiles(nextWorkflowFiles);
@@ -163,7 +175,7 @@ export function useWorkbenchSync(
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [selectedProjectId]);
 
   useEffect(() => {
     const project = projects.find((item) => item.id === selectedProjectId);
@@ -300,7 +312,7 @@ export function useWorkbenchSync(
   }
 
   return {
-    refreshLocalClis, refreshAttentionInbox, refreshWorkspaceAfterIntegration,
+    cliScanFailed, refreshLocalClis, refreshAttentionInbox, refreshWorkspaceAfterIntegration,
     handleNavigatePage, handleOpenWorkflowTemplateDialog, handleCloseWorkflowTemplateDialog,
     handleChangeLocale, handleExecutionSettingsUpdated
   };

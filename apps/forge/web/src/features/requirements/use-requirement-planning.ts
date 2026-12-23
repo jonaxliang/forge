@@ -65,7 +65,7 @@ export function useRequirementPlanning(
 type DecompositionDialogState = {
   estimatedSeconds: number;
   executorLabel: string;
-  mode: "select" | "running";
+  mode: "select" | "execute" | "running";
   requirementId: string;
 } | null;
 

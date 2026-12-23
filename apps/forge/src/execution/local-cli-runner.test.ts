@@ -1,11 +1,139 @@
+import { localCliPresetIds } from "@forge/core";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  createLocalCliDetector,
   detectInstalledLocalClis,
   executeLocalCliPrompt
 } from "./local-cli-runner.js";
 import { runVerifyCommands } from "./verify-runner.js";
 
 describe("local-cli-runner", () => {
+  it.each(localCliPresetIds)("delivers both images to the %s process in order and removes files", async (presetId) => {
+    const root = await mkdtemp(join(tmpdir(), "forge-image-test-"));
+    const binaryPath = join(root, "mock");
+    try {
+      await writeFile(binaryPath, [
+        "#!/usr/bin/env node",
+        "const fs = require('node:fs');",
+        "const args = process.argv.slice(2);",
+        "const stdin = fs.readFileSync(0, 'utf8');",
+        "const files = args.flatMap((arg, i) => ['--file','--image'].includes(arg) ? [args[i+1]] : arg.startsWith('@') ? [arg.slice(1)] : []);",
+        "for (const match of [stdin, ...args].join('\\n').matchAll(/^\\[Image \\d+\\] (.+)$/gm)) files.push(match[1]);",
+        "const images = args.includes('--input-format') ? JSON.parse(stdin).message.content.filter(c => c.type === 'image').map(c => c.source.data) : files.map(f => fs.readFileSync(f,'base64'));",
+        "console.log(JSON.stringify({files, images}));"
+      ].join("\n"), { mode: 0o755 });
+      const images = [{ mediaType: "image/png", data: "AQID" }, { mediaType: "image/jpeg", data: "BAUG" }];
+      const result = await executeLocalCliPrompt({ binaryPath, presetId, prompt: "Compare", images, permissionMode: "default" });
+      const output = JSON.parse(result.stdout);
+      expect(output.images).toEqual(images.map(image => image.data));
+      for (const file of output.files) await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("uses the native image protocols for Codex, Claude and TRAE", async () => {
+    const root = await mkdtemp(join(tmpdir(), "forge-cli-image-"));
+    const binaryPath = join(root, "mock");
+    try {
+      await writeFile(binaryPath, [
+        "#!/usr/bin/env node",
+        "const fs = require('node:fs');",
+        "const args = process.argv.slice(2);",
+        "const stdin = fs.readFileSync(0, 'utf8');",
+        "const file = args.includes('--image') && args[args.indexOf('--image')+1];",
+        "console.log(JSON.stringify({args, stdin, file, data: file && fs.readFileSync(file,'base64')}));"
+      ].join("\n"), { mode: 0o755 });
+      const input = { binaryPath, prompt: "Check", sessionId: "session", images: [{ mediaType: "image/png", data: "AQID" }] };
+      const codex = JSON.parse((await executeLocalCliPrompt({ ...input, presetId: "codex" })).stdout);
+      expect(codex.args.slice(-4)).toEqual(["--image", codex.file, "session", "-"]);
+      expect(codex.data).toBe("AQID");
+      await expect(readFile(codex.file)).rejects.toMatchObject({ code: "ENOENT" });
+      const claude = JSON.parse((await executeLocalCliPrompt({ ...input, presetId: "claude" })).stdout);
+      expect(claude.args).toContain("--input-format");
+      expect(JSON.parse(claude.stdin).message.content[0].source).toEqual({
+        type: "base64", data: "AQID", media_type: "image/png"
+      });
+      const trae = JSON.parse((await executeLocalCliPrompt({ ...input, presetId: "trae" })).stdout);
+      expect(trae.args.slice(0, 4)).toEqual(["exec", "--image", trae.file, "--skip-git-repo-check"]);
+      expect(trae.data).toBe("AQID");
+      expect(trae.stdin).toBe("Check\n");
+      await expect(readFile(trae.file)).rejects.toMatchObject({ code: "ENOENT" });
+      const custom = JSON.parse((await executeLocalCliPrompt({ ...input, presetId: "custom" })).stdout);
+      expect(custom.stdin).toContain("Check\n");
+      expect(custom.stdin).toMatch(/\[Image 1\] .*0\.png/);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("skips directories and caches only successful version probes until rescan", async () => {
+    const home = await mkdtemp(join(tmpdir(), "forge-probe-"));
+    try {
+      const detect = createLocalCliDetector({ HOME: home, PATH: home });
+      const bin = join(home, ".local/bin");
+      await mkdir(join(bin, "pi"), { recursive: true });
+      const options = { presetId: "pi" } as const;
+      expect(await detect(options)).toMatchObject([{ id: "pi", installed: false }]);
+      const pi = join(home, "pi");
+      await writeFile(pi, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+      expect(await detect(options)).toMatchObject([{ versionIssue: "exit" }]);
+      await writeFile(pi, '#!/bin/sh\necho probe >> "$HOME/log"\necho v1\n');
+      expect(await detect({ ...options, includeVersion: false })).toMatchObject([{ version: null }]);
+      await Promise.all([detect(options), detect(options)]);
+      expect(await detect(options)).toMatchObject([{ version: "v1", resolvedPath: pi }]);
+      await detect({ ...options, refresh: true });
+      expect(await readFile(join(home, "log"), "utf8")).toBe("probe\nprobe\n");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("runs Pi with its sibling Node when NVM is absent from PATH", async () => {
+    const home = await mkdtemp(join(tmpdir(), "forge-pi-"));
+    try {
+      const env = { HOME: home, PATH: "/usr/bin:/bin" };
+      const bin = join(home, ".nvm/versions/node/v22.22.0/bin");
+      await mkdir(bin, { recursive: true });
+      await symlink(process.execPath, join(bin, "node"));
+      const pi = join(bin, "pi");
+      await writeFile(pi, [
+        "#!/usr/bin/env node",
+        "if (process.argv.includes('--version')) console.log('0.81.1');",
+        "else process.stdin.pipe(process.stdout);"
+      ].join("\n"), { mode: 0o755 });
+      const clis = await detectInstalledLocalClis({ env });
+      expect(clis.find(cli => cli.id === "pi")).toMatchObject({
+        installed: true, resolvedPath: pi, version: "0.81.1"
+      });
+      const result = await executeLocalCliPrompt({ env, presetId: "pi", prompt: "test" });
+      expect(result.stdout.trim()).toBe("test");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("detects and executes TRAE via a PATH alias", async () => {
+    const home = await mkdtemp(join(tmpdir(), "forge-trae-"));
+    try {
+      const env = { HOME: home, PATH: home };
+      const alias = join(home, "traex");
+      await writeFile(alias, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "traecli 1"; else /bin/cat; fi\n', { mode: 0o755 });
+      const clis = await detectInstalledLocalClis({ env });
+      expect(clis.filter(cli => cli.id === "trae")).toMatchObject([
+        { installed: true, resolvedPath: alias, version: "traecli 1" }
+      ]);
+      const result = await executeLocalCliPrompt({ env, presetId: "trae", prompt: "test" });
+      expect(result.command).toBe(alias);
+      expect(result.stdout.trim()).toBe("test");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("lists all built-in CLI presets including custom", async () => {
     const clis = await detectInstalledLocalClis({ includeVersion: false });
     const ids = clis.map((cli) => cli.id);
@@ -17,6 +145,10 @@ describe("local-cli-runner", () => {
       "agy",
       "gemini",
       "cursor",
+      "dsh",
+      "pi",
+      "trae",
+      "copilot",
       "custom"
     ]);
   });

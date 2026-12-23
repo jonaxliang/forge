@@ -19,7 +19,7 @@ type TaskFilter = "all" | "active" | "completed";
 
 function threadGroup(task: Task) {
   if (task.status === "running") return "running";
-  if (task.status === "completed" || task.status === "cancelled") return "history";
+  if (task.status === "completed" || task.status === "cancelled") return task.status;
   return "attention";
 }
 
@@ -35,7 +35,7 @@ export function useTaskList(tasks: Task[]) {
     return sortedTasks.filter((task) => {
       if (![task.title, task.body, task.executorLabel, task.status, task.id].join(" ").toLowerCase().includes(search.trim().toLowerCase())) return false;
       if (filter === "all") return true;
-      return (filter === "completed") === (threadGroup(task) === "history");
+      return filter === "completed" ? task.status === "completed" : task.status === "running";
     });
   }, [filter, sortedTasks, search]);
   const readyInitTasks = sortedTasks.filter((task) => task.status === "init" && task.mode === "direct");
@@ -59,10 +59,14 @@ export function TaskList({
   onRunAll: () => void;
 }) {
   const { search, setSearch, filter, setFilter, sortedTasks, filteredTasks, readyInitTasks } = list;
-  const { taskViews: labels, taskStatus } = getMessages(isZh ? "zh" : "en");
+  const { taskViews: labels, taskStatus, taskHints } = getMessages(isZh ? "zh" : "en");
   const statuses = { ...taskStatus, pending_acceptance: labels.reviewStatus };
   const choices = new Map(modelChoices.map(choice => [choice.id, choice]));
-  const groups = (["attention", "running", "history"] as const)
+  const groupLabels = {
+    attention: labels.attention, running: isZh ? "进行中" : "In progress",
+    completed: taskStatus.completed, cancelled: taskStatus.cancelled
+  };
+  const groups = (["attention", "running", "completed", "cancelled"] as const)
     .map(key => ({ key, items: filteredTasks.filter(task => threadGroup(task) === key) }))
     .filter(group => group.items.length > 0);
   return (
@@ -72,8 +76,7 @@ export function TaskList({
     >
       <div className="codex-sidebar-top">
         <div className="rail-heading"><strong>{isZh ? "任务" : "Tasks"}</strong><span>{sortedTasks.length}</span></div>
-        <ForgeButton variant="custom"
-          className={`codex-new-task-btn${isComposingNew ? " is-active" : ""}`}
+        <ForgeButton variant="ember" className="codex-new-task-btn"
           data-testid="new-task-button"
           onClick={onNew}
           type="button"
@@ -101,17 +104,17 @@ export function TaskList({
           itemClassName="codex-filter-tab"
           onChange={(nextFilter) => setFilter(nextFilter)}
           options={[
-            { label: isZh ? "全部" : "All", value: "all" as const },
-            { label: isZh ? "活跃" : "Active", value: "active" as const },
-            { label: labels.history, value: "completed" as const }
+            { label: isZh ? "全部" : "All", hint: taskHints.all, value: "all" as const },
+            { label: groupLabels.running, hint: taskHints.running, value: "active" as const },
+            { label: taskStatus.completed, hint: taskHints.completed, value: "completed" as const }
           ]}
           size="sm"
           value={filter}
         />
 
         {readyInitTasks.length > 1 ? (
-          <ForgeButton variant="custom"
-            className="button-secondary codex-batch-run-btn"
+          <ForgeButton variant="secondary" size="sm"
+            className="codex-batch-run-btn"
             onClick={() => void onRunAll()}
             type="button"
           >
@@ -136,7 +139,7 @@ export function TaskList({
         ) : (
           groups.flatMap(({ key, items }) => [
             <h3 className="thread-group-heading" key={key}>
-              {labels[key]}<span>{items.length}</span>
+              {groupLabels[key]}<span>{items.length}</span>
             </h3>,
             ...items.map((task) => {
               const isSelected = !isComposingNew && selectedTask?.id === task.id;
@@ -165,7 +168,7 @@ export function TaskList({
                     }
                   />
                   {task.mode === "direct" && task.status !== "running" && !task.execution?.workspace && (
-                    <IconButton className="thread-delete" variant="ghost" disabled={busyTaskIds.has(task.id)}
+                    <IconButton className="thread-delete" variant="danger" disabled={busyTaskIds.has(task.id)}
                       aria-label={`${labels.remove} · ${task.title}`} data-forge-hint={`${labels.remove} · ${labels.removeHint}`}
                       onClick={() => void onDelete(task)}>
                       <WorkspaceIcon name="trash" />

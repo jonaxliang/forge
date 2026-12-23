@@ -1,7 +1,14 @@
 import { type WorkflowFile, workflowFileSchema, readLegacyWorkflowScope } from "@forge/core";
 
 export function isTaskWorkflowDefinition(definition: string) {
-  return readLegacyWorkflowScope(definition) === "task";
+  const scope = readLegacyWorkflowScope(definition);
+  if (scope !== null) return scope === "task";
+  try {
+    const value = JSON.parse(definition);
+    return value?.version === "1.1" && !("scope" in value) && workflowFileSchema.safeParse(value).success;
+  } catch {
+    return false;
+  }
 }
 
 export function parseRunnableWorkflowDefinition(definition: string): WorkflowFile {

@@ -1,4 +1,4 @@
-import { planWorkflowDag } from "@forge/core";
+import { getLocalCliPreset, planWorkflowDag, parseTaskImages, taskImageLimit } from "@forge/core";
 import { type TaskCollaborationMode, type WorkflowFileMetadata } from "@forge/db";
 import { type Hono } from "hono";
 import { existsSync, readFileSync } from "node:fs";
@@ -182,6 +182,9 @@ export function registerDirectTaskRoutes(api: Hono, {
       let task = await tasks.getTask(c.req.param("id"));
       if (!task) return c.json({ error: "Task not found" }, 404);
       const execution = task.execution ?? { strategy: "quick", isolated: false, pending: [] };
+      if (parseTaskImages(payload.data.feedback ?? "").ids.length > taskImageLimit) {
+        return c.json({ error: "Too many images in one message" }, 400);
+      }
       if (task.status === "running") {
         if (!payload.data.feedback || task.mode !== "direct") return c.json({ error: "Already running" }, 409);
         const queued = await tasks.updateTask({ id: task.id, execution: {
@@ -193,9 +196,16 @@ export function registerDirectTaskRoutes(api: Hono, {
         }
         return c.json({ task: queued, queued: true }, 202);
       }
+      let consumed = 0;
       if (payload.data.consumePending) {
         if (!execution.pending.length) return c.json({ error: "Queue empty" }, 409);
-        payload.data.feedback = execution.pending.join("\n\n");
+        let remaining = taskImageLimit;
+        for (const message of execution.pending) {
+          remaining -= parseTaskImages(message).ids.length;
+          if (remaining < 0) break;
+          consumed++;
+        }
+        payload.data.feedback = execution.pending.slice(0, consumed).join("\n\n");
       }
       const settings = await executionSettings.getExecutionSettings();
       const projectDefaults = await getProjectDefaults(task);
@@ -308,8 +318,7 @@ export function registerDirectTaskRoutes(api: Hono, {
         ? resolvedCollaborators[0]?.executor : null;
       const canResumePrimaryCli =
         primaryExecutor?.executorType === "local-cli" &&
-        (primaryExecutor.localCliPreset === "claude" ||
-          primaryExecutor.localCliPreset === "codex");
+        getLocalCliPreset(primaryExecutor.localCliPreset)?.supportsSessionResume;
 
       for (const [runIndex, entry] of existingWorkflowRuns.entries()) {
         const { workflowRun: existingRun, nodeRuns: existingNodeRuns } = entry;
@@ -383,6 +392,14 @@ export function registerDirectTaskRoutes(api: Hono, {
         ];
         if (execution.strategy === "pair") executorAssignments.reviewer = resolvedCollaborators[1]!.executor;
       }
+      const recentTurns = payload.data.feedback ? conversationHistory.slice(resolvedCollaborators.length > 1 ? -3 : -10) : [];
+      const imageIds = [...new Set([task.body, ...recentTurns.map(turn => turn.user), payload.data.feedback ?? ""]
+        .flatMap(message => parseTaskImages(message).ids))].slice(-taskImageLimit);
+      if (imageIds.length) {
+        for (const [key, assignment] of Object.entries(executorAssignments)) {
+          executorAssignments[key] = { ...assignment, imageIds };
+        }
+      }
       const plannedNodes = planWorkflowDag(directWorkflow);
       const syntheticWorkflowFile: WorkflowFileMetadata = {
         createdAt: new Date().toISOString(),
@@ -414,7 +431,7 @@ export function registerDirectTaskRoutes(api: Hono, {
       }
 
       task = await tasks.updateTask({ id: task.id, execution: {
-        ...execution, pending: payload.data.consumePending ? [] : execution.pending, checks: undefined, verifiedTree: undefined
+        ...execution, pending: execution.pending.slice(consumed), checks: undefined, verifiedTree: undefined
       } });
       task = await tasks.updateTaskStatus({ id: task.id, status: "running" });
       const advancedNodeRuns = await taskWorkflowRunner.advanceTaskWorkflowRun({

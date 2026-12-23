@@ -1,8 +1,10 @@
 import { createProject, deleteProject, updateProject, type Project } from "@forge/sdk";
 import { type FormEvent } from "react";
+import { rememberDirectory } from "../features/workspace";
 import { getBrowserStorage, saveStoredProjectId } from "./preferences";
 import { errorStatus } from "../shared/components/Feedback";
 import type { WorkbenchState } from "./useWorkbenchState";
+import { readProjectId } from "../features/projects/ProjectIdField";
 
 export function projectActions(
   {
@@ -31,8 +33,10 @@ export function projectActions(
         artifactStorageMode: "local-only",
         dbStrategy: "sqlite",
         name: projectName,
-        workspacePath: projectWorkspacePath.trim() || null
+        shortId: readProjectId(event.currentTarget),
+        ...(projectWorkspacePath.trim() ? { workspacePath: projectWorkspacePath.trim() } : { createWorkspace: true })
       });
+      rememberDirectory(project.workspacePath);
 
       setProjects((currentProjects) => [...currentProjects, project]);
       handleSelectProject(project.id);
@@ -45,8 +49,8 @@ export function projectActions(
         key: "createdProject",
         name: project.name
       });
-    } catch {
-      setProjectStatus({ kind: "status", key: "projectCreationFailed" });
+    } catch (error) {
+      setProjectStatus(errorStatus(error, "projectCreationFailed"));
     }
   }
 
@@ -73,14 +77,17 @@ export function projectActions(
 
   async function handleCreateProjectByName(
     name: string,
-    workspacePath?: string | null
+    workspacePath?: string | null,
+    shortId?: string
   ): Promise<Project> {
     const project = await createProject({
       artifactStorageMode: "local-only",
       dbStrategy: "sqlite",
       name,
-      ...(workspacePath !== undefined ? { workspacePath } : {})
+      shortId,
+      ...(workspacePath ? { workspacePath } : { createWorkspace: true })
     });
+    rememberDirectory(project.workspacePath);
 
     setProjects((currentProjects) => [...currentProjects, project]);
     handleSelectProject(project.id);
@@ -90,12 +97,14 @@ export function projectActions(
   async function handleRenameProjectById(
     projectId: string,
     name: string,
-    workspacePath?: string | null
+    workspacePath?: string | null,
+    createWorkspace = false
   ): Promise<Project> {
     const updatedProject = await updateProject(projectId, {
       name,
-      ...(workspacePath !== undefined ? { workspacePath } : {})
+      ...(createWorkspace ? { createWorkspace } : { workspacePath })
     });
+    if (workspacePath || createWorkspace) rememberDirectory(updatedProject.workspacePath);
 
     setProjects((currentProjects) =>
       currentProjects.map((project) =>

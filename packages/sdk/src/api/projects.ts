@@ -218,6 +218,18 @@ export async function commitProjectGitChanges(
   return response.json() as Promise<ProjectGitCommitResult>;
 }
 
+export async function createWorkspaceDirectory(parent: string, name: string, baseUrl = ""): Promise<string> {
+  const response = await fetch(apiUrl(baseUrl, "/workspaces/directories"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ parent, name })
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 409 ? "Directory already exists" : "Cannot create directory");
+  }
+  return ((await response.json()) as { path: string }).path;
+}
+
 export async function discoverWorkspaces(
   browsePath?: string,
   baseUrl = ""

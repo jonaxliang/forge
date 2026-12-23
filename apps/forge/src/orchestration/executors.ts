@@ -71,8 +71,11 @@ export function createExecutorResolver({ projects, detectLocalClis }: Services) 
         ? requestedPreset
         : null;
 
+      if (requestedPreset && !resolvedPresetId) {
+        throw new Error("Unknown Local CLI preset. Select another agent.");
+      }
       if (!resolvedPresetId) {
-        const installed = (await detectLocalClis()).find(
+        const installed = (await detectLocalClis({ includeVersion: false })).find(
           (cli) => cli.id !== "custom" && cli.installed
         );
         resolvedPresetId = installed?.id ?? (settings.localCliCommandOverride ? "custom" : null);
@@ -160,8 +163,11 @@ export function createExecutorResolver({ projects, detectLocalClis }: Services) 
       if (executor.executorType === "local-cli") {
         const preset = getLocalCliPreset(executor.localCliPreset);
         if (item.model && !preset?.supportsModelFlag) throw new Error("This CLI cannot select a model.");
-        if ((item.effort || item.access === "read") && preset?.id !== "codex" && preset?.id !== "claude") {
-          throw new Error("Read-only access and effort require Codex CLI or Claude Code.");
+        if ((item.access === "read" || item.duty === "plan" || item.duty === "review") && !preset?.readOnlyArgs) {
+          throw new Error("Select a Local CLI with read-only support or a Model API.");
+        }
+        if (item.effort && !preset?.effortArgPrefix) {
+          throw new Error("Unsupported CLI reasoning effort.");
         }
       } else if (item.effort && effective.modelProvider !== "openai") {
         throw new Error("This Model API does not support reasoning effort.");

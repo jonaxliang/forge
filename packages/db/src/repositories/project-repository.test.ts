@@ -11,6 +11,16 @@ import {
 } from "../index.js";
 
 describe("ProjectRepository", () => {
+  it("keeps a unique custom link ID across renames", async () => {
+    const repository = createInMemoryProjectRepository();
+    const project = await repository.createProject({ name: "Demo", shortId: "demo-1" });
+    expect(project.id).toMatch(/^proj_/);
+    await repository.updateProject({ id: project.id, name: "Renamed" });
+    await expect(repository.listProjects()).resolves.toMatchObject([{ shortId: "demo-1" }]);
+    await expect(repository.createProject({ name: "Second", shortId: "demo-1" }))
+      .rejects.toThrow("Project ID already exists");
+  });
+
   it("persists projects with artifact storage mode and database strategy", async () => {
     const repository = createInMemoryProjectRepository();
 
@@ -244,6 +254,14 @@ describe("WorkflowFileRepository", () => {
         nodeCount: 2
       });
       expect("scope" in (workflowFile ?? {})).toBe(false);
+      const snapshot = await reopenedRepository.createWorkflowFileMetadata({
+        name: "Frozen", nodeCount: 1, templateType: "snapshot", projectId: "project-a"
+      });
+      const restarted = createSqliteWorkflowFileRepository(filename);
+      expect(await restarted.listWorkflowFileMetadata()).toEqual([workflowFile]);
+      await expect(restarted.updateWorkflowFileMetadata({ id: snapshot.id, name: "Changed" })).rejects.toThrow();
+      await restarted.deleteWorkflowFileMetadata(snapshot.id);
+      expect(await restarted.getWorkflowFileMetadata(snapshot.id)).toEqual(snapshot);
     } finally {
       await rm(directory, { force: true, recursive: true });
     }

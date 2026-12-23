@@ -3,6 +3,37 @@
 .model-logo { flex: none; vertical-align: -3px; }
 strong > .model-logo { margin-inline-end: 6px; }
 
+.model-config-modal .local-cli-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.model-config-modal .local-cli-card {
+  min-width: 0;
+  min-height: 82px;
+  height: auto;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+
+.model-config-modal .local-cli-card-top,
+.model-config-modal .model-config-subrow {
+  flex-wrap: wrap;
+}
+
+.cli-selection-info {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--forge-ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.cli-selection-info code {
+  white-space: normal;
+}
+
 .model-config-page .model-config-header-row {
   display: flex;
   align-items: flex-start;
@@ -45,44 +76,6 @@ strong > .model-logo { margin-inline-end: 6px; }
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--forge-ink-subtle);
-}
-
-.model-config-filter-pills {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--forge-border-subtle);
-  border-radius: 10px;
-  background: var(--forge-surface-inset);
-}
-
-.model-config-filter-pill {
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--forge-ink-muted);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  box-shadow: none;
-}
-
-.model-config-filter-pill:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: transparent;
-  color: var(--forge-ink-primary);
-  box-shadow: none;
-  transform: none;
-}
-
-.model-config-filter-pill[aria-pressed="true"] {
-  border-color: var(--forge-border-strong);
-  background: var(--forge-surface-raised);
-  color: var(--forge-ink-primary);
-  box-shadow: var(--forge-specular-top);
 }
 
 .model-config-list {
@@ -185,13 +178,6 @@ strong > .model-logo { margin-inline-end: 6px; }
   flex-wrap: wrap;
 }
 
-.model-config-card-actions button {
-  min-height: 32px;
-  padding: 0 11px;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
 .model-config-card-alert {
   margin: 0;
   font-size: 12.5px;
@@ -254,15 +240,6 @@ strong > .model-logo { margin-inline-end: 6px; }
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.model-config-quick-add-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 12px;
-  font-size: 12.5px;
 }
 
 .model-config-quick-add-btn code {
