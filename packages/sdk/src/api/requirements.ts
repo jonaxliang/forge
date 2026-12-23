@@ -82,6 +82,21 @@ export async function createRequirementDecompositionResult(
   return response.json() as Promise<CreateDecompositionResultResponse>;
 }
 
+export async function listDeletedRequirements(projectId: string, baseUrl = "") {
+  const response = await fetch(apiUrl(baseUrl, `/projects/${encodeURIComponent(projectId)}/requirements/trash`));
+  if (!response.ok) throw new Error("Failed to load deleted Requirements");
+  const data = await response.json() as { requirements: Array<{ id: string; title: string; deletedAt: string }> };
+  return data.requirements;
+}
+
+export async function restoreRequirement(projectId: string, id: string, baseUrl = "") {
+  const path = `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(id)}/restore`;
+  const response = await fetch(apiUrl(baseUrl, path), { method: "POST" });
+  if (response.status === 409) return false;
+  if (!response.ok) throw new Error("Requirement restoration failed");
+  return true;
+}
+
 export async function deleteRequirement(
   id: string,
   baseUrl = ""

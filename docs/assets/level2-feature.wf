@@ -1,0 +1,31 @@
+name: 带持久化状态的交互功能
+version: "1.1"
+inputs:
+  - { id: task, type: task, required: true }
+artifacts:
+  - { id: changes, type: patch, path: changes.patch }
+  - { id: verification, type: report, path: verification.md }
+nodes:
+  - id: implement
+    type: code-change
+    inputs: [task]
+    instruction:
+      text: 核对项目约定和已有修改，实现任务要求的状态切换、保存和重新读取。保留无关改动，记录修改范围。
+    outputs: [{ artifact: changes }]
+    exit:
+      maxRetries: 1
+      review: model
+      criteria: [状态可切换并可重新读取，变更范围与任务一致。]
+  - id: verify
+    type: test-and-typecheck
+    dependsOn: [implement]
+    inputs: [task, "artifact:changes"]
+    instruction:
+      text: 选用项目支持的验证方式，分别检查启用、撤销、重新打开和筛选结果。记录步骤、结果与未验证项。
+    outputs: [{ artifact: verification }]
+    exit:
+      maxRetries: 1
+      retryTargetNodeId: implement
+      retryInstruction: 结合未通过的条件与证据定向修复，重新验证。
+      review: model
+      criteria: [每条验收条件都有可核对的证据，重新打开后状态与保存值一致。]

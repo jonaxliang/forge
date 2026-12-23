@@ -62,55 +62,73 @@ pnpm install
 Open `http://localhost:8666`. The Web console and API use the same port. A
 health check is available at `http://localhost:8666/api/health`.
 
-Run `./forge.sh` for an interactive menu or invoke a command directly.
+## Managing Forge instances
 
-| Command | Action |
-| --- | --- |
-| `./forge.sh status` | Show both instances, ports, health, PIDs and versions |
-| `./forge.sh doctor` | Check tools, dependencies and instance status |
-| `./forge.sh start` | Build and start the ordinary server in the background, or report its status if running |
-| `./forge.sh restart` | Rebuild and restart the ordinary server |
-| `./forge.sh stop` | Stop the ordinary server |
-| `./forge.sh logs` | Show the last 100 background server log lines |
-| `./forge.sh dev` | Switch to foreground watch mode until Ctrl+C |
-
-The script manages loopback servers. Before stopping a server it checks process
-identity and refuses to interrupt running Tasks or Workflow Runs. Pass the same
-custom `PORT` to each command. A `-dirty` suffix indicates uncommitted changes
-at build time. You can still run `pnpm start` or `pnpm --filter @forge/forge dev` in the foreground.
-
-## Running multiple instances on macOS
-
-Use a stable process on 18666 to develop Forge while testing local changes on 8666.
-Each process serves its own Web client, API, agent execution and event stream.
-Either can run alone. Stop the ordinary server before the initial database migration.
+Run `./forge.sh` for the interactive menu. Enter an instance number to manage it
+or type `r1` to restart the first instance directly. Restarting rebuilds local
+source and reuses the installed release for managed instances. The repository ships
+[`forge.instances.json`](forge.instances.json) with two instances. `main` (8666)
+builds the checkout and runs in the background. `dev` (18666) runs a stable
+release under macOS launchd so it can manage development while you rebuild
+`main`. Stop the original server before the first database migration.
 
 ```sh
-./forge.sh start --port 18666 --daemon
-./forge.sh start --port 8666
-./forge.sh restart                  # rebuild and restart 8666 only
-./forge.sh status
+./forge.sh status                 # all configured instances
+./forge.sh start                  # default instance (main initially)
+./forge.sh restart main           # rebuild and restart only main
+./forge.sh logs main              # last 100 lines
+./forge.sh stop main
+./forge.sh start main --watch     # foreground, Ctrl+C to stop
+./forge.sh start dev
+./forge.sh upgrade dev            # build a fresh release from HEAD
+./forge.sh rollback dev           # switch to the previous release
+./forge.sh doctor
 ```
 
-Use `./forge.sh stop --daemon` or `./forge.sh restart --daemon` for the managed
-process. One launchd service is supported. Additional ordinary instances can use
-other free ports. The first managed start builds a standalone release from
-Git HEAD, excluding uncommitted changes. Subsequent starts reuse it. A user
-LaunchAgent starts it at login and restarts it after a crash.
+### Personal configuration
 
-The original `pnpm bootstrap:<command>` aliases are still available.
+The first edit creates a full copy in `forge.instances.local.json` at the
+repository root. This Git-ignored file takes precedence over the tracked file.
+Back it up and move it aside to restore repository defaults. Stop affected
+instances before changing ports, workspaces or runtimes.
 
-- `./forge.sh bootstrap status` checks health. `./forge.sh bootstrap logs` shows the last 100 log lines.
-- `./forge.sh bootstrap stop` unloads the agent and disables login startup until the next start.
-- `./forge.sh bootstrap upgrade` builds from HEAD. `./forge.sh bootstrap rollback` switches to the
-  previous executable. Back up the database and check compatibility before switching.
-  Rollback does not reverse schema migrations.
-- Stop first to change the saved port with `FORGE_BOOTSTRAP_PORT=19666 ./forge.sh bootstrap start`.
-  The ordinary server uses `PORT`. Keep the ports distinct.
+```sh
+./forge.sh instance list
+./forge.sh instance add preview --port 28666 --workspace sandbox
+./forge.sh instance edit preview --name Preview --port 29666
+./forge.sh instance add stable --runtime launchd --port 38666
+./forge.sh instance default preview
+./forge.sh instance default main
+./forge.sh instance remove preview
+./forge.sh config edit            # VISUAL, EDITOR or vi
+./forge.sh config validate
+```
+
+Use lowercase IDs starting with a letter, followed by letters, digits or
+hyphens (48 characters total). Ports must be unique integers from 1024 to
+65535. The supported source/runtime pairs are `local/background` (default)
+and `release/launchd`. The first launchd start builds Git HEAD without local
+changes. Later starts reuse that release. Each service starts at login and
+after crashes until stopped. Back up data before upgrading or rolling back.
+Rollback does not reverse migrations.
+
+Each new instance has separate logs and release state in
+`.forge/instances/<id>/`. Removing a registration keeps these files and data.
+The reserved `dev` service retains the original launchd label, installation
+and default workspace. The aliases `./forge.sh bootstrap <action>`,
+`pnpm bootstrap:<action>` and `--daemon` still select it. `./forge.sh dev`
+runs watch mode on `main`. Use `--port` or `PORT` consistently for temporary
+local overrides. The script checks loopback process identity and refuses to
+interrupt running Tasks or Workflow Runs. A `-dirty` revision indicates local edits.
+
+Instances share the `default` database unless a different workspace ID is
+specified. Matching custom IDs share `.forge/workspaces/<id>/workspace.sqlite`
+in this checkout. A workspace separates SQLite data only. Local builds still
+share build output, and server configuration and Skills may be shared.
 
 ### Shared workspace
 
-Processes for the same user open `~/.forge/workspace.sqlite` and share projects,
+After migration, instances using `default` open `~/.forge/workspace.sqlite` and share projects,
 models, Agent Bindings, Skills, templates, Requirements, Tasks, history and Artifacts.
 Browser preferences remain per origin. A sibling `.instances` file tracks heartbeats,
 execution locks and change notifications. One process schedules recurring work.
@@ -121,15 +139,15 @@ To migrate older independent or proxy-based instances, wait for work to finish, 
 databases and run
 
 ```sh
-./forge.sh stop
-./forge.sh bootstrap share
-./forge.sh start
+./forge.sh stop main
+./forge.sh share dev
+./forge.sh start main
 ```
 
 `share` builds the first shared release with local source edits, including
 uncommitted code. It reuses an existing shared database. On first migration it snapshots the ordinary database into
 `~/.forge/bootstrap/data/workspace.sqlite` and retains both original databases.
-If the bootstrap instance has unmatched projects, tasks or model data,
+If the development service has unmatched projects, tasks or model data,
 reconcile them before retrying. Reload both pages and reselect the project.
 Upgrades require a committed release with sharing support. Rollback is limited
 to installed shared releases.

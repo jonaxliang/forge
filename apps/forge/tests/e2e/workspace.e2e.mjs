@@ -330,6 +330,60 @@ test("navigation, task and dialog controls stay in place on hover", async t => {
   await assertStableHover(page.getByRole("button", { name: "New Requirement", exact: true }));
 });
 
+test("decomposition shows executor icons in the picker and current selection", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t, ["claude", "codex", "opencode", "agy", "cursor"]);
+  await context.request.post("/api/requirements", {
+    data: { title: "Select executor", body: "Compare", projectId: project.id, workflowFileId: "wf_test" }
+  });
+  const page = await open("/main", 1400);
+  await page.locator(".workflow-focus").getByRole("button", { name: "Decompose Requirement" }).click();
+  const picker = page.locator(".decomposition-start-form .executor-select");
+  for (const [width, brand] of [[1400, "codex"], [320, "claude"]]) {
+    await page.setViewportSize({ width, height: 850 });
+    await picker.locator("select").click();
+    const menu = picker.getByRole("listbox");
+    await menu.locator("svg").waitFor();
+    assert.equal(await menu.locator("img").count(), 5);
+    await menu.locator(`img[src="/brand/models/${brand}.svg"]`).click();
+    await picker.locator(`:scope > img[src="/brand/models/${brand}.svg"]`).waitFor();
+    assert.equal(await picker.locator("select").inputValue(), "local-cli:" + brand);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("workflow requirements can be deleted and restored from settings", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t);
+  const response = await context.request.post("/api/requirements", {
+    data: { title: "Review release", body: "Check notes", projectId: project.id, workflowFileId: "wf_test" }
+  });
+  assert.equal(response.status(), 201);
+  const page = await open("/main", 1400);
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    const focus = page.locator(".workflow-focus");
+    const remove = focus.getByRole("button", { name: "Delete Requirement" });
+    await assertStableHover(remove);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await remove.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Review release").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.ok(await remove.evaluate(el => el === document.activeElement));
+    await remove.click();
+    await dialog.getByRole("button", { name: "Delete Requirement" }).click();
+    await focus.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "View deleted Requirements" }).click();
+    await page.getByRole("button", { name: "Restore · Review release" }).click();
+    await page.getByText("Requirement restored", { exact: true }).waitFor();
+    await page.goBack();
+    await focus.getByText("Review release").waitFor();
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("compact task rows support deletion and restoration from project settings", async t => {
   const { context, open, project, errors } = await setupWorkspace(t, ["codex"]);
   const response = await context.request.post("/api/tasks", {

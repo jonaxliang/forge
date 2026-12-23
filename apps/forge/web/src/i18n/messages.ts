@@ -528,7 +528,15 @@ export type Messages = {
     nextActionDone: string;
     nextActionResolveError: string;
     nextActionAnswerClarification: string;
-    moreRequirementActions: string;
+    requirementBusy: string;
+    requirementTrash: string;
+    requirementTrashHelp: string;
+    showDeletedRequirements: string;
+    hideDeletedRequirements: string;
+    emptyRequirementsTrash: string;
+    requirementRestored: string;
+    requirementTrashError: string;
+    requirementConflict: string;
     resetRequirement: string;
     resetRequirementHelp: string;
     resetRequirementConfirmTitle: string;

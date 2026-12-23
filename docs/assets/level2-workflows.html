@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · 智能工作流交互原型</title>
+<style>
+:root{color-scheme:dark;--edge:#ffffff1c;--soft:#adadb8;--orange:#ff904d;--green:#73dca6}
+*{box-sizing:border-box}
+body{margin:0;color:#f5f5f7;background:#0d0d10;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+header,.row,footer,nav,label.check,.step{display:flex;align-items:center;gap:12px}
+header{padding:13px 3vw;border-bottom:1px solid var(--edge);background:linear-gradient(110deg,#292222,#19191e 40%)}
+header b{font-size:20px;letter-spacing:-.6px}
+header svg{flex:none}
+header span{border-left:1px solid #444;padding-left:16px;margin-left:5px}
+.push{margin-left:auto}
+small,.muted,header span{color:var(--soft);font-size:13px}
+main{max-width:1140px;width:92%;margin:clamp(28px,7vh,80px) auto}
+nav{font-size:13px;color:var(--soft);margin-bottom:17px}
+nav span{color:#65656c}
+h1,h2,p{margin:0}
+h1{font-size:27px;letter-spacing:-.7px}
+h2{font-size:16px}
+.panel{margin-top:22px;display:grid;grid-template-columns:1.13fr 1fr;overflow:hidden;border-radius:18px;background:#18181d;border:1px solid var(--edge);box-shadow:0 18px 60px #0003}
+section,aside{padding:clamp(19px,3vw,36px);min-width:0}
+section{display:flex;flex-direction:column;gap:22px}
+aside{background:radial-gradient(#ffffff10 .9px,transparent 1px) 0 0/16px 16px,#121216;border-left:1px solid var(--edge)}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:10px;background:#101014;padding:10px 13px;max-width:100%}
+button{cursor:pointer;font-weight:550;padding:8px 15px;background:linear-gradient(#303037,#222228);box-shadow:inset 0 1px #ffffff0d}
+button:hover:enabled{border-color:#77777e;filter:brightness(1.12)}
+button:disabled{opacity:.42;cursor:default}
+button.primary{background:linear-gradient(#ff994f,#ff711d);border-color:#ff9651;box-shadow:inset 0 1px #ffe0c0aa,0 3px 16px #ff701321;color:#261204;font-weight:650}
+button.text{font-size:13px;background:none;border-color:transparent;padding:4px 6px;box-shadow:none;color:#dadade}
+:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+label{display:block;font-weight:550}
+textarea,select,input:not([type=checkbox]){width:100%;margin-top:9px;font-weight:400}
+textarea{resize:vertical;min-height:116px;line-height:1.8;padding:14px}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--orange);margin:0}
+.check{font-weight:400;color:#dddde2;gap:8px}
+.switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--edge);background:#0e0e12;border-radius:12px;margin:10px 0}
+.switch button{background:none;box-shadow:none;color:var(--soft);border-color:transparent;border-radius:8px}
+.switch [aria-pressed=true]{color:#ffae77;border-color:#a0572d;background:linear-gradient(#4b2b1b,#30211d);box-shadow:inset 0 1px #ffdbac25}
+footer{margin-top:auto;flex-wrap:wrap;padding-top:20px;border-top:1px solid var(--edge);justify-content:flex-end;gap:8px}
+.pill{font-size:12px;color:var(--orange);padding:3px 10px;border:1px solid #ff904d40;border-radius:20px;background:#341f15;overflow-wrap:anywhere;max-width:100%}
+.flow{margin:26px 0 18px}
+.step{position:relative;padding:12px 16px;min-height:63px;background:#1c1c22;border:1px solid #36363e;border-radius:12px;box-shadow:0 3px 9px #0002}
+.step+.step{margin-top:19px}
+.step+.step:before{content:"";position:absolute;left:30px;top:-20px;height:19px;border-left:1px solid #60606c}
+.mark{font:12px ui-monospace,monospace;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid #52525c;color:#cdcdd5;flex:none}
+.step small{display:block;font-size:12px;margin-top:2px}
+.step.active{border-color:#bc6638;background:linear-gradient(110deg,#3b271c,#201c1d)}
+.active .mark{color:var(--orange);border-color:var(--orange)}
+.done .mark,.ok{color:var(--green);border-color:#73dca660}
+.hint{border-top:1px solid var(--edge);padding-top:16px;color:var(--soft);font-size:13px}
+.receipt{padding:12px 0;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+.receipt small{display:block;margin-left:21px}
+.summary{font-size:16px;overflow-wrap:anywhere;white-space:pre-wrap}
+#notice{font-size:13px;color:var(--green);min-height:22px;margin-top:14px}
+[hidden]{display:none!important}
+@media(max-width:800px){.panel{grid-template-columns:1fr}aside{border:0;border-top:1px solid var(--edge)}header span,header small{display:none}main{margin-top:24px}button{padding:8px 10px}h1{font-size:23px}footer button{flex:auto}.switch button{padding:8px 1px;font-size:13px}.row{flex-wrap:wrap;gap:7px}.step{padding:11px}.step+.step:before{left:25px}}
+@media(prefers-reduced-motion:no-preference){.step.active .mark{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 0 5px #ff904d1a}}}
+@media(max-width:800px){header small.push{display:block;font-size:12px}header{gap:7px}}
+@media(min-width:801px) and (max-height:850px){main{margin:22px auto}section,aside{padding:24px}section{gap:15px}.panel{margin-top:14px}textarea{min-height:95px}}
+</style>
+<header>
+<svg aria-hidden="true" width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="ember" x2=".4" y2="1">
+      <stop stop-color="#ffac49"/>
+      <stop offset="1" stop-color="#ff6b1a"/>
+    </linearGradient>
+  </defs>
+  <rect width="96" height="96" rx="24" fill="url(#ember)"/>
+  <g fill="#101015">
+    <path d="M21 45C16 55 8 61 8 72Q8 84 21 84H47V73H41Q38 73 38 68Q38 56 33 45Z"/>
+    <path transform="translate(1 2) scale(.91 .96)" d="M8 34 10 15Q10 11 14 14L24 21Q30 20 35 22L46 16Q50 14 49 19L48 38Q46 53 27 53Q8 52 8 34"/>
+    <path d="M44 78.5H55C73 78.5 84 68 84 54C84 32 53 31 53 49" fill="none" stroke="#101015" stroke-linecap="round" stroke-width="11"/>
+  </g>
+  <g fill="#ffcf70">
+    <path d="M18 35Q18 33 20 33H23Q25 33 25 35V36C25 41 18 41 18 36Z"/>
+    <path d="M32 35Q32 33 34 33H37Q39 33 39 35V36C39 41 32 41 32 36Z"/>
+  </g>
+  <path d="M26 43h5l-2.5 3Z" fill="#ff8940"/>
+  <g transform="rotate(13 71 21)">
+    <rect x="67" y="21" width="8" height="47" rx="3" fill="#fff0c8"/>
+    <path fill="#101015" d="M60 15H82Q85 15 85 18V24Q85 26 83 26H58Q55 26 56 23L58 17Q58.5 15 60 15Z"/>
+  </g>
+  <path d="M53 49C53 58 63 62 69 55" fill="none" stroke="#101015" stroke-linecap="round" stroke-width="11"/>
+</svg>
+<b>Forge</b><span>工作流模式</span><small class="push">原型 · 模拟数据</small><button id="reset" class="text">重新体验</button></header>
+<main>
+<nav>工作流模式 <span>/</span> 需求 <span>/</span> <b id="crumb"></b></nav>
+<div class="row"><h1 id="title" tabindex="-1"></h1><div id="badge" class="push pill"></div></div>
+<div class="panel">
+<section id="form"></section>
+<aside><div class="row"><h2 id="plan"></h2><small id="count" class="push"></small></div>
+<div class="flow" id="flow"></div><div class="hint" id="hint"></div></aside>
+</div>
+<p id="notice" role="status"></p>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const sample='给任务增加收藏功能。可以取消收藏、只看收藏，重启后仍保留收藏状态。'
+const feature=[['存取收藏状态','保存与重新读取'],['收藏与筛选','依赖上一步的状态接口'],['整体评审','逐条核对 3 项验收条件'],['由你验收','查看证据或提出修改']]
+const simple=[['完成修改','根据目标实施并自查'],['验证结果','核对交付物和目标'],['由你验收','查看证据或提出修改']]
+const docs=[['梳理材料','确认受众、范围与来源'],['撰写文稿','组织内容并标注来源'],['核对事实','检查引文和遗漏'],['由你验收','查看文稿或提出修改']]
+const reusable=[['存取状态','保存与重新读取'],['实现交互','切换、撤销和筛选'],['整体验证','复验重启后的状态'],['由你验收','核对交付物和证据']]
+let templates=[{name:'小功能交付',steps:simple},{name:'文档撰写与核对',steps:docs}]
+let stage='new',smart=true,goal=sample,peek=false,chosen=0,position=0,round=1,timer,feedback='',draft,steps,source,example,model='Codex CLI',paused=false
+const footer=(items)=>'<footer>'+items+'</footer>'
+const btn=(action,text,main=false)=>'<button data-do="'+action+'" class="'+(main?'primary':'')+'">'+text+'</button>'
+function preview(){
+ if(stage==='new'){
+  steps=smart?(/文档|调研|报告|撰写/.test(goal)?docs:/收藏|持久化/.test(goal)?feature:simple):templates[chosen].steps
+  source=smart?'智能工作流':templates[chosen].name
+ }
+ const items=stage==='save'?(steps===feature?reusable:steps):steps
+ el('plan').textContent=stage==='new'?(smart?'示例方案':'模板步骤'):stage==='save'?'可复用步骤':'执行进度'
+ el('count').textContent=items.length+' 个阶段'
+ el('flow').innerHTML=items.map(([name,detail],i)=>{
+  const done=['save','done'].includes(stage)||(['run','review','edit'].includes(stage)&&i<position)
+  const active=!done&&i===position&&['run','review','edit'].includes(stage)
+  return '<div class="step '+(done?'done':active?'active':'')+'"><span class="mark">'+(done?'✓':String(i+1).padStart(2,'0'))+'</span><div><b>'+name+'</b><small>'+detail+'</small></div></div>'
+ }).join('')
+ el('hint').textContent=stage==='new'?(smart?'示例随关键词变化。正式生成将在开始执行后进行。':'执行时锁定模板版本，保留所有审核步骤。'):stage==='save'?'只保存流程和检查规则。下次使用时重新确认输入和授权。':source+' · '+model+' · 第 '+round+' 轮'
+}
+function draw(message='',focus=true){
+ clearTimeout(timer)
+ const names={new:'新建需求',plan:'确认执行方案',run:paused?'已暂停':'正在执行',review:'等待你验收',edit:'提出修改',done:'需求已完成',save:'沉淀为模板'}
+ el('crumb').textContent=stage==='new'?'新建':stage==='save'?'模板草案':'需求详情'
+ el('title').textContent=names[stage]
+ el('badge').textContent=stage==='new'?'示例项目 · Forge':stage==='save'?'仅当前项目':source
+ el('notice').textContent=message
+ preview()
+ let html=''
+ if(stage==='new'){
+  html='<div><label for="goal">你希望完成什么？</label><textarea id="goal" placeholder="描述目标和你期望的结果">'+esc(goal)+'</textarea></div>'+
+   '<div><b>工作流</b><div class="switch" role="group" aria-label="工作流"><button data-do="smart" aria-pressed="'+smart+'">✦ 智能工作流</button><button data-do="fixed" aria-pressed="'+!smart+'">预定义工作流</button></div>'+
+   (smart?'<p class="muted">AI 根据目标设计步骤，需要时自动拆分任务。</p>':'<label>工作流模板<select id="template">'+templates.map((t,i)=>'<option '+(chosen===i?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label>')+'</div>'+
+   '<label>执行模型<select id="model">'+['Codex CLI','Claude Code'].map(m=>'<option '+(model===m?'selected':'')+'>'+m+'</option>').join('')+'</select></label>'+
+   '<label class="check"><input id="peek" type="checkbox" '+(peek?'checked':'')+'>执行前先看方案</label><small>自动执行，最后由你验收。需要授权时会暂停。</small>'+
+   footer((draft?btn('load','恢复草稿'):'')+btn('draft','保存草稿')+btn('start','开始执行 →',true))
+ }else{
+  const summary='<div><small>需求目标</small><p class="summary">'+esc(goal)+'</p></div>'
+  if(stage==='plan')html=summary+'<p>'+(smart?(steps===feature?'先定义收藏状态的存取方式，再让列表读取同一份状态。最后核对取消、筛选和重启后的结果。':'根据目标安排步骤，完成后独立核对产物。'):'沿用模板的步骤和审核规则，输入绑定到当前需求。')+'</p>'+footer(btn('back','修改需求')+btn('go','确认并执行',true))
+  if(stage==='run'){
+   html=summary+'<div><small>第 '+(position+1)+' 步 / 共 '+(steps.length-1)+' 步</small><h2>'+steps[position][0]+'</h2></div><p class="muted">'+(paused?'已停止后续调度。':'模拟执行中，完成后会自动进入验收。')+'</p>'+footer(btn('back','停止并返回')+btn('pause',paused?'继续执行':'暂停',true))
+   if(!paused)timer=setTimeout(()=>{position++;if(position===steps.length-1)stage='review';draw('',stage==='review')},1250)
+  }
+  if(stage==='review'||stage==='done'){
+   const evidence=example?[['收藏与取消','切换两次后恢复原始状态。'],['只看收藏','筛选结果仅包含收藏的任务。'],['重启后保留','重新打开后，已收藏任务仍显示为收藏。']]:steps.slice(0,-1).map(s=>[s[0],s[1]+' · 示例记录'])
+   html=summary+'<div><h2>验收条件与证据 <small>· 模拟结果</small></h2>'+evidence.map(([a,b])=>'<div class="receipt"><span class="ok">✓</span>　'+a+'<small>'+b+'</small></div>').join('')+'</div>'+
+    (feedback?'<div class="receipt">本轮已复验修改项<small>'+esc(feedback)+'</small></div>':'')+
+    (stage==='review'?footer(btn('edit','提出修改')+btn('accept','验收通过',true)):footer(btn('another','新建需求')+btn('save','沉淀为模板',true)))
+  }
+  if(stage==='edit')html=summary+'<label>哪里需要调整？<textarea id="change" placeholder="例如，把收藏按钮移到标题右侧"></textarea></label><small>本例演示定向修改后复验。保留上游已通过的结果。</small>'+footer(btn('cancel','返回验收')+btn('redo','提交修改',true))
+  if(stage==='save')html='<label>模板名称<input id="name" maxlength="48" value="'+(steps===feature?'带持久化状态的交互功能':steps===docs?'文档核对与交付':'交付与验证')+'"></label>'+
+   '<label>适用场景<textarea id="purpose">'+(steps===feature?'需要保存用户选择的功能，例如置顶、稍后阅读。':'同类需求的实施与验证。')+'</textarea></label>'+
+   '<div><b>下次使用时填写</b><p class="muted">需求目标 · 验收条件</p></div><div><b>不随模板保存</b><p class="muted">本次需求内容、运行记录、私有路径和操作授权。</p></div>'+footer(btn('return','取消')+btn('store','保存模板',true))
+ }
+ el('form').innerHTML=html
+ if(focus)el('title').focus()
+ if(stage==='new'){
+  el('goal').oninput=e=>{goal=e.target.value;preview()}
+  el('model').onchange=e=>model=e.target.value
+  el('peek').onchange=e=>peek=e.target.checked
+  if(!smart){
+   el('template').onchange=e=>{chosen=e.target.selectedIndex;preview();el('usage').textContent=templates[chosen].purpose||''}
+   el('template').parentElement.insertAdjacentHTML('afterend','<small id="usage">'+esc(templates[chosen].purpose||'')+'</small>')
+  }
+ }
+}
+el('form').onclick=e=>{
+ const action=e.target.dataset.do
+ if(!action)return
+ let message=''
+ const warn=(id,text)=>{el('notice').textContent=text;el(id).focus()}
+ switch(action){
+  case 'smart':case 'fixed': smart=action==='smart';draw('',false);document.querySelector('[data-do="'+action+'"]').focus();return
+  case 'draft':draft={goal,smart,peek,chosen,model};message='草稿已保存在此页面，刷新后清除。';break
+  case 'load':({goal,smart,peek,chosen,model}=draft);message='已恢复草稿。';break
+  case 'start':
+   if(!goal.trim())return warn('goal','请填写需求目标。')
+   feedback='';round=1;position=0;example=steps===feature&&goal.trim()===sample;stage=peek?'plan':'run';break
+  case 'go':stage='run';break
+  case 'pause':paused=!paused;break
+  case 'back':paused=false;stage='new';break
+  case 'edit':stage='edit';break
+  case 'cancel':stage='review';break
+  case 'redo':
+   if(!el('change').value.trim())return warn('change','请描述要调整的地方。')
+   feedback=el('change').value.trim();round++;position=steps.length>3?1:0;stage='run';break
+  case 'accept':stage='done';break
+  case 'return':stage='done';break
+  case 'save':stage='save';break
+  case 'store':{
+   const name=el('name').value.trim()
+   if(!name||templates.some(t=>t.name===name))return warn('name','请填写未使用的模板名称。')
+   chosen=templates.push({name,steps:steps===feature?reusable:steps,purpose:el('purpose').value.trim()})-1
+   smart=false;message='已保存到本页的预定义工作流。现在可以填写新需求。';goal='';stage='new';break
+  }
+  case 'another':goal='';smart=true;stage='new';break
+ }
+ draw(message)
+ if(['store','edit','another'].includes(action))el(stage==='edit'?'change':'goal').focus()
+}
+el('reset').onclick=()=>location.reload()
+draw('',false)
+el('goal').focus({preventScroll:true})
+</script>
+</html>

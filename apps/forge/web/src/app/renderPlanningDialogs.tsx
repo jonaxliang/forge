@@ -1,4 +1,6 @@
-import { ForgeButton, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea, StatusBadge } from "@forge/ui";
+import { ExecutorSelect } from "../shared/components/ExecutorSelect";
+import { ForgeButton, ForgeDialog, ForgeForm, ForgeInput, ForgeTextarea, StatusBadge } from "@forge/ui";
+import { StatusMascotMessage } from "../shared/components/Feedback";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { getRequirementStatusLabel, getRequirementClarificationPrompt } from "../features/requirements/planning";
 import type { Workbench } from "./useWorkbench";
@@ -7,7 +9,7 @@ export function renderPlanningDialogs(
   {
     navigation: { activePage, t },
     planning: {
-      requirements, editedRequirementTitles, setEditedRequirementTitles, editedRequirementBodies,
+      requirements, requirementStatus, editedRequirementTitles, setEditedRequirementTitles, editedRequirementBodies,
       setEditedRequirementBodies, editingRequirementId, setEditingRequirementId,
       clarificationAnswers, setClarificationAnswers, pendingRequirementAction,
       setPendingRequirementAction, decompositionDialog, setDecompositionDialog,
@@ -88,18 +90,12 @@ export function renderPlanningDialogs(
             >
               <label>
                 {t.workspace.executorLabel}
-                <ForgeSelect
+                <ExecutorSelect options={executorOptions}
                   onChange={(event) =>
                     setSelectedDecompositionExecutorValue(event.target.value)
                   }
                   value={selectedDecompositionExecutorValue}
-                >
-                  {executorOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </ForgeSelect>
+                />
               </label>
               <p className="form-helper">
                 {t.workspace.chooseDecompositionExecutorHelp}
@@ -138,64 +134,31 @@ export function renderPlanningDialogs(
     }
 
     const isReset = pendingRequirementAction.kind === "reset";
+    const busy = requirementStatus.kind === "status" &&
+      requirementStatus.key === (isReset ? "resettingRequirement" : "deletingRequirement");
 
+    const close = () => { if (!busy) setPendingRequirementAction(null); };
+    const requirement = activeRequirementActionRequirement;
     return (
-      <MotionModalBackdrop
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) {
-            setPendingRequirementAction(null);
-          }
-        }}
-      >
-        <MotionModalPanel
-          aria-labelledby="requirement-action-dialog-title"
-          aria-modal="true"
-          className="modal-panel requirement-action-dialog"
-          role="dialog"
-        >
-          <div className="modal-heading-row">
-            <div>
-              <p className="eyebrow">{t.workspace.requirementsEyebrow}</p>
-              <h2 id="requirement-action-dialog-title">
-                {isReset
-                  ? t.workspace.resetRequirementConfirmTitle
-                  : t.workspace.deleteRequirementConfirmTitle}
-              </h2>
-              <p>
-                {isReset
-                  ? t.workspace.resetRequirementConfirmBody
-                  : t.workspace.deleteRequirementConfirmBody}
-              </p>
-            </div>
-            <ForgeButton variant="custom"
-              className="button-secondary modal-close"
-              onClick={() => setPendingRequirementAction(null)}
-              type="button"
-            >
-              {t.workspace.cancelRequirementAction}
-            </ForgeButton>
-          </div>
-          <div className="requirement-action-summary">
-            <strong>{activeRequirementActionRequirement.title}</strong>
-            <span>{activeRequirementActionRequirement.body}</span>
-          </div>
-          <div className="decomposition-dialog-actions">
-            <ForgeButton variant="custom"
-              className={isReset ? "button-secondary" : "button-danger"}
-              onClick={() => {
-                void (isReset
-                  ? handleResetRequirement(activeRequirementActionRequirement.id)
-                  : handleDeleteRequirement(activeRequirementActionRequirement.id));
-              }}
-              type="button"
-            >
-              {isReset
-                ? t.workspace.confirmRequirementReset
-                : t.workspace.deleteRequirementAction}
-            </ForgeButton>
-          </div>
-        </MotionModalPanel>
-      </MotionModalBackdrop>
+      <ForgeDialog open size="sm" onClose={close} closeLabel={t.workspace.cancelRequirementAction}
+        title={isReset ? t.workspace.resetRequirementConfirmTitle : t.workspace.deleteRequirementConfirmTitle}
+        description={isReset ? t.workspace.resetRequirementConfirmBody : t.workspace.deleteRequirementConfirmBody}
+        footer={<>
+          <ForgeButton disabled={busy} onClick={close}>{t.workspace.cancelRequirementAction}</ForgeButton>
+          <ForgeButton variant="danger" disabled={busy}
+            onClick={() => void (isReset ? handleResetRequirement : handleDeleteRequirement)(requirement.id)}>
+            {busy ? t.status[isReset ? "resettingRequirement" : "deletingRequirement"]
+              : isReset ? t.workspace.confirmRequirementReset : t.workspace.deleteRequirementAction}
+          </ForgeButton>
+        </>}>
+        <div className="requirement-action-summary">
+          <strong>{requirement.title}</strong>
+          <span>{requirement.body}</span>
+        </div>
+        {requirementStatus.kind === "error" &&
+          requirementStatus.fallback === (isReset ? "requirementResetFailed" : "requirementDeletionFailed") &&
+          <StatusMascotMessage status={requirementStatus} t={t} />}
+      </ForgeDialog>
     );
   }
 

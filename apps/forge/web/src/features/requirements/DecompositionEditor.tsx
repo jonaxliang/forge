@@ -1,3 +1,4 @@
+import { ExecutorSelect } from "../../shared/components/ExecutorSelect";
 import { ForgeButton, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea } from "@forge/ui";
 import type { getMessages } from "../../i18n";
 import { getExecutorOptionValue, readExecutorOptionValue } from "../settings";
@@ -93,7 +94,7 @@ export function DecompositionEditor({
             </label>
             <label className="decomposition-item-executor-field">
               {t.workspace.executorLabel}
-              <ForgeSelect
+              <ExecutorSelect options={executorOptions}
                 onChange={(event) => {
                   const value = event.target.value;
                   const selected = executorOptions.find((option) => option.value === value);
@@ -102,17 +103,11 @@ export function DecompositionEditor({
                     executorType: readExecutorOptionValue(value).executorType
                   });
                 }}
-                value={getExecutorOptionValue(
+                value={executorOptions.find(option => option.label === item.executorLabel)?.value ?? getExecutorOptionValue(
                   item.executorType,
                   item.executorType === "local-cli" ? defaultLocalCliPreset : null
                 )}
-              >
-                {executorOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </ForgeSelect>
+              />
             </label>
           </fieldset>
         ))}

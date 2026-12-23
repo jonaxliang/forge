@@ -1,4 +1,4 @@
-import { TaskTrash } from "../features/settings/TaskTrash";
+import { RequirementTrash, TaskTrash } from "../features/settings/TaskTrash";
 import { ModelConfigSettingsPanel } from "../features/settings/ModelConfigSettingsPanel";
 import { ProjectIntegrationsPanel } from "../features/integrations/ProjectIntegrationsPanel";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
@@ -137,8 +137,12 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
                 <code>SQLite</code>
               </div>
               {selectedProjectId && (
-                <TaskTrash key={selectedProjectId} projectId={selectedProjectId} locale={locale}
-                  onRestore={task => workbench.board.dispatchTasks({ type: "task.restored", task })} />
+                <>
+                  <TaskTrash key={selectedProjectId} projectId={selectedProjectId} locale={locale}
+                    onRestore={task => workbench.board.dispatchTasks({ type: "task.restored", task })} />
+                  <RequirementTrash key={`requirements-${selectedProjectId}`} projectId={selectedProjectId} locale={locale}
+                    onRestore={workbench.sync.refreshWorkspaceAfterIntegration} />
+                </>
               )}
             </section>
           ) : null}

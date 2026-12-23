@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { listDeletedDirectTasks, restoreDirectTask, type Task } from "@forge/sdk";
+import { listDeletedDirectTasks, listDeletedRequirements, restoreDirectTask, restoreRequirement, type Task } from "@forge/sdk";
 import { ForgeButton } from "@forge/ui";
 import { getMessages, type Locale } from "../../i18n";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
@@ -9,17 +9,51 @@ export function TaskTrash({ projectId, locale, onRestore }: {
   locale: Locale;
   onRestore: (task: Task) => void;
 }) {
-  const copy = getMessages(locale).taskViews;
-  const [items, setItems] = useState<Awaited<ReturnType<typeof listDeletedDirectTasks>>>();
+  return <TrashList locale={locale} load={() => listDeletedDirectTasks(projectId)}
+    recover={async id => {
+      onRestore(await restoreDirectTask(projectId, id));
+      return true;
+    }} />;
+}
+
+export function RequirementTrash({ projectId, locale, onRestore }: {
+  projectId: string;
+  locale: Locale;
+  onRestore: () => Promise<void>;
+}) {
+  return <TrashList locale={locale} requirements load={() => listDeletedRequirements(projectId)}
+    recover={async id => {
+      if (!await restoreRequirement(projectId, id)) return false;
+      await onRestore();
+      return true;
+    }} />;
+}
+
+type TrashItem = { id: string; title: string; deletedAt?: string | null };
+
+function TrashList({ locale, requirements, load, recover }: {
+  locale: Locale;
+  requirements?: boolean;
+  load: () => Promise<TrashItem[]>;
+  recover: (id: string) => Promise<boolean>;
+}) {
+  const { taskViews, workspace } = getMessages(locale);
+  const copy = requirements ? {
+    ...taskViews, trash: workspace.requirementTrash, trashHelp: workspace.requirementTrashHelp,
+    showTrash: workspace.showDeletedRequirements, hideTrash: workspace.hideDeletedRequirements,
+    emptyTrash: workspace.emptyRequirementsTrash, restored: workspace.requirementRestored,
+    trashError: workspace.requirementTrashError
+  } : taskViews;
+  const [items, setItems] = useState<TrashItem[]>();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<"restored" | "trashError" | "restoreError">();
+  const [message, setMessage] = useState<"restored" | "trashError" | "restoreError" | "conflict">();
 
   async function toggle() {
     setMessage(undefined);
     if (items) return setItems(undefined);
     setBusy(true);
     try {
-      setItems(await listDeletedDirectTasks(projectId));
+      setItems(await load());
     } catch {
       setMessage("trashError");
     } finally {
@@ -31,7 +65,7 @@ export function TaskTrash({ projectId, locale, onRestore }: {
     setBusy(true);
     setMessage(undefined);
     try {
-      onRestore(await restoreDirectTask(projectId, id));
+      if (!await recover(id)) return setMessage("conflict");
       setItems(current => current?.filter(item => item.id !== id));
       setMessage("restored");
     } catch {
@@ -48,10 +82,10 @@ export function TaskTrash({ projectId, locale, onRestore }: {
         <strong>{copy.trash}</strong>
         <p>{copy.trashHelp}</p>
       </div>
-      <ForgeButton aria-expanded={Boolean(items)} disabled={busy} onClick={toggle}>
-        {busy && !items ? copy.loadingTrash : items ? copy.hideTrash : copy.showTrash}
+      <ForgeButton aria-label={items ? copy.hideTrash : copy.showTrash} aria-expanded={Boolean(items)} disabled={busy} onClick={toggle}>
+        {busy && !items && !requirements ? copy.loadingTrash : items ? copy.hideTrash : copy.showTrash}
       </ForgeButton>
-      {message && <span role="status">{copy[message]}</span>}
+      {message && <span role="status">{message === "conflict" ? workspace.requirementConflict : copy[message]}</span>}
       {items?.length === 0 && <span>{copy.emptyTrash}</span>}
       {items?.map(item => (
         <div className="trash-entry" key={item.id}>

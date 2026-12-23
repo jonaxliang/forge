@@ -1,15 +1,61 @@
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
+import { createRequirementRepository } from "./requirement-repository.js";
+import { createTaskRepository } from "./task-repository.js";
 import {
   createInMemoryDecompositionResultRepository,
+  createInMemoryExecutionRepositories,
   createInMemoryRequirementRepository,
   createInMemoryTaskRepository,
   createSqliteRequirementRepository
 } from "../index.js";
 
 describe("RequirementRepository", () => {
+  it("handles legacy two-step deletion without resuming Auto-Loop", async () => {
+    const sqlite = new Database(":memory:");
+    const requirements = createRequirementRepository(sqlite);
+    const tasks = createTaskRepository(sqlite);
+    const { id } = await requirements.createRequirement({
+      projectId: "p", title: "Plan", body: "Draft", workflowFileId: "wf"
+    });
+    const generated = await tasks.generateTasks({
+      projectId: "p", requirementId: id,
+      items: [{ title: "Write", body: "Draft", executorType: "model-api", executorLabel: "API", sortOrder: 0 }]
+    });
+    await requirements.updateRequirementLoop({ id, autoLoop: true, loopStatus: "running" });
+    await expect(requirements.deleteRequirement(id)).rejects.toThrow(/Stop Auto-Loop/);
+    expect(await tasks.listTasks()).toHaveLength(1);
+    sqlite.prepare("UPDATE requirements SET deleted_at = ? WHERE id = ?").run("2026-01-01T00:00:00.000Z", id);
+    await tasks.deleteTasksForRequirement(id);
+    expect(await requirements.restoreRequirement("p", id)).toMatchObject({ autoLoop: false, loopStatus: "stopped" });
+    expect(await tasks.listTasks()).toMatchObject([{ id: generated.tasks[0]!.id }]);
+    sqlite.close();
+  });
+
+  it("restores only the latest task batch and rejects conflicts without partial writes", async () => {
+    const { requirements, tasks } = createInMemoryExecutionRepositories();
+    const input = { projectId: "p", title: "Plan", body: "Draft", workflowFileId: "wf" };
+    const { id } = await requirements.createRequirement(input);
+    const generate = () => tasks.generateTasks({
+      projectId: "p", requirementId: id,
+      items: [{ title: "Write", body: "Draft", executorType: "model-api", executorLabel: "API", sortOrder: 0 }]
+    });
+    await generate();
+    await tasks.deleteTasksForRequirement(id);
+    const latest = await generate();
+    await requirements.deleteRequirement(id);
+    const replacement = await requirements.createRequirement(input);
+    await expect(requirements.restoreRequirement("p", id)).rejects.toThrow(/already exists/);
+    expect(await tasks.listTasks()).toEqual([]);
+    await requirements.deleteRequirement(replacement.id);
+    expect(await requirements.restoreRequirement("other", id)).toBeNull();
+    await requirements.restoreRequirement("p", id);
+    expect((await tasks.listTasks()).map(task => task.id)).toEqual(latest.tasks.map(task => task.id));
+  });
+
   it("persists project ownership for requirements, decomposition results, and tasks", async () => {
     const requirements = createInMemoryRequirementRepository();
     const decompositionResults = createInMemoryDecompositionResultRepository();

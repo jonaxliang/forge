@@ -1,4 +1,5 @@
-import { ForgeButton, ForgeForm, ForgeSelect } from "@forge/ui";
+import { ExecutorSelect } from "../shared/components/ExecutorSelect";
+import { ForgeButton, ForgeForm } from "@forge/ui";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { parseWorkflowDefinition } from "../features/workflows/templates";
 import { getOrderedWorkflowRuns } from "../features/workflows/runs";
@@ -117,7 +118,7 @@ export function renderRunDialogs(
               {activeWorkflowRunTemplate.nodes.map((node) => (
                 <label key={node.id}>
                   {t.workspace.workflowNodeExecutorLabel}: {node.id}
-                <ForgeSelect
+                <ExecutorSelect options={executorOptions}
                   onChange={(event) =>
                     setWorkflowRunExecutorDialog((currentDialog) =>
                       currentDialog
@@ -136,13 +137,7 @@ export function renderRunDialogs(
                     workflowRunExecutorDialog.assignments[node.id] ??
                     getProjectDefaultExecutorValue(selectedProject)
                   }
-                >
-                  {executorOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </ForgeSelect>
+                />
               </label>
             ))}
             <div className="decomposition-dialog-actions">

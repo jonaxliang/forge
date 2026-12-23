@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { promisify, stripVTControlCharacters } from "node:util";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { getInstance, loadConfig, pathsFor, repo, validate } from "./instance-config.mjs";
+import { renderActions, renderInstances } from "./instance-menu.mjs";
+
+const defaults = loadConfig(join(repo, "forge.instances.json"));
+
+test("menu shows which code restarts use in wide and compact terminals", () => {
+  const rows = ["main", "dev"].map(key => ({
+    item: getInstance(defaults, key),
+    info: { status: "healthy", revision: "1234567890-FnXNvT", pid: 12345 }
+  }));
+  for (const columns of [42, 80, 100]) {
+    const text = stripVTControlCharacters(renderInstances(rows, "main", columns));
+    assert.equal(text.includes("访问地址"), columns >= 80);
+    assert.match(text, /\[r1\] 重启\n.*重建.*源码/);
+    assert.match(text, /\[r2\] 重启\n.*当前版本/);
+    assert.match(text, /2 \/ 2 运行中/);
+  }
+  assert.match(renderActions(rows[1].item, 80), /升级到本地 HEAD/);
+  rows[1].info.status = "stopped";
+  assert.doesNotMatch(renderInstances(rows, "main"), /\[r2\]/);
+});
+
+test("rejects conflicting ports, unsafe paths and unsupported runtime pairs", () => {
+  for (const change of [
+    { port: defaults.instances.dev.port }, { port: 65536 }, { port: 1.5 },
+    { workspace: "../other" }, { runtime: "launchd" }, { unknown: true }
+  ]) {
+    const config = structuredClone(defaults);
+    Object.assign(config.instances.main, change);
+    assert.throws(() => validate(config));
+  }
+  assert.throws(() => validate({ ...defaults, defaultInstance: "missing" }));
+  assert.throws(() => getInstance(defaults, "constructor"));
+  assert.throws(() => validate({ ...defaults, instances: { ...defaults.instances, "../x": defaults.instances.main } }));
+});
+
+test("keeps the installed dev service and separates managed releases, labels and logs", () => {
+  const dev = getInstance(defaults, "dev");
+  const old = pathsFor(dev, "/home/test");
+  assert.equal(old.label, "local.forge.bootstrap");
+  assert.equal(old.root, join("/home/test", ".forge/bootstrap"));
+  const a = pathsFor({ ...dev, id: "one", workspace: "test" });
+  const b = pathsFor({ ...dev, id: "two", workspace: "test" });
+  assert.notEqual(a.label, b.label);
+  assert.notEqual(a.root, b.root);
+  assert.notEqual(a.log, b.log);
+  assert.equal(a.database, b.database);
+  assert.notEqual(a.database, old.database);
+});
+
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), "forge-instances-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, "scripts"));
+  symlinkSync(join(repo, "node_modules"), join(cwd, "node_modules"), "dir");
+  for (const name of ["manage", "instance", "instance-config", "instance-menu", "background", "managed", "bootstrap", "share-workspace"]) {
+    const path = "scripts/" + name + ".mjs";
+    copyFileSync(join(repo, path), join(cwd, path));
+  }
+  copyFileSync(join(repo, "forge.instances.json"), join(cwd, "forge.instances.json"));
+  for (const [tool, code] of [["lsof", 1], ["launchctl", 113]]) {
+    writeFileSync(join(cwd, tool), "#!/bin/sh\nexit " + code + "\n", { mode: 0o755 });
+  }
+  const env = { HOME: cwd, PATH: cwd + ":" + process.env.PATH };
+  const run = (...args) => execFileSync(process.execPath, ["scripts/manage.mjs", ...args], {
+    cwd, env, encoding: "utf8", stdio: "pipe"
+  });
+  const asyncRun = (...args) => promisify(execFile)(process.execPath, ["scripts/manage.mjs", ...args], { cwd, env });
+  return { cwd, run, asyncRun, local: join(cwd, "forge.instances.local.json") };
+}
+
+test("CLI writes only the local file, validates edits and retains removed instance data", t => {
+  const { cwd, run, local } = fixture(t);
+  assert.match(run("instance", "list"), /\* main/);
+  assert.equal(existsSync(local), false);
+  run("instance", "add", "preview", "--port", "29301", "--name", "Preview", "--workspace", "sandbox");
+  run("instance", "default", "preview");
+  assert.match(run("status", "preview"), /Preview.*29301.*stopped/);
+  assert.throws(() => run("instance", "remove", "preview"), /默认实例/);
+  assert.throws(() => run("instance", "edit", "preview", "--port", "8666"), /端口重复/);
+  assert.throws(() => run("stop", "preview", "--port", "18666"), /其他实例/);
+  assert.equal(loadConfig(local).instances.preview.port, 29301);
+  run("instance", "edit", "preview", "--port", "29302", "--runtime", "launchd");
+  assert.equal(loadConfig(local).instances.preview.source, "release");
+  run("instance", "default", "main");
+  const dir = join(cwd, ".forge/instances/preview");
+  mkdirSync(dir, { recursive: true });
+  run("instance", "remove", "preview");
+  assert.ok(existsSync(dir));
+  assert.deepEqual(loadConfig(local), defaults);
+  assert.deepEqual(loadConfig(join(cwd, "forge.instances.json")), defaults);
+});
+
+test("legacy aliases select dev and a running listener blocks reconfiguration", t => {
+  const { cwd, run, local } = fixture(t);
+  assert.match(run("bootstrap", "status"), /dev.*18666/);
+  assert.match(run("status", "--daemon"), /dev.*18666/);
+  writeFileSync(join(cwd, "lsof"), "#!/bin/sh\necho 123\n");
+  assert.throws(() => run("instance", "edit", "main", "--port", "29301"), /请先停止/);
+  assert.equal(existsSync(local), false);
+  run("instance", "edit", "main", "--name", "Local");
+  assert.match(readFileSync(local, "utf8"), /Local/);
+  writeFileSync(local, "{");
+  assert.throws(() => run("config", "validate"));
+});
+
+test("managed service uses its own plist, refuses busy rollback and switches idle releases",
+  { skip: process.platform !== "darwin" }, async t => {
+    const { cwd, run, asyncRun } = fixture(t);
+    let busy = true;
+    const server = createServer((req, res) => {
+      res.end(JSON.stringify(req.url === "/api/health"
+        ? { service: "forge", ok: true } : { port: server.address().port, busy }));
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server.close());
+    const { port } = server.address();
+    run("instance", "add", "stable", "--runtime", "launchd", "--port", String(port), "--workspace", "sandbox");
+    const root = join(cwd, ".forge/instances/stable");
+    const current = join(root, "releases/a");
+    const previous = join(root, "releases/b");
+    for (const release of [current, previous]) {
+      mkdirSync(join(release, "dist/server"), { recursive: true });
+      writeFileSync(join(release, "dist/server/instances.js"), "");
+    }
+    const state = join(root, "install.json");
+    writeFileSync(state, JSON.stringify({ current, previous, port, shared: true, independent: true, workspace: "sandbox" }));
+    writeFileSync(join(cwd, "lsof"), "#!/bin/sh\nexit 0\n");
+    writeFileSync(join(cwd, "launchctl"), `#!/bin/sh
+case "$1" in
+  print) test -f "$HOME/job" || exit 113; echo 'pid = 123' ;;
+  bootstrap) echo "$3" > "$HOME/job" ;;
+  bootout) rm "$HOME/job" ;;
+  *) exit 2 ;;
+esac
+`);
+    await asyncRun("start", "stable");
+    const plist = readFileSync(join(cwd, "job"), "utf8").trim();
+    const xml = readFileSync(plist, "utf8");
+    assert.match(xml, /local\.forge\.[a-f0-9]+\.stable/);
+    assert.match(xml, /workspaces\/sandbox\/workspace.sqlite/);
+    await assert.rejects(asyncRun("rollback", "stable"), /Wait for work/);
+    assert.equal(JSON.parse(readFileSync(state)).current, current);
+    busy = false;
+    await asyncRun("rollback", "stable");
+    assert.equal(JSON.parse(readFileSync(state)).current, previous);
+    await asyncRun("stop", "stable");
+    assert.equal(existsSync(plist), false);
+  });

@@ -355,7 +355,9 @@ export type UpdateRequirementInput = {
 
 export type RequirementRepository = {
   createRequirement(input: CreateRequirementInput): Promise<Requirement>;
-  deleteRequirement(id: string): Promise<void>;
+  deleteRequirement(id: string): Promise<string[]>;
+  listDeletedRequirements(projectId: string): Promise<Requirement[]>;
+  restoreRequirement(projectId: string, id: string): Promise<Requirement | null>;
   getRequirement(id: string): Promise<Requirement | null>;
   listRequirements(projectId?: string): Promise<Requirement[]>;
   updateRequirement(input: UpdateRequirementInput): Promise<Requirement>;

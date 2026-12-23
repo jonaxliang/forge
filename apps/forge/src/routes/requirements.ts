@@ -62,6 +62,7 @@ function getFinalTaskForRequirement(tasks: Task[]) {
 export function registerRequirementRoutes(api: Hono, {
     executionSettings,
     decompositionResults,
+    projects,
     requirements,
     realtimeEvents,
     tasks,
@@ -191,16 +192,42 @@ export function registerRequirementRoutes(api: Hono, {
     }
   });
 
+  api.get("/projects/:projectId/requirements/trash", async (c) => {
+    if (!(await projects.listProjects()).some(project => project.id === c.req.param("projectId"))) {
+      return c.json({ error: "Project not found" }, 404);
+    }
+    const deleted = await requirements.listDeletedRequirements(c.req.param("projectId"));
+    return c.json({ requirements: deleted.map(({ id, title, deletedAt }) => ({ id, title, deletedAt })) });
+  });
+
+  api.post("/projects/:projectId/requirements/:id/restore", async (c) => {
+    try {
+      if (!(await projects.listProjects()).some(project => project.id === c.req.param("projectId"))) {
+        return c.json({ error: "Project not found" }, 404);
+      }
+      const requirement = await requirements.restoreRequirement(c.req.param("projectId"), c.req.param("id"));
+      if (!requirement) return c.json({ error: "Deleted Requirement not found" }, 404);
+      for (const task of await tasks.listTasksForRequirement(requirement.id)) {
+        realtimeEvents.publish({ type: "task.restored", task });
+      }
+      return c.json({ requirement });
+    } catch (error) {
+      const message = getErrorMessage(error);
+      return c.json({ error: message }, message.includes("already exists") ? 409 : 500);
+    }
+  });
+
   api.delete("/requirements/:id", async (c) => {
     const requirementId = c.req.param("id");
 
     try {
-      await requirements.deleteRequirement(requirementId);
-      await tasks.deleteTasksForRequirement(requirementId);
+      const taskIds = await requirements.deleteRequirement(requirementId);
+      realtimeEvents.publish({ type: "tasks.deleted", requirementId, taskIds });
 
       return c.body(null, 204);
     } catch (error) {
-      return c.json({ error: getErrorMessage(error) }, 404);
+      const message = getErrorMessage(error);
+      return c.json({ error: message }, message.includes("not found") ? 404 : 409);
     }
   });
 

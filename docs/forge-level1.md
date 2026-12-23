@@ -1,6 +1,6 @@
 # Forge 一级自举操作指南
 
-在 macOS 上用 `./forge.sh bootstrap start` 启动常驻实例，在 http://localhost:18666 管理开发任务。
+在 macOS 上用 `./forge.sh start dev` 启动开发服务，默认在 http://localhost:18666 管理开发任务。
 用 `./forge.sh status` 确认已启用共享工作区。两个入口共用项目、模型、任务和执行记录。
 日常开发仅重启 http://localhost:8666 更新前后端。两个进程都可以独立执行任务，运行中操作请使用发起任务的端口。后端测试使用空闲端口和隔离数据库，例如
 `PORT=28666 FORGE_SQLITE_PATH="$(mktemp -d)/test.sqlite" ./forge.sh dev`。
@@ -29,4 +29,4 @@ Forge 项目的工作目录指向原仓库根目录，两个端口共用该设�
 
 ## 更新常驻版本
 
-在原仓库完成验证并获准提交后，备份共享数据库，确认没有运行中的任务或工作流。执行 `./forge.sh bootstrap upgrade` 从当前提交构建常驻版本，再用 `./forge.sh status` 核对两个实例。普通开发期间只更新 8666。
+在原仓库完成验证并获准提交后，备份共享数据库，确认没有运行中的任务或工作流。执行 `./forge.sh upgrade dev` 从当前提交构建开发服务，再用 `./forge.sh status` 核对两个实例。普通开发期间只更新 `main`。

@@ -27,7 +27,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
     board: { projectTasks, setFocusedRequirementId, setWorkflowView },
     sync: { handleNavigatePage }
   } = workbench;
-  const { renderRequirementActionsMenu, renderDecompositionResultEditor } = requirementControls(workbench);
+  const { renderRequirementActions, renderDecompositionResultEditor } = requirementControls(workbench);
   const editableRequirementList =
     projectRequirements.length === 0 ? (
       <MascotEmptyState
@@ -206,7 +206,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     >
                       {t.workspace.cancelRequirementEdit}
                     </ForgeButton>
-                    {renderRequirementActionsMenu(requirement)}
+                    {renderRequirementActions(requirement, linkedTasks)}
                   </div>
                 </ForgeForm>
               ) : (
@@ -329,7 +329,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     >
                       {t.workspace.editRequirement}
                     </ForgeButton>
-                    {renderRequirementActionsMenu(requirement)}
+                    {renderRequirementActions(requirement, linkedTasks)}
                   </div>
                 </>
               )}

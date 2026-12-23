@@ -1,10 +1,10 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { initializeSqliteSchema } from "../migrations/sqlite.js";
 import { nextTimestamp } from "../timestamp.js";
-import { requirements, decompositionResults } from "../schema/index.js";
+import { requirements, decompositionResults, tasks } from "../schema/index.js";
 import type {
   DecompositionResult,
   DecompositionResultRepository,
@@ -67,26 +67,55 @@ export function createRequirementRepository(
     },
 
     async deleteRequirement(id) {
-      const row = await db
-        .select()
-        .from(requirements)
-        .where(and(eq(requirements.id, id), isNull(requirements.deletedAt)))
-        .get();
+      return sqlite.transaction(() => {
+        const row = db.select().from(requirements)
+          .where(and(eq(requirements.id, id), isNull(requirements.deletedAt))).get();
+        if (!row) throw new Error(`Requirement not found: ${id}`);
+        const linked = eq(tasks.requirementId, id);
+        const active = and(linked, isNull(tasks.deletedAt));
+        if (row.status === "decomposing" || row.loopStatus === "running" ||
+            row.loopStatus === "waiting_human" ||
+            db.select({ id: tasks.id }).from(tasks).where(and(active, eq(tasks.status, "running"))).get()) {
+          throw new Error("Stop Auto-Loop and wait for running work to finish before deleting.");
+        }
+        // A shared timestamp identifies this deletion, even after a reset in the same millisecond.
+        const latest = db.select({ time: tasks.updatedAt }).from(tasks)
+          .where(linked).orderBy(desc(tasks.updatedAt)).get();
+        const deletedAt = nextTimestamp(latest && latest.time > row.updatedAt ? latest.time : row.updatedAt);
+        db.update(requirements).set({ deletedAt, updatedAt: deletedAt })
+          .where(eq(requirements.id, id)).run();
+        return db.update(tasks).set({ deletedAt, updatedAt: deletedAt }).where(active)
+          .returning({ id: tasks.id }).all().map(task => task.id);
+      }).immediate();
+    },
 
-      if (!row) {
-        throw new Error(`Requirement not found: ${id}`);
-      }
+    async listDeletedRequirements(projectId) {
+      return db.select().from(requirements)
+        .where(and(eq(requirements.projectId, projectId), isNotNull(requirements.deletedAt)))
+        .orderBy(desc(requirements.deletedAt)).all().map(toRequirement);
+    },
 
-      const deletedAt = nextTimestamp(row.updatedAt);
-
-      await db
-        .update(requirements)
-        .set({
-          deletedAt,
-          updatedAt: deletedAt
+    async restoreRequirement(projectId, id) {
+      return sqlite.transaction(() => {
+        const scoped = eq(requirements.projectId, projectId);
+        const row = db.select().from(requirements).where(and(scoped, eq(requirements.id, id))).get();
+        if (!row?.deletedAt) return null;
+        if (db.select({ id: requirements.id }).from(requirements)
+          .where(and(scoped, eq(requirements.title, row.title), isNull(requirements.deletedAt))).get()) {
+          throw new Error(`Requirement already exists: ${row.title}`);
+        }
+        const changes = { deletedAt: null, updatedAt: nextTimestamp(row.updatedAt) };
+        // Older versions hid generated tasks in a second write after deleting the requirement.
+        const batch = row.status === "tasks_generated" || row.status === "completed"
+          ? gte(tasks.deletedAt, row.deletedAt) : eq(tasks.deletedAt, row.deletedAt);
+        db.update(tasks).set(changes).where(and(eq(tasks.requirementId, id), batch)).run();
+        const restored = db.update(requirements).set({
+          ...changes,
+          ...(row.autoLoop && row.loopStatus !== "completed" ? { autoLoop: 0, loopStatus: "stopped" as const } : {})
         })
-        .where(eq(requirements.id, id))
-        .run();
+          .where(eq(requirements.id, id)).returning().get();
+        return toRequirement(restored!);
+      }).immediate();
     },
 
     async getRequirement(id) {

@@ -61,51 +61,65 @@ pnpm install
 打开 `http://localhost:8666`。Web 控制台和 API 使用同一个端口，健康检查地址为
 `http://localhost:8666/api/health`。
 
-直接运行 `./forge.sh` 打开交互菜单。脚本也支持以下命令。
+## 管理 Forge 实例
 
-| 命令 | 用途 |
-| --- | --- |
-| `./forge.sh status` | 查看两个实例的端口、健康状态、PID 和版本 |
-| `./forge.sh doctor` | 检查工具、依赖和实例状态 |
-| `./forge.sh start` | 构建后在后台启动正式实例，已启动则显示状态 |
-| `./forge.sh restart` | 重新构建并重启正式实例 |
-| `./forge.sh stop` | 停止正式实例 |
-| `./forge.sh logs` | 查看后台正式实例最近 100 行日志 |
-| `./forge.sh dev` | 切换到前台开发监听，按 Ctrl+C 退出 |
-
-管理脚本使用本机回环地址。停止正式实例前会核对进程和任务状态，有任务或工作流运行时拒绝停止。
-使用自定义 `PORT` 时，每次管理命令都要传入相同端口。版本尾缀 `-dirty` 表示构建时工作区有未提交的改动。
-仍可用 `pnpm start` 或 `pnpm --filter @forge/forge dev` 在前台运行。
-
-## 多实例运行（macOS）
-
-开发 Forge 时，可以在 18666 常驻一个稳定版本，用它管理开发任务，在 8666 测试当前源码。
-两个进程各自提供完整的 Web、API、Agent 执行和实时事件。任意一端关闭，另一端都能继续工作。
-首次从仓库本地库迁移时，先等待任务完成并停止原实例。之后可独立启停。
+直接运行 `./forge.sh` 打开交互菜单。输入编号进入实例菜单，或输入 `r1` 直接重启列表中的第一个实例。
+重启本地源码实例会重新构建，重启托管实例会复用当前发布版本。仓库根目录的
+[`forge.instances.json`](forge.instances.json) 提供两个默认实例。
+正式服务 `main`（8666）构建当前源码并在后台运行。开发服务 `dev`（18666）
+由 macOS launchd 托管独立发布版，重建正式服务期间仍可管理开发任务。
+首次从本地库迁移前，请先等待任务完成并停止原实例。
 
 ```sh
-./forge.sh start --port 18666 --daemon
-./forge.sh start --port 8666
-./forge.sh restart                  # 仅重建并重启 8666
-./forge.sh status
+./forge.sh status                 # 查看全部实例
+./forge.sh start                  # 启动默认实例，初始为 main
+./forge.sh restart main           # 只重建并重启 main
+./forge.sh logs main              # 最近 100 行日志
+./forge.sh stop main
+./forge.sh start main --watch     # 前台监听，按 Ctrl+C 退出
+./forge.sh start dev
+./forge.sh upgrade dev            # 从 HEAD 构建新版本
+./forge.sh rollback dev           # 回退到上一版程序
+./forge.sh doctor                 # 环境诊断
 ```
 
-用 `./forge.sh stop --daemon` 和 `./forge.sh restart --daemon` 管理常驻进程。
-当前支持一个 launchd 常驻服务，也可用其他空闲端口启动普通实例。
-原有 `./forge.sh bootstrap start` 和 `pnpm bootstrap:start` 等命令仍可使用。
-首次启动从 Git 当前提交（HEAD）独立构建，不包含未提交的改动。此后启动复用已安装版本。
-用户级 launchd 服务在登录时启动，退出终端后继续运行，进程异常退出后自动拉起。
+### 个人配置
 
-- `./forge.sh bootstrap status` 查看状态，`./forge.sh bootstrap logs` 查看最近 100 行日志。
-- `./forge.sh bootstrap stop` 停止并取消登录自启，保留数据。再次启动可恢复自启。
-- `./forge.sh bootstrap upgrade` 从当前提交构建新版本，`./forge.sh bootstrap rollback` 切回上一版程序。
-  切换前请备份数据库并确认版本兼容。回退不会撤销数据库迁移。
-- 修改常驻端口前先停止，再运行 `FORGE_BOOTSTRAP_PORT=19666 ./forge.sh bootstrap start`。
-  设置会保留。普通实例仍使用 `PORT`，两者应使用不同端口。
+首次修改会在仓库根目录生成完整的 `forge.instances.local.json`，Git 会忽略它。
+本地文件优先，备份后移走即可恢复仓库默认配置。修改端口、工作区或运行方式前，先停止受影响的实例。
+
+```sh
+./forge.sh instance list
+./forge.sh instance add preview --port 28666 --workspace sandbox
+./forge.sh instance edit preview --name 预览服务 --port 29666
+./forge.sh instance add stable --runtime launchd --port 38666
+./forge.sh instance default preview
+./forge.sh instance default main
+./forge.sh instance remove preview
+./forge.sh config edit            # 使用 VISUAL、EDITOR 或 vi
+./forge.sh config validate
+```
+
+实例和工作区 ID 以小写字母开头，可含小写字母、数字和短横线，最长 48 个字符。
+端口范围为 1024–65535，不能重复。支持 `local/background`（默认）和
+`release/launchd` 两种组合。托管实例首次从 Git HEAD 构建，不包含未提交的改动，
+之后启动复用已安装版本。每个托管服务独立登录自启、异常重启，停止后取消自启。
+升级或回退前请备份数据库并确认版本兼容，回退不会撤销数据库迁移。
+
+新实例的日志和发布状态分别保存在 `.forge/instances/<id>/`。移除注册会保留文件和数据。
+保留 ID `dev` 继续使用原有 launchd 标识、安装目录和默认工作区。
+兼容 `./forge.sh bootstrap <操作>`、`pnpm bootstrap:<操作>` 和 `--daemon`。
+`./forge.sh dev` 仍启动 `main` 的前台监听。临时覆盖本地端口时，各命令应传入相同的
+`--port` 或 `PORT`。脚本仅管理本机回环服务，停止前会核对进程身份和运行中的任务、工作流。
+版本尾缀 `-dirty` 表示构建时有未提交改动。
+
+实例默认共享 `default` 数据库。相同的自定义工作区 ID 共享当前仓库下的
+`.forge/workspaces/<id>/workspace.sqlite`。工作区只隔离 SQLite 数据，
+本地源码实例仍共用构建产物，服务配置和 Skills 也可能共用。
 
 ### 共享工作区
 
-同一用户的实例通过 `~/.forge/workspace.sqlite` 访问同一份项目、模型、Agent 配置、Skills、模板、需求、任务、执行历史和产物。
+迁移后，使用 `default` 的实例通过 `~/.forge/workspace.sqlite` 访问同一份项目、模型、Agent 配置、Skills、模板、需求、任务、执行历史和产物。
 浏览器偏好按端口分别保存。各进程通过数据库旁的 `.instances` 文件记录心跳、执行锁和变更通知。
 定时调度由其中一个进程负责，退出后其他进程可接手。正在执行的任务由启动它的进程控制，
 在其他端口尝试重复执行或取消会返回 409 并提示所属端口。停止前只检查目标进程的工作。
@@ -113,14 +127,14 @@ pnpm install
 从旧版独立库或 API 转发模式迁移时，先等待任务结束并备份数据，然后执行
 
 ```sh
-./forge.sh stop
-./forge.sh bootstrap share
-./forge.sh start
+./forge.sh stop main
+./forge.sh share dev
+./forge.sh start main
 ```
 
 `share` 用当前工作区源码（含未提交的源码改动）构建首次共享版本。
 已共享的数据库会原地复用。首次从独立库迁移时，用正式库的 SQLite 快照创建 `~/.forge/bootstrap/data/workspace.sqlite`，保留两份原库。
-遇到无法匹配的自举项目、任务或模型等数据会中止，请先核对两边的数据。迁移后请刷新两个页面并重新选择项目。
+开发服务中存在无法匹配的项目、任务或模型等数据时会中止，请先核对两边的数据。迁移后请刷新两个页面并重新选择项目。
 常规升级只使用支持共享的已提交版本。回退仅适用于已安装的共享版本。
 
 重建 8666 会更新本地前后端。共享数据的版本必须兼容，验证数据库迁移或有副作用的改动请使用独立数据库和空闲端口，例如

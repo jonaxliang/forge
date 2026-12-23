@@ -1,15 +1,16 @@
-import { forwardRef, useRef, type ComponentPropsWithoutRef } from "react";
+import { forwardRef, useRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { CloseIcon } from "./dialog.js";
 import { ForgeButton } from "./controls.js";
 import { SelectFallback } from "./select-fallback.js";
 
 export function ForgeSelect({
   className = "",
+  renderOptionIcon,
   ...props
-}: ComponentPropsWithoutRef<"select">) {
-  if (!props.multiple && !props.size && typeof window !== "undefined" &&
-    !window.CSS?.supports?.("appearance", "base-select")) {
-    return <SelectFallback {...props} className={className} />;
+}: ComponentPropsWithoutRef<"select"> & { renderOptionIcon?: (value: string) => ReactNode }) {
+  if (!props.multiple && !props.size && (renderOptionIcon ||
+    (typeof window !== "undefined" && !window.CSS?.supports?.("appearance", "base-select")))) {
+    return <SelectFallback {...props} className={className} renderOptionIcon={renderOptionIcon} />;
   }
   return <select {...props} className={`forge-select ${className}`.trim()} />;
 }

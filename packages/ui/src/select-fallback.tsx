@@ -1,7 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 
 // Keep the select as the focus target and form control on engines without ::picker.
-export function SelectFallback({ className, ...props }: ComponentPropsWithoutRef<"select">) {
+export function SelectFallback({ className, renderOptionIcon, ...props }: ComponentPropsWithoutRef<"select"> & {
+  renderOptionIcon?: (value: string) => ReactNode;
+}) {
   const id = useId();
   const control = useRef<HTMLSelectElement>(null);
   const menu = useRef<HTMLSpanElement>(null);
@@ -28,6 +30,7 @@ export function SelectFallback({ className, ...props }: ComponentPropsWithoutRef
     setActive(null);
     if (select.selectedIndex === index) return;
     select.selectedIndex = index;
+    select.dispatchEvent(new Event("input", { bubbles: true }));
     select.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
@@ -140,6 +143,7 @@ export function SelectFallback({ className, ...props }: ComponentPropsWithoutRef
               data-active={active === option.index}
               onClick={() => choose(option.index)}
             >
+              {renderOptionIcon?.(option.value)}
               {option.label}
             </span>
           ))}

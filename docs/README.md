@@ -16,5 +16,6 @@ Task Mode 也支持直接创建任务。
 
 ## 产品规划与决策背景
 
+- [Level 2 智能工作流与预定义工作流](level2-workflows.md) · [交互原型](assets/level2-workflows.html) 展示从新建需求到验收和沉淀模板的设计提案。
 - [产品需求文档](forge-prd.md) 介绍产品方向和未来设想。已上线功能和限制见根目录 README。
 - [架构决策记录](adr/README.md) 按主题整理设计依据，并标注历史方案与当前实现的差异。

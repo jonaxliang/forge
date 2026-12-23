@@ -524,11 +524,16 @@ nodes:
   it("soft deletes a requirement and its generated tasks", async () => {
     const app = createPlanningApp();
     await configureModel(app);
+    const project = await (await app.request("/api/projects", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "TEST-测试项目" })
+    })).json() as { id: string };
     const workflowFile = await importRequirementWorkflow(app);
     const requirementResponse = await app.request("/api/requirements", {
       body: JSON.stringify({
         body: "Create work then remove it.",
         title: "Disposable requirement",
+        projectId: project.id,
         workflowFileId: workflowFile.id
       }),
       headers: {
@@ -562,6 +567,18 @@ nodes:
     });
     await expect((await app.request("/api/tasks")).json()).resolves.toEqual({
       tasks: []
+    });
+
+    const id = requirementBody.requirement.id;
+    const trash = `/api/projects/${project.id}/requirements/trash`;
+    const restore = (scope = project.id) => app.request(`/api/projects/${scope}/requirements/${id}/restore`, { method: "POST" });
+    expect(await (await app.request(trash)).json()).toMatchObject({ requirements: [{ id }] });
+    expect((await restore("other")).status).toBe(404);
+    expect((await restore()).status).toBe(200);
+    expect((await restore()).status).toBe(404);
+    expect(await (await app.request(trash)).json()).toEqual({ requirements: [] });
+    expect(await (await app.request("/api/tasks")).json()).toMatchObject({
+      tasks: expect.arrayContaining([expect.objectContaining({ requirementId: id })])
     });
   });
 

@@ -1,136 +1,44 @@
-import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { setTimeout as delay } from "node:timers/promises";
-import { checkIdle, withPnpm } from "./instance.mjs";
+import { parseArgs, styleText } from "node:util";
+import { background } from "./background.mjs";
+import { managed } from "./managed.mjs";
+import { renderActions, renderInstances } from "./instance-menu.mjs";
+import { getInstance, loadConfig, localFile, portNumber, restartPolicy, saveConfig, validate } from "./instance-config.mjs";
+import { withPnpm } from "./instance.mjs";
 
-const app = resolve("apps/forge");
-const args = process.argv.slice(2);
-const portFlag = args.indexOf("--port");
-const selectedPort = portFlag < 0 ? process.env.PORT : args.splice(portFlag, 2)[1] ?? "";
-const port = Number(selectedPort ?? 8666);
-const url = "http://127.0.0.1:" + port;
-const log = resolve(app, ".forge/server.log");
-const env = { ...process.env, PORT: String(port), FORGE_PORT_CONFLICT: "fail", FORGE_AUTO_KILL_PORT: "0" };
-const usage = [
-  "./forge.sh [status|doctor|start|stop|restart|dev|logs] [--port N] [--daemon]",
-  "./forge.sh bootstrap start|stop|status|logs|upgrade|rollback|share"
-].join("\n");
+const usage = `./forge.sh [status|start|stop|restart|logs|upgrade|rollback] [ID] [--port N] [--watch]
+./forge.sh doctor
+./forge.sh instance list|default ID|remove ID
+./forge.sh instance add|edit ID [--name NAME] [--port N] [--runtime background|launchd] [--source local|release] [--workspace ID] [--restart-policy head|installed]
+./forge.sh restart ID [--restart-policy head|installed]
+./forge.sh config validate|edit
+./forge.sh dev | bootstrap start|stop|restart|status|logs|upgrade|rollback|share`;
 
-function read(file, ...args) {
-  return execFileSync(file, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-}
-
-function pidsFor(...args) {
-  try {
-    const pids = new Set(read("lsof", "-nP", "-t", ...args).split(/\s+/));
-    if ([...pids].some(pid => !/^[1-9]\d*$/.test(pid))) throw new Error("无法识别进程。");
-    return [...pids].map(Number);
-  } catch (error) {
-    if (error.status === 1 && !error.stderr) return [];
-    throw error;
+function execute(item, action) {
+  if (item.runtime === "launchd" && process.env.FORGE_SQLITE_PATH && ["start", "restart", "upgrade", "rollback", "share"].includes(action)) {
+    throw new Error("launchd 请通过 workspace 配置数据库，无法使用临时 FORGE_SQLITE_PATH");
   }
+  return item.runtime === "launchd" ? managed(item, action) : background(item, action);
 }
 
-function listener() {
-  const pids = pidsFor("-iTCP:" + port, "-sTCP:LISTEN");
-  if (pids.length > 1) throw new Error("端口有多个监听进程，拒绝操作。");
-  return pids[0];
-}
-
-async function inspect() {
-  const pid = listener();
-  if (!pid) return { status: "stopped" };
-  const cwd = read("lsof", "-a", "-p", String(pid), "-d", "cwd", "-Fn").split("\n");
-  const args = read("ps", "-ww", "-p", String(pid), "-o", "args=");
-  const match = args.match(/^(?:.*\/)?node\s+dist\/index\.js(?: --forge-revision=([a-f0-9]+(?:-dirty)?))?$/);
-  const watch = args.includes("tsx/dist/loader.mjs") && args.endsWith("--conditions development src/index.ts");
-  if (!cwd.includes("n" + app) || (!match && !watch)) return { pid, status: "occupied" };
-  let status = "unhealthy";
-  try {
-    const res = await fetch(url + "/api/health", {
-      signal: AbortSignal.timeout(1500), redirect: "error", headers: { connection: "close" }
-    });
-    const data = await res.json();
-    if (res.ok && data.ok && data.service === "forge") status = "healthy";
-  } catch { /* A process may still be starting. */ }
-  return { pid, status, watch, revision: watch ? "dev" : match[1] ?? "unknown" };
-}
-
-function printServer(info) {
-  console.log("正式实例", url, info.status, "PID", info.pid ?? "-", "版本", info.revision ?? "-");
-}
-
-function bootstrap(action) {
-  execFileSync(process.execPath, ["scripts/bootstrap.mjs", action], { stdio: "inherit" });
-}
-
-async function status() {
-  const info = await inspect();
-  printServer(info);
-  if (process.platform === "darwin") bootstrap("status");
-  else console.log("自举实例仅支持 macOS");
-  return ["healthy", "stopped"].includes(info.status);
-}
-
-async function requireIdle(pid) {
-  const current = await inspect();
-  if (current.watch || current.pid !== pid || current.status !== "healthy") {
-    throw new Error("无法确认当前仓库的正式实例，拒绝操作。");
+async function status(config) {
+  let ok = true;
+  for (const key of Object.keys(config.instances)) {
+    try {
+      if (await execute(getInstance(config, key), "status") === false) ok = false;
+    } catch (error) {
+      console.error(key, error.message);
+      ok = false;
+    }
   }
-  await checkIdle(port);
-  if (listener() !== pid) throw new Error("端口监听进程已变化。");
+  return ok;
 }
 
-async function stop(pid) {
-  await requireIdle(pid);
-  process.kill(pid, "SIGTERM");
-  for (let i = 0; i < 50; i++) {
-    await delay(100);
-    if (!listener()) return console.log("正式实例已停止");
-  }
-  throw new Error("正式实例尚未停止，请稍后重试。");
-}
-
-async function serve(action) {
-  if (process.env.FORGE_HOST && process.env.FORGE_HOST !== "127.0.0.1") {
-    throw new Error("管理脚本仅支持 127.0.0.1，请使用 pnpm 管理其他绑定地址。");
-  }
-  const current = await inspect();
-  if (current.watch) throw new Error("开发监听模式请在原终端按 Ctrl+C 退出。");
-  if (current.status === "occupied" || current.status === "unhealthy") {
-    printServer(current);
-    throw new Error("端口被占用或实例不健康，拒绝操作。");
-  }
-  if (action === "stop") return current.pid ? stop(current.pid) : printServer(current);
-  if (action === "start" && current.pid) return printServer(current);
-  if (action === "dev") {
-    if (current.pid) await stop(current.pid);
-    return withPnpm(pnpm => pnpm(["--filter", "@forge/forge", "dev"], { env }));
-  }
-  if (current.pid) await requireIdle(current.pid);
-  const revision = read("git", "rev-parse", "--short=10", "HEAD") +
-    (read("git", "status", "--porcelain") ? "-dirty" : "");
-  withPnpm(pnpm => pnpm(["--filter", "@forge/forge...", "build"]));
-  if (current.pid) await stop(current.pid);
-  if (listener()) throw new Error("端口已被占用。");
-  mkdirSync(resolve(app, ".forge"), { recursive: true });
-  const fd = openSync(log, "a", 0o600);
-  const child = spawn(process.execPath, ["dist/index.js", "--forge-revision=" + revision], {
-    cwd: app, env, detached: true, stdio: ["ignore", fd, fd]
-  });
-  closeSync(fd);
-  child.unref();
-  for (let i = 0; i < 60 && child.exitCode === null && !child.signalCode; i++) {
-    await delay(250);
-    const info = await inspect();
-    if (info.pid === child.pid && info.status === "healthy") return printServer(info);
-  }
-  throw new Error("启动未确认，请查看 ./forge.sh logs 和 ./forge.sh status。");
-}
-
-async function doctor() {
+async function doctor(config) {
   let ok = true;
   for (const [name, check] of [
     ["Node.js", () => Number(process.versions.node.split(".")[0]) >= 22 && process.version],
@@ -138,62 +46,190 @@ async function doctor() {
       const version = pnpm(["--version"], { encoding: "utf8", stdio: "pipe" }).trim();
       return Number(version.split(".")[0]) >= 9 && version;
     })],
-    ["Git", () => read("git", "--version")],
-    ["lsof", () => read("which", "lsof")],
+    ["Git", () => execFileSync("git", ["--version"], { encoding: "utf8" }).trim()],
+    ["lsof", () => execFileSync("which", ["lsof"], { encoding: "utf8" }).trim()],
     ["项目依赖", () => existsSync("node_modules/.bin/tsc") && existsSync("apps/forge/node_modules/hono")],
-    ...(process.platform === "darwin" ? [["launchctl", () => read("which", "launchctl")]] : [])
+    ...(process.platform === "darwin" ? [["launchctl", () => execFileSync("which", ["launchctl"], { encoding: "utf8" }).trim()]] : [])
   ]) {
     let result;
     try { result = check(); } catch { result = false; }
     console.log(name, result === true ? "OK" : result || "检查失败");
     if (!result) ok = false;
   }
-  return await status() && ok;
+  return await status(config) && ok;
 }
 
-async function run(args) {
-  const [command, sub] = args;
-  if (command === "bootstrap" && args.length === 2 &&
-      ["start", "stop", "status", "logs", "upgrade", "rollback", "share"].includes(sub)) return bootstrap(sub);
-  if (args.length !== 1) throw new Error(usage);
-  if (["start", "stop", "restart", "dev"].includes(command)) return serve(command);
-  if (command === "status") return status();
-  if (command === "doctor") return doctor();
-  if (command === "logs") {
-    if (!existsSync(log)) return console.log("暂无正式实例日志");
-    return execFileSync("tail", ["-n", "100", log], { stdio: "inherit" });
+async function update(config, proposed) {
+  const next = validate(proposed);
+  for (const [key, old] of Object.entries(config.instances)) {
+    const value = next.instances[key];
+    if (value && old.port === value.port && old.runtime === value.runtime && old.workspace === value.workspace) continue;
+    if (!await execute(getInstance(config, key), "isStopped")) throw new Error("请先停止 " + key);
   }
-  if (["help", "-h", "--help"].includes(command)) return console.log(usage);
-  throw new Error(usage);
+  saveConfig(next);
+  console.log("已保存", localFile);
+}
+
+async function editConfig(config) {
+  const dir = mkdtempSync(join(tmpdir(), "forge-config-"));
+  try {
+    const file = join(dir, "forge.instances.local.json");
+    writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+    const [editor, ...args] = (process.env.VISUAL || process.env.EDITOR || "vi").split(/\s+/);
+    execFileSync(editor, [...args, file], { stdio: "inherit" });
+    await update(config, loadConfig(file));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function instanceCommand(config, args) {
+  const { positionals, values } = parseArgs({ args, allowPositionals: true,
+    options: Object.fromEntries(["name", "port", "workspace", "runtime", "source", "restart-policy"].map(k => [k, { type: "string" }])) });
+  const [action, key] = positionals;
+  if (action === "list" && positionals.length === 1 && !Object.keys(values).length) {
+    for (const [id, item] of Object.entries(config.instances)) {
+      console.log(config.defaultInstance === id ? "*" : " ", id, item.name, item.port, item.source, item.runtime, item.workspace, item.restartPolicy ?? "workspace");
+    }
+    return;
+  }
+  if (positionals.length !== 2 || !["add", "edit", "default", "remove"].includes(action)) throw new Error(usage);
+  const next = structuredClone(config);
+  if (action === "add") {
+    if (Object.hasOwn(next.instances, key)) throw new Error("实例已存在 " + key);
+    if (!values.port) throw new Error("请指定 --port");
+  } else getInstance(config, key);
+  if (["add", "edit"].includes(action)) {
+    if (values.port !== undefined) values.port = Number(values.port);
+    if (values.runtime && !values.source) values.source = values.runtime === "launchd" ? "release" : "local";
+    if (values.source && !values.runtime) values.runtime = values.source === "release" ? "launchd" : "background";
+    if (values["restart-policy"] !== undefined) {
+      values.restartPolicy = values["restart-policy"];
+      delete values["restart-policy"];
+    } else if (values.runtime === "background") delete next.instances[key]?.restartPolicy;
+    next.instances = { ...next.instances, [key]: {
+      name: key, workspace: "default", source: "local", runtime: "background",
+      ...(action === "edit" ? next.instances[key] : {}), ...values
+    } };
+  } else {
+    if (Object.keys(values).length) throw new Error(usage);
+    if (action === "default") next.defaultInstance = key;
+    else if (key === config.defaultInstance) throw new Error("请先设置其他默认实例");
+    else delete next.instances[key];
+  }
+  await update(config, next);
+}
+
+async function run(config, args) {
+  if (args[0] === "instance") return instanceCommand(config, args.slice(1));
+  if (args.join(" ") === "config validate") return console.log("配置有效");
+  if (args.join(" ") === "config edit") return editConfig(config);
+  if (args.join(" ") === "doctor") return doctor(config);
+  const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
+    port: { type: "string" }, daemon: { type: "boolean" }, watch: { type: "boolean" }, "restart-policy": { type: "string" }
+  } });
+  const legacy = positionals[0] === "bootstrap";
+  if (legacy) positionals.shift();
+  let [action, key] = positionals;
+  if (positionals.length > 2 || ((legacy || values.daemon) && key)) throw new Error(usage);
+  if (action === "dev" && !key) {
+    action = "start";
+    key = "main";
+    values.watch = true;
+  }
+  if (legacy || values.daemon) key = "dev";
+  if (values.watch && action !== "start") throw new Error(usage);
+  if (action === "status" && !key && values.port === undefined && !process.env.PORT) return status(config);
+  const item = getInstance(config, key ?? config.defaultInstance);
+  const daemon = item.runtime === "launchd";
+  if (values["restart-policy"] !== undefined) {
+    if (!daemon || action !== "restart") throw new Error("--restart-policy 仅适用于托管实例的 restart");
+    item.restartPolicy = restartPolicy.parse(values["restart-policy"]);
+  }
+  item.legacyCommand = legacy || values.daemon;
+  const override = values.port ?? (values.daemon ? process.env.PORT : undefined) ??
+    (item.id === "dev" ? process.env.FORGE_BOOTSTRAP_PORT : !daemon && (!key || values.watch) ? process.env.PORT : undefined);
+  if (override !== undefined) {
+    item.explicitPort = true;
+    item.port = portNumber.parse(Number(override));
+    if (Object.entries(config.instances).some(([id, other]) => id !== item.id && other.port === item.port)) {
+      throw new Error("端口已配置给其他实例");
+    }
+  }
+  if (values.watch) action = "dev";
+  else if (action === "dev") throw new Error(usage);
+  const allowed = ["start", "stop", "restart", "status", "logs",
+    ...(daemon ? ["upgrade", "rollback"] : ["dev"])];
+  if (item.id === "dev") allowed.push("share");
+  if (!allowed.includes(action)) throw new Error(usage);
+  return execute(item, action);
+}
+
+async function showInstances(config, keys) {
+  const rows = await Promise.all(keys.map(async key => {
+    const item = getInstance(config, key);
+    try {
+      return { item, info: await execute(item, "inspect") };
+    } catch (error) {
+      return { item, info: { status: "error", error: error.message } };
+    }
+  }));
+  console.log(renderInstances(rows, config.defaultInstance, process.stdout.columns));
+}
+
+async function menu() {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const ask = async prompt => (await rl.question(prompt)).trim();
+  try {
+    for (;;) {
+      const config = loadConfig();
+      const keys = Object.keys(config.instances);
+      await showInstances(config, keys);
+      const choice = await ask("\n输入服务编号或快捷键 " + styleText("cyan", "❯ "));
+      try {
+        if (choice === "q") return;
+        if (choice === "d") await doctor(config);
+        else if (choice === "c") { rl.pause(); await editConfig(config); rl.resume(); }
+        else if (choice === "a") {
+          const key = await ask("实例 ID > ");
+          const port = await ask("端口 > ");
+          const runtime = await ask("运行方式 background / launchd [background] > ") || "background";
+          const workspace = await ask("工作区 [default] > ") || "default";
+          await instanceCommand(config, ["add", key, "--port", port, "--runtime", runtime, "--workspace", workspace]);
+        } else {
+          if (!choice) continue;
+          const selection = /^(r?)\s*([1-9]\d*)$/i.exec(choice);
+          const key = selection && keys[Number(selection[2]) - 1];
+          if (!key) {
+            console.error("无效选择，请输入列表中的编号或快捷键。");
+            continue;
+          }
+          const item = getInstance(config, key);
+          const daemon = item.runtime === "launchd";
+          let index = "3";
+          if (!selection[1]) {
+            console.log(renderActions(item, process.stdout.columns));
+            index = await ask("\n选择操作 " + styleText("cyan", "❯ "));
+          }
+          if (index === "c") { rl.pause(); await editConfig(config); rl.resume(); }
+          const action = ["", "start", "stop", "restart", "logs", ...(daemon ? ["upgrade", "rollback"] : ["dev"])][Number(index)];
+          if (action) {
+            if (action === "restart") console.log(styleText("cyan", item.name), daemon ? "正在准备重启…" : "正在重新构建并重启…");
+            rl.pause();
+            await execute(item, action);
+            rl.resume();
+          }
+        }
+      } catch (error) { rl.resume(); console.error(error.message); }
+    }
+  } finally { rl.close(); }
 }
 
 async function main() {
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT 无效");
-  if (args.includes("--daemon")) {
-    args.splice(args.indexOf("--daemon"), 1);
-    if (args.length !== 1 || !["start", "stop", "restart", "status", "logs"].includes(args[0])) throw new Error(usage);
-    if (selectedPort !== undefined) process.env.FORGE_BOOTSTRAP_PORT = String(port);
-    return bootstrap(args[0]);
-  }
-  if (args.length) return run(args);
-  if (!process.stdin.isTTY) return console.log(usage);
-  const choices = ["", "start", "stop", "restart", "dev", "bootstrap start", "bootstrap stop",
-    "bootstrap upgrade", "bootstrap rollback", "bootstrap logs"];
-  for (;;) {
-    console.log("\nForge 管理");
-    try { await status(); } catch (error) { console.error(error.message); }
-    console.log("\n正式实例   1 启动   2 停止   3 重启   4 开发模式   l 日志");
-    console.log("自举实例   5 启动   6 停止   7 升级   8 回退       9 日志");
-    console.log("系统       d 环境诊断   q 退出");
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const key = (await rl.question("请选择 > ")).trim();
-    rl.close();
-    if (key === "q") return;
-    const choice = key === "d" ? "doctor" : key === "l" ? "logs" : /^\d$/.test(key) && choices[key];
-    if (choice) {
-      try { await run(choice.split(" ")); } catch (error) { console.error(error.message); }
-    }
-  }
+  const args = process.argv.slice(2);
+  if (!args.length && process.stdin.isTTY) return menu();
+  if (!args.length || ["help", "-h", "--help"].includes(args[0])) return console.log(usage);
+  return run(loadConfig(), args);
 }
 
 main().then(result => {

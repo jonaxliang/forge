@@ -564,7 +564,15 @@ export const en: Messages = {
       "Requirement names must be unique in the current Project.",
     requirementBodyHelp:
       "Keep the expected outcome, constraints, and acceptance context current.",
-    moreRequirementActions: "More Requirement actions",
+    requirementBusy: "Stop Auto-Loop and wait for running work to finish.",
+    requirementTrash: "Requirement trash",
+    requirementTrashHelp: "Restore this project's Requirements and the Tasks deleted with them.",
+    showDeletedRequirements: "View deleted Requirements",
+    hideDeletedRequirements: "Hide deleted Requirements",
+    emptyRequirementsTrash: "No deleted Requirements",
+    requirementRestored: "Requirement restored",
+    requirementTrashError: "Could not load deleted Requirements. Try again.",
+    requirementConflict: "Rename the active Requirement with this title before restoring.",
     resetRequirement: "Reset Requirement",
     resetRequirementHelp:
       "Returns this Requirement to the pre-decomposition state and hides generated Tasks.",
@@ -577,7 +585,7 @@ export const en: Messages = {
     requirementDeleteHelp: "Soft deletes this Requirement and hides linked Tasks.",
     deleteRequirementConfirmTitle: "Delete this Requirement?",
     deleteRequirementConfirmBody:
-      "This will soft delete the Requirement and hide linked Tasks from active lists.",
+      "Restore this Requirement and its linked Tasks together in Settings → Basic settings → Requirement trash.",
     cancelRequirementAction: "Cancel",
     requirementIdLabel: "Requirement ID",
     requirementProjectLabel: "Project",

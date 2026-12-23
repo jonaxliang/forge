@@ -1,5 +1,16 @@
 /* 5. Requirement Composer, Clarification, Decomposition & Action Menus */
 
+.executor-select { display: grid; position: relative; min-width: 0; }
+.executor-select select.forge-select:not([multiple]) { width: 100%; padding-inline-start: 36px; }
+.executor-select > :is(img, svg) {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.executor-select .forge-select-menu :is(img, svg) { flex: none; }
+
 .requirements-page .requirements-management-list { gap: 0; }
 
 .requirements-management-list .requirement-management-row {

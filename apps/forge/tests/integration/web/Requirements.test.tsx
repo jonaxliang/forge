@@ -43,7 +43,8 @@ describe("Requirements", () => {
     );
 
     expect(homeMarkup).toContain("View all Requirements");
-    expect(homeMarkup).not.toContain("Delete Requirement");
+    expect(homeMarkup).toContain("Delete Requirement");
+    expect(homeMarkup).not.toContain("More Requirement actions");
     const finished = renderToStaticMarkup(
       <App initialProjects={projects} initialRequirements={[{ ...requirements[0]!, status: "completed" }]} />
     );
@@ -480,7 +481,7 @@ describe("Requirements", () => {
     expect(markup).toContain("LLM Wiki research report");
   });
 
-  it("puts destructive Requirement actions behind a menu and confirmation copy", () => {
+  it("shows Requirement actions directly with confirmation hints", () => {
     const timestamp = "2026-06-14T00:00:00.000Z";
     const requirements = [
       {
@@ -501,7 +502,7 @@ describe("Requirements", () => {
       <App initialPage="requirements" initialRequirements={requirements} />
     );
 
-    expect(markup).toContain('aria-label="More Requirement actions"');
+    expect(markup).not.toContain("More Requirement actions");
     expect(markup).toContain("Reset Requirement");
     expect(markup).toContain("Delete Requirement");
     expect(markup).toContain("Reset this Requirement?");

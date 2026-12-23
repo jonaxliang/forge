@@ -67,9 +67,6 @@
   border-bottom: 1px solid var(--forge-border-subtle);
 }
 
-.workflow-more { margin-inline-start: auto; }
-.workflow-more summary { cursor: pointer; color: var(--forge-ink-muted); font-size: 13px; }
-.workflow-more .workflow-actions { border: 0; padding-bottom: 0; }
 
 .workflow-overview :is(.workflow-choice, .workflow-task-row) {
   display: grid;
@@ -205,7 +202,6 @@
   .workflow-split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .workflow-requirements { padding-inline-end: 0; border-inline-end: 0; }
   .workflow-choices { max-height: 26dvh; }
-  .workflow-more { margin-inline-start: 0; }
   .workflow-overview .forge-segmented { max-width: 100%; }
   .workflow-actions .forge-btn { white-space: normal; height: auto; min-height: 36px; }
 }

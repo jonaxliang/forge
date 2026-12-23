@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { userError } from "../shared/user-error";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
-import { ForgeButton, ForgeDetails, ForgeProgress, ForgeSummary, ForgeSelect, SegmentedControl, StatusBadge } from "@forge/ui";
+import { ForgeButton, ForgeProgress, ForgeSelect, SegmentedControl, StatusBadge } from "@forge/ui";
 import { getNodeRunTone, isIdleStatus, StatusMascotMessage, MascotLaneEmpty } from "../shared/components/Feedback";
 import { getRequirementUnfinishedTaskCount } from "../features/tasks/board";
 import {
@@ -39,7 +39,7 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
     },
     artifacts: { projectArtifacts }
   } = workbench;
-  const { renderDecompositionResultEditor } = requirementControls(workbench);
+  const { renderDecompositionResultEditor, renderRequirementActions } = requirementControls(workbench);
   const activeRequirements = projectRequirements.filter(requirement => requirement.status !== "completed");
   const [detailId, setDetailId] = useState(initialTaskDetailId);
   const boardView = view === "board" || (!activeRequirements.length && projectTasks.length > 0);
@@ -262,21 +262,17 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
                   {requirement.errorMessage && <p>{userError(requirement.errorMessage, locale)}</p>}
                   <div className="workflow-actions" role="group" aria-label={copy.nextActionLabel}>
                     {primaryAction()}
-                    <ForgeDetails className="workflow-more">
-                      <ForgeSummary aria-label={copy.moreRequirementActions}>{copy.moreRequirementActions}</ForgeSummary>
-                      <div className="workflow-actions">
-                        <ForgeButton size="sm" disabled={autoLoopBusyRequirementIds.has(requirement.id)}
-                          onClick={() => void (loopActive ? handleStopRequirementAutoLoop : handleStartRequirementAutoLoop)(requirement.id)}>
-                          {loopActive ? (locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop")
-                            : (locale === "zh" ? "启动全自动 Loop" : "Start Auto-Loop")}
-                        </ForgeButton>
-                        <ForgeButton size="sm" aria-label={`${copy.editRequirement} ${requirement.title}`} onClick={() => {
-                          setEditedRequirementTitles(values => ({ ...values, [requirement.id]: requirement.title }));
-                          setEditedRequirementBodies(values => ({ ...values, [requirement.id]: requirement.body }));
-                          setEditingRequirementId(requirement.id);
-                        }}>{copy.editRequirement}</ForgeButton>
-                      </div>
-                    </ForgeDetails>
+                    <ForgeButton disabled={autoLoopBusyRequirementIds.has(requirement.id)}
+                      onClick={() => void (loopActive ? handleStopRequirementAutoLoop : handleStartRequirementAutoLoop)(requirement.id)}>
+                      {loopActive ? (locale === "zh" ? "停止 Auto-Loop" : "Stop Auto-Loop")
+                        : (locale === "zh" ? "启动全自动 Loop" : "Start Auto-Loop")}
+                    </ForgeButton>
+                    <ForgeButton variant="ghost" aria-label={`${copy.editRequirement} ${requirement.title}`} onClick={() => {
+                      setEditedRequirementTitles(values => ({ ...values, [requirement.id]: requirement.title }));
+                      setEditedRequirementBodies(values => ({ ...values, [requirement.id]: requirement.body }));
+                      setEditingRequirementId(requirement.id);
+                    }}>{copy.editRequirement}</ForgeButton>
+                    {renderRequirementActions(requirement, linkedTasks)}
                   </div>
                   {requirement.status === "ready_to_generate_tasks" && result && !linkedTasks.length &&
                     renderDecompositionResultEditor(result)}

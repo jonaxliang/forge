@@ -118,11 +118,15 @@ export function registerProjectRoutes(api: Hono, { automations, decompositionRes
       if (projectTasks.some(task => task.execution?.workspace || task.status === "running")) {
         return c.json({ error: "Stop running tasks and remove isolated worktrees first." }, 409);
       }
+      const projectRequirements = await requirements.listRequirements(projectId);
+      if (projectRequirements.some(item => item.status === "decomposing" ||
+          item.loopStatus === "running" || item.loopStatus === "waiting_human")) {
+        return c.json({ error: "Stop Auto-Loop and wait for decomposition to finish first." }, 409);
+      }
       for (const task of projectTasks) {
         await tasks.deleteTask(task.id);
       }
 
-      const projectRequirements = await requirements.listRequirements(projectId);
       for (const requirement of projectRequirements) {
         await decompositionResults.deleteDecompositionResultForRequirement(
           requirement.id
