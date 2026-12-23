@@ -64,7 +64,7 @@ pnpm install
 ## 管理 Forge 实例
 
 直接运行 `./forge.sh` 打开交互菜单。输入编号进入实例菜单，或输入 `r1` 直接重启列表中的第一个实例。
-重启本地源码实例会重新构建，重启托管实例会复用当前发布版本。仓库根目录的
+重启本地源码实例会重新构建当前工作区。重启托管实例默认跟随本地 Git HEAD。仓库根目录的
 [`forge.instances.json`](forge.instances.json) 提供两个默认实例。
 正式服务 `main`（8666）构建当前源码并在后台运行。开发服务 `dev`（18666）
 由 macOS launchd 托管独立发布版，重建正式服务期间仍可管理开发任务。
@@ -78,6 +78,8 @@ pnpm install
 ./forge.sh stop main
 ./forge.sh start main --watch     # 前台监听，按 Ctrl+C 退出
 ./forge.sh start dev
+./forge.sh restart dev            # 默认跟随当前分支最新提交，提交未变则复用
+./forge.sh restart dev --restart-policy installed  # 仅本次复用已安装版本
 ./forge.sh upgrade dev            # 从 HEAD 构建新版本
 ./forge.sh rollback dev           # 回退到上一版程序
 ./forge.sh doctor                 # 环境诊断
@@ -93,6 +95,7 @@ pnpm install
 ./forge.sh instance add preview --port 28666 --workspace sandbox
 ./forge.sh instance edit preview --name 预览服务 --port 29666
 ./forge.sh instance add stable --runtime launchd --port 38666
+./forge.sh instance edit stable --restart-policy installed
 ./forge.sh instance default preview
 ./forge.sh instance default main
 ./forge.sh instance remove preview
@@ -104,6 +107,10 @@ pnpm install
 端口范围为 1024–65535，不能重复。支持 `local/background`（默认）和
 `release/launchd` 两种组合。托管实例首次从 Git HEAD 构建，不包含未提交的改动，
 之后启动复用已安装版本。每个托管服务独立登录自启、异常重启，停止后取消自启。
+托管实例的 `restartPolicy` 默认为 `head`，适用于菜单和命令行的手动重启。
+本地提交变更时，脚本先构建，成功后再切换。不会自动拉取远端代码或包含未提交改动。
+设为 `installed` 可固定使用已安装版本。回退后若要保留旧版，请在下次重启前设置此选项。
+`upgrade` 始终从 HEAD 重新构建。
 升级或回退前请备份数据库并确认版本兼容，回退不会撤销数据库迁移。
 
 新实例的日志和发布状态分别保存在 `.forge/instances/<id>/`。移除注册会保留文件和数据。

@@ -66,7 +66,7 @@ health check is available at `http://localhost:8666/api/health`.
 
 Run `./forge.sh` for the interactive menu. Enter an instance number to manage it
 or type `r1` to restart the first instance directly. Restarting rebuilds local
-source and reuses the installed release for managed instances. The repository ships
+source or follows local Git HEAD for managed instances by default. The repository ships
 [`forge.instances.json`](forge.instances.json) with two instances. `main` (8666)
 builds the checkout and runs in the background. `dev` (18666) runs a stable
 release under macOS launchd so it can manage development while you rebuild
@@ -80,6 +80,8 @@ release under macOS launchd so it can manage development while you rebuild
 ./forge.sh stop main
 ./forge.sh start main --watch     # foreground, Ctrl+C to stop
 ./forge.sh start dev
+./forge.sh restart dev            # rebuild only if the local commit changed
+./forge.sh restart dev --restart-policy installed  # reuse the installed release once
 ./forge.sh upgrade dev            # build a fresh release from HEAD
 ./forge.sh rollback dev           # switch to the previous release
 ./forge.sh doctor
@@ -97,6 +99,7 @@ instances before changing ports, workspaces or runtimes.
 ./forge.sh instance add preview --port 28666 --workspace sandbox
 ./forge.sh instance edit preview --name Preview --port 29666
 ./forge.sh instance add stable --runtime launchd --port 38666
+./forge.sh instance edit stable --restart-policy installed
 ./forge.sh instance default preview
 ./forge.sh instance default main
 ./forge.sh instance remove preview
@@ -111,6 +114,12 @@ and `release/launchd`. The first launchd start builds Git HEAD without local
 changes. Later starts reuse that release. Each service starts at login and
 after crashes until stopped. Back up data before upgrading or rolling back.
 Rollback does not reverse migrations.
+
+Managed instances default to `restartPolicy: "head"` for manual restarts in the
+menu and CLI. A changed local HEAD triggers a build before the old service stops.
+This excludes uncommitted changes and does not fetch remote commits. Set the policy
+to `installed` to keep the installed version across restarts, including after a
+rollback. The `upgrade` command always rebuilds HEAD.
 
 Each new instance has separate logs and release state in
 `.forge/instances/<id>/`. Removing a registration keeps these files and data.

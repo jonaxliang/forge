@@ -21,10 +21,12 @@ test("menu shows which code restarts use in wide and compact terminals", () => {
     const text = stripVTControlCharacters(renderInstances(rows, "main", columns));
     assert.equal(text.includes("访问地址"), columns >= 80);
     assert.match(text, /\[r1\] 重启\n.*重建.*源码/);
-    assert.match(text, /\[r2\] 重启\n.*当前版本/);
+    assert.match(text, /\[r2\] 重启\n.*最新提交/);
     assert.match(text, /2 \/ 2 运行中/);
   }
   assert.match(renderActions(rows[1].item, 80), /升级到本地 HEAD/);
+  rows[1].item.restartPolicy = "installed";
+  assert.match(renderActions(rows[1].item, 80), /重启当前版本/);
   rows[1].info.status = "stopped";
   assert.doesNotMatch(renderInstances(rows, "main"), /\[r2\]/);
 });
@@ -91,6 +93,12 @@ test("CLI writes only the local file, validates edits and retains removed instan
   assert.equal(loadConfig(local).instances.preview.port, 29301);
   run("instance", "edit", "preview", "--port", "29302", "--runtime", "launchd");
   assert.equal(loadConfig(local).instances.preview.source, "release");
+  assert.equal(loadConfig(local).instances.preview.restartPolicy, "head");
+  run("instance", "edit", "preview", "--restart-policy", "installed");
+  assert.equal(loadConfig(local).instances.preview.restartPolicy, "installed");
+  assert.throws(() => run("instance", "edit", "preview", "--restart-policy", "invalid"));
+  run("instance", "edit", "preview", "--runtime", "background");
+  assert.equal(loadConfig(local).instances.preview.restartPolicy, undefined);
   run("instance", "default", "main");
   const dir = join(cwd, ".forge/instances/preview");
   mkdirSync(dir, { recursive: true });
@@ -128,7 +136,7 @@ test("managed service uses its own plist, refuses busy rollback and switches idl
     run("instance", "add", "stable", "--runtime", "launchd", "--port", String(port), "--workspace", "sandbox");
     const root = join(cwd, ".forge/instances/stable");
     const current = join(root, "releases/a");
-    const previous = join(root, "releases/b");
+    const previous = join(root, "releases/0123456789-ABC123");
     for (const release of [current, previous]) {
       mkdirSync(join(release, "dist/server"), { recursive: true });
       writeFileSync(join(release, "dist/server/instances.js"), "");
@@ -154,6 +162,39 @@ esac
     busy = false;
     await asyncRun("rollback", "stable");
     assert.equal(JSON.parse(readFileSync(state)).current, previous);
+    const mock = (name, body) => writeFileSync(join(cwd, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 });
+    const head = join(cwd, "head");
+    const archived = join(cwd, "archived");
+    mock("git", 'case "$1" in rev-parse) cat "$HOME/head" ;; archive) echo "$4" > "$HOME/archived" ;; *) exit 2 ;; esac');
+    mock("tar", "exit 0");
+    mock("corepack", "exit 0");
+    mock("pnpm", "exit 1");
+    writeFileSync(head, "0123456789".repeat(4));
+    await asyncRun("restart", "stable");
+    assert.equal(existsSync(archived), false);
+    const revision = "abcdef1234".repeat(4);
+    writeFileSync(head, revision);
+    await asyncRun("restart", "stable", "--restart-policy", "installed");
+    assert.equal(existsSync(archived), false);
+    busy = true;
+    await assert.rejects(asyncRun("restart", "stable"), /Wait for work/);
+    assert.equal(existsSync(archived), false);
+    busy = false;
+    await assert.rejects(asyncRun("restart", "stable"), /pnpm/);
+    assert.equal(JSON.parse(readFileSync(state)).current, previous);
+    assert.ok(existsSync(join(cwd, "job")));
+    mock("pnpm", `if test "$3" = deploy; then
+  mkdir -p deployment/dist/server deployment/dist/web
+  touch deployment/dist/index.js deployment/dist/server/instances.js deployment/dist/web/index.html
+fi`);
+    await asyncRun("restart", "stable");
+    assert.equal(readFileSync(archived, "utf8").trim(), revision);
+    const updated = JSON.parse(readFileSync(state));
+    assert.equal(updated.previous, previous);
+    assert.equal(readFileSync(join(updated.current, ".forge-revision"), "utf8"), revision);
+    mock("pnpm", "exit 1");
+    await asyncRun("restart", "stable");
+    assert.equal(JSON.parse(readFileSync(state)).current, updated.current);
     await asyncRun("stop", "stable");
     assert.equal(existsSync(plist), false);
   });
