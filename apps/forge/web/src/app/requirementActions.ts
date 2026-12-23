@@ -16,13 +16,13 @@ import { type FormEvent } from "react";
 import { defaultWorkflowTemplates } from "../features/workflows/default-workflow-templates";
 import { errorStatus } from "../shared/components/Feedback";
 import { createEditableDecompositionItems } from "../features/requirements/planning";
-import { getExecutorOptionValue, readExecutorOptionValue } from "../features/settings/executors";
+import { getProjectDefaultExecutorValue, readExecutorOptionValue } from "../features/settings/executors";
 import type { WorkbenchState } from "./useWorkbenchState";
 
 export function requirementActions(
   {
     navigation: { setActiveWorkbenchAction, t },
-    projects: { selectedProjectId },
+    projects: { selectedProjectId, projects },
     planning: {
       requirements, setRequirements, decompositionResultByRequirementId, decompositionResults, setDecompositionResults,
       editedDecompositionSummaries, setEditedDecompositionSummaries, editedDecompositionItems,
@@ -32,12 +32,11 @@ export function requirementActions(
       setClarificationAnswers, requirementTitle, setRequirementTitle, requirementBody,
       setRequirementBody,
       setPendingRequirementAction, setRequirementStatus, setDecompositionDialog,
-      setRequirementAcceptanceDialogRequirementId, selectedDecompositionExecutorValue,
+      setRequirementAcceptanceDialogRequirementId,
       setSelectedDecompositionExecutorValue, setAutoLoopBusyRequirementIds,
       activeClarificationRequirement
     },
-    board: { setTaskBoardStatus, dispatchTasks, setFocusedRequirementId, setWorkflowView },
-    settings: { defaultExecutorType, defaultLocalCliPreset }
+    board: { setTaskBoardStatus, dispatchTasks, setFocusedRequirementId, setWorkflowView }
   }: Pick<WorkbenchState, "navigation" | "projects" | "templates" | "planning" | "board" | "settings">,
   refreshWorkspaceAfterIntegration: () => Promise<void>
 ) {
@@ -227,12 +226,8 @@ export function requirementActions(
       return;
     }
 
-    const defaultValue = getExecutorOptionValue(
-      defaultExecutorType,
-      defaultExecutorType === "local-cli" ? defaultLocalCliPreset || null : null
-    );
-
-    setSelectedDecompositionExecutorValue(defaultValue);
+    const project = projects.find(item => item.id === requirement.projectId);
+    setSelectedDecompositionExecutorValue(getProjectDefaultExecutorValue(project ?? null));
     setDecompositionDialog({
       estimatedSeconds: 0,
       executorLabel: "",
@@ -249,14 +244,13 @@ export function requirementActions(
     setClarificationRequirementId(requirement.id);
   }
 
-  async function handleCreateDecompositionResult(requirementId: string) {
+  async function handleCreateDecompositionResult(requirementId: string, executorValue?: string) {
     setRequirementStatus({ kind: "status", key: "runningRequirementWorkflow" });
 
     try {
-      const executor = readExecutorOptionValue(selectedDecompositionExecutorValue);
       const result = await createRequirementDecompositionResult(
         requirementId,
-        executor
+        executorValue ? readExecutorOptionValue(executorValue) : {}
       );
       setRequirements((currentRequirements) =>
         currentRequirements.map((requirement) =>
@@ -485,14 +479,7 @@ export function requirementActions(
         await handleStartRequirementAutoLoop(nextRequirement.id);
         return;
       }
-      const defaultExecutorValue = getExecutorOptionValue(
-        defaultExecutorType,
-        defaultExecutorType === "local-cli" ? defaultLocalCliPreset || null : null
-      );
-      const decompositionResponse = await createRequirementDecompositionResult(
-        nextRequirement.id,
-        readExecutorOptionValue(defaultExecutorValue)
-      );
+      const decompositionResponse = await createRequirementDecompositionResult(nextRequirement.id);
       const decomposingRequirement = {
         ...decompositionResponse.requirement,
         body: updatedRequirement.body,

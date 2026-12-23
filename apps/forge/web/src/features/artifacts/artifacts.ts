@@ -156,10 +156,19 @@ export function getProjectArtifacts({
     }
   > = [];
 
+  if (!projectRequirements.length) return artifacts;
+
+  const tasksByRequirement = new Map<string, Task[]>();
+  for (const task of projectTasks) {
+    const { requirementId } = task;
+    const group = tasksByRequirement.get(requirementId);
+    if (group) group.push(task);
+    else tasksByRequirement.set(requirementId, [task]);
+  }
+
   for (const requirement of projectRequirements) {
-    const linkedTasks = projectTasks.filter(
-      (task) => task.requirementId === requirement.id
-    );
+    const linkedTasks = tasksByRequirement.get(requirement.id);
+    if (!linkedTasks) continue;
     const finalTask = getRequirementFinalTask(linkedTasks);
     const finalRun = finalTask
       ? getOrderedWorkflowRuns(workflowRunsByTaskId[finalTask.id] ?? []).find(

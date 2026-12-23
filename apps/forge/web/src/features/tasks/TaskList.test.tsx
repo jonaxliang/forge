@@ -3,6 +3,30 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { useTaskList } from "./TaskList";
 
+it("reads task bodies only for nonempty searches within the selected status", () => {
+  const readBody = vi.fn((id: string) => "Forge " + id);
+  const tasks = (["running", "completed"] as const).map((status): Task => ({
+    id: status, projectId: "p", requirementId: "r", sourceItemId: status,
+    title: "Build", get body() { return readBody(status); },
+    dependsOn: [], executorType: "local-cli", executorLabel: "CLI", mode: "direct",
+    status, deletedAt: null, createdAt: "2026-01-01", updatedAt: "2026-01-01"
+  }));
+  const results: string[][] = [];
+  function Probe() {
+    const list = useTaskList(tasks);
+    results.push(list.filteredTasks.map(task => task.id));
+    if (results.length === 1) {
+      list.setFilter("active");
+      list.setSearch("   ");
+    }
+    if (results.length === 2) list.setSearch("  fOrGe ");
+    return null;
+  }
+  renderToStaticMarkup(<Probe />);
+  expect(results).toEqual([["running", "completed"], ["running"], ["running"]]);
+  expect(readBody.mock.calls).toEqual([["running"]]);
+});
+
 it("reuses the batch queue across search and filter changes and refreshes it on task updates", () => {
   const readMode = vi.fn(() => "direct" as const);
   const first: Task = {

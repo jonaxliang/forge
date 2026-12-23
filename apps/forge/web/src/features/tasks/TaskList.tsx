@@ -31,13 +31,16 @@ export function useTaskList(tasks: Task[]) {
     [tasks]
   );
 
+  const query = search.trim().toLowerCase();
   const filteredTasks = useMemo(() => {
+    if (!query && filter === "all") return sortedTasks;
     return sortedTasks.filter((task) => {
-      if (![task.title, task.body, task.executorLabel, task.status, task.id].join(" ").toLowerCase().includes(search.trim().toLowerCase())) return false;
-      if (filter === "all") return true;
-      return filter === "completed" ? task.status === "completed" : task.status === "running";
+      if (filter === "completed" && task.status !== "completed") return false;
+      if (filter === "active" && task.status !== "running") return false;
+      return !query || [task.title, task.body, task.executorLabel, task.status, task.id]
+        .join(" ").toLowerCase().includes(query);
     });
-  }, [filter, sortedTasks, search]);
+  }, [filter, sortedTasks, query]);
   const readyInitTasks = useMemo(
     () => sortedTasks.filter((task) => task.status === "init" && task.mode === "direct"),
     [sortedTasks]

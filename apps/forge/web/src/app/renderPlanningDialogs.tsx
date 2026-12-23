@@ -64,7 +64,7 @@ export function renderPlanningDialogs(
           <ForgeButton onClick={close}>{t.workspace.cancelRequirementEdit}</ForgeButton>
           <ForgeButton variant="ember" onClick={() => {
             close();
-            if (preview) void handleCreateDecompositionResult(requirement.id);
+            if (preview) void handleCreateDecompositionResult(requirement.id, selectedDecompositionExecutorValue);
             else void handleStartRequirementAutoLoop(requirement.id);
           }}>{preview ? t.workbench.plan : executeLabel}</ForgeButton>
         </>}>

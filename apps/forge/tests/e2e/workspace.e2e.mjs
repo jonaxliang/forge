@@ -427,6 +427,7 @@ test("decomposition shows executor icons in the picker and current selection", a
   const request = page.waitForRequest("**/requirements/*/decomposition-result");
   await dialog.getByRole("button", { name: "Generate plan" }).click();
   assert.equal((await request).method(), "POST");
+  assert.deepEqual((await request).postDataJSON(), { executorType: "local-cli", localCliPreset: "claude" });
   assert.deepEqual(errors, []);
 });
 
@@ -1387,7 +1388,9 @@ test("confirm saves plan edits before execution and exposes each delivery at rev
   await button("New Requirement").click();
   await page.getByTestId("requirement-body-textarea").fill("Library hours");
   await page.getByText("Preview before running", { exact: true }).click();
+  const preview = page.waitForRequest("**/requirements/*/decomposition-result");
   await button("Generate plan").click();
+  assert.deepEqual((await preview).postDataJSON(), {});
   const title = page.locator(".decomposition-item-title-field input").first();
   await title.fill("Saturday notice");
   const requests = [];
