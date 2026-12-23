@@ -98,6 +98,11 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
             getRequirementClarificationPrompt(requirement);
           const hasWork = requirement.status !== "completed" && linkedTasks.length > 0;
           const readyForAcceptance = hasWork && !getRequirementUnfinishedTaskCount(linkedTasks);
+          const statusBadge = (
+            <StatusBadge tone={readyForAcceptance ? "warning" : getNodeRunTone(requirement.status)}>
+              {readyForAcceptance ? t.taskStatus.pending_acceptance : getRequirementStatusLabel(t, requirement.status)}
+            </StatusBadge>
+          );
           const canGenerateTasks =
             requirement.status === "ready_to_generate_tasks" &&
             decompositionResult !== undefined &&
@@ -150,9 +155,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     />
                   </label>
                   <div className="requirement-row-meta">
-                    <StatusBadge tone={getNodeRunTone(readyForAcceptance ? "pending_acceptance" : requirement.status)}>
-                      {readyForAcceptance ? t.taskStatus.pending_acceptance : getRequirementStatusLabel(t, requirement.status)}
-                    </StatusBadge>
+                    {statusBadge}
                     <span>{requirement.errorMessage ?? requirement.body}</span>
                   </div>
                   <p className="form-helper">{t.workspace.requirementRenameHelp}</p>
@@ -259,9 +262,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     {requirement.workflowMode && <p>{t.workbench[requirement.workflowMode]} {workbench.templates.snapshots
                       .filter(file => file.id === requirement.workflowFileId)
                       .map(file => parseWorkflowDefinition(file.definition)?.nodes.map(node => node.id).join(" → "))}</p>}
-                    <StatusBadge tone={getNodeRunTone(readyForAcceptance ? "pending_acceptance" : requirement.status)}>
-                      {readyForAcceptance ? t.taskStatus.pending_acceptance : getRequirementStatusLabel(t, requirement.status)}
-                    </StatusBadge>
+                    {statusBadge}
                     {(requirement.errorMessage || requirement.body !== requirement.title) &&
                       <p>{requirement.errorMessage ?? requirement.body}</p>}
                   </div>

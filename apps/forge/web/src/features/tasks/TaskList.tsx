@@ -38,7 +38,10 @@ export function useTaskList(tasks: Task[]) {
       return filter === "completed" ? task.status === "completed" : task.status === "running";
     });
   }, [filter, sortedTasks, search]);
-  const readyInitTasks = sortedTasks.filter((task) => task.status === "init" && task.mode === "direct");
+  const readyInitTasks = useMemo(
+    () => sortedTasks.filter((task) => task.status === "init" && task.mode === "direct"),
+    [sortedTasks]
+  );
   return { search, setSearch, filter, setFilter, sortedTasks, filteredTasks, readyInitTasks };
 }
 

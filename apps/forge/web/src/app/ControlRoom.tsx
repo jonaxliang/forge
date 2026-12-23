@@ -266,7 +266,7 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
                   <div className="workflow-heading">
                     <h2>{requirement.title}</h2>
                     <span className="requirement-current-status">
-                      <StatusBadge tone={getNodeRunTone(canAccept ? "pending_acceptance" : requirement.status)}>
+                      <StatusBadge tone={canAccept ? "warning" : getNodeRunTone(requirement.status)}>
                         {canAccept ? t.taskStatus.pending_acceptance : getRequirementStatusLabel(t, requirement.status)}
                       </StatusBadge>
                     </span>

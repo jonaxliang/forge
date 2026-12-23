@@ -36,6 +36,8 @@ cost per accepted result. These are design goals. The current workflow is descri
 
 In the manual flow, a successful run leaves the task awaiting acceptance.
 For saved requirements, choose **Start requirement** to preview a plan by default or select immediate execution.
+**Confirm and run** saves your plan edits first. If saving fails, the drafts stay open and execution waits.
+During acceptance, use **Preview output** for earlier Tasks and open the final Artifact by its filename.
 For legacy requirements, explicitly starting Auto-Loop allows Forge to accept finished tasks and close
 the requirement automatically. Use a human review node for mandatory sign-off.
 
