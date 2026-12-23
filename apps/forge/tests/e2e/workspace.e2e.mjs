@@ -1366,6 +1366,61 @@ test("template scope controls creation, copying and filtering on desktop and mob
   assert.deepEqual(errors, []);
 });
 
+test("confirm saves plan edits before execution and exposes each delivery at review", async t => {
+  const calls = [];
+  const { open, context, errors } = await setupWorkspace(t, [], undefined, undefined, {
+    requirementPlanner: async () => ({
+      kind: "tasks", steps: ["write"], summary: "Plan",
+      items: ["Notice", "Check"].map((title, sortOrder) => ({
+        id: title, title, body: title, sortOrder, dependsOn: sortOrder ? ["Notice"] : []
+      }))
+    }),
+    taskWorkflowNodeExecutor: async ({ task }) => {
+      calls.push(task.title);
+      return task.title + " output";
+    },
+    exitEvaluator: async () => ({ passed: true, summary: "ok", feedback: "", failedCriteria: [] })
+  });
+  await context.request.patch("/api/execution-settings", { data: { modelApiKey: "test-key" } });
+  const page = await open("/requirements", 1400);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("New Requirement").click();
+  await page.getByTestId("requirement-body-textarea").fill("Library hours");
+  await page.getByText("Preview before running", { exact: true }).click();
+  await button("Generate plan").click();
+  const title = page.locator(".decomposition-item-title-field input").first();
+  await title.fill("Saturday notice");
+  const requests = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/auto-loop/start")) requests.push("start");
+  });
+  await page.route("**/decomposition-results/*", route =>
+    route.fulfill({ status: 409, json: { error: "Save failed" } }), { times: 1 });
+  await button("Confirm and run").click();
+  await page.locator(".decomposition-editor button:enabled").first().waitFor();
+  assert.equal(await title.inputValue(), "Saturday notice");
+  assert.deepEqual(requests, []);
+  await page.setViewportSize({ width: 320, height: 850 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await button("Confirm and run").click();
+  const row = page.locator(".requirement-management-row");
+  await row.getByText("Pending acceptance", { exact: true }).waitFor();
+  assert.deepEqual(calls, ["Saturday notice", "Check"]);
+  assert.deepEqual(requests, ["start"]);
+  await page.goto("/settings");
+  await page.getByTestId("language-select").selectOption("zh");
+  await page.goto("/requirements");
+  await row.getByText("待验收", { exact: true }).waitFor();
+  await button("验收").click();
+  await button("预览产物").click();
+  await page.locator(".artifact-preview-body").getByText("Saturday notice output", { exact: true }).first().waitFor();
+  await page.locator(".artifact-preview-modal").getByRole("button", { name: "关闭" }).click();
+  assert.equal(await page.locator(".task-acceptance-output").innerText(), "Check output");
+  await button("验收通过").click();
+  await row.getByText("需求已完成", { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test("smart workflow starts from an empty library and waits for acceptance", async t => {
   const root = await mkdtemp(join(tmpdir(), "forge-smart-"));
   t.after(() => rm(root, { force: true, recursive: true }));

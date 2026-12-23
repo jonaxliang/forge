@@ -1,0 +1,32 @@
+import type { Task } from "@forge/sdk";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { useTaskList } from "./TaskList";
+
+it("reuses the batch queue across search and filter changes and refreshes it on task updates", () => {
+  const readMode = vi.fn(() => "direct" as const);
+  const first: Task = {
+    id: "first", projectId: "p", requirementId: "r", sourceItemId: "first",
+    title: "Build", body: "", dependsOn: [], executorType: "local-cli", executorLabel: "CLI",
+    status: "init", deletedAt: null, createdAt: "2026-01-01", updatedAt: "2026-01-01",
+    get mode() { return readMode(); }
+  };
+  const second: Task = { ...first, id: "second", title: "测试", updatedAt: "2026-01-02" };
+  const tasks: Task[] = [first, second, { ...second, id: "workflow", mode: "workflow" }];
+  const updated: Task[] = [first, { ...second, status: "completed" }];
+  readMode.mockClear();
+  const queues: string[][] = [];
+
+  function Probe() {
+    const list = useTaskList(queues.length === 3 ? updated : tasks);
+    queues.push(list.readyInitTasks.map(task => task.id));
+    if (queues.length === 1) list.setSearch("测试");
+    if (queues.length === 2) list.setFilter("completed");
+    if (queues.length === 3) list.setSearch("");
+    return <span>{list.filteredTasks.map(task => task.id).join(",")}</span>;
+  }
+
+  expect(renderToStaticMarkup(<Probe />)).toBe("<span>second</span>");
+  expect(queues).toEqual([["second", "first"], ["second", "first"], ["second", "first"], ["first"]]);
+  expect(readMode).toHaveBeenCalledTimes(2);
+});

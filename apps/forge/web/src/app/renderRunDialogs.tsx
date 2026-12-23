@@ -161,7 +161,12 @@ export function renderRunDialogs(
       const run = getOrderedWorkflowRuns(workflowRunsByTaskId[task.id] ?? [])[0];
       const ready = run?.workflowRun.status === "succeeded" && run.nodeRuns.length > 0 &&
         run.nodeRuns.every(node => node.status === "succeeded");
-      return { task, run, ready };
+      const artifact = ready && task.id !== activeRequirementAcceptanceFinalTask.id
+        ? getWorkflowRunAcceptanceArtifact(run, [...workflowFiles, ...snapshots].find(
+            file => file.id === run.workflowRun.workflowFileId
+          ))
+        : null;
+      return { task, run, ready, artifact };
     });
     return (
       <MotionModalBackdrop>
@@ -190,7 +195,7 @@ export function renderRunDialogs(
 
           <div className="task-acceptance-panel requirement-acceptance-panel">
             <strong>{t.workspace.deliveryEvidence}</strong>
-            {deliveries.map(({ task, run, ready }) => (
+            {deliveries.map(({ task, run, ready, artifact }) => (
               <div className="delivery-evidence" key={task.id}>
                 <div>
                   <strong>{task.title}</strong>
@@ -198,6 +203,13 @@ export function renderRunDialogs(
                     ? `${t.workspace.verificationRecords} ${run.nodeRuns.filter(node => node.verificationOutput).length}/${run.nodeRuns.length} · ${run.workflowRun.id}`
                     : t.workspace.incompleteDelivery}</small>
                 </div>
+                {artifact?.output && <ForgeButton size="sm" onClick={() => setArtifactPreviewDialog({
+                  content: artifact.output,
+                  format: artifact.format,
+                  label: artifact.label,
+                  requirementTitle: activeRequirementAcceptanceRequirement.title,
+                  taskTitle: task.title
+                })}>{t.workspace.previewTaskOutput}</ForgeButton>}
                 {run && <ForgeButton size="sm" onClick={() => setWorkflowRunDetailDialog({
                   taskId: task.id, workflowRunId: run.workflowRun.id
                 })}>{t.workspace.viewNodeArtifacts}</ForgeButton>}
@@ -207,7 +219,7 @@ export function renderRunDialogs(
               <span>{activeRequirementAcceptanceFinalTask.title}</span>
               {activeRequirementAcceptanceArtifact?.output ? (
                 <ForgeButton variant="custom"
-                  aria-label={`Preview ${activeRequirementAcceptanceArtifact.label}`}
+                  aria-label={`${t.workspace.previewTaskOutput} ${activeRequirementAcceptanceArtifact.label}`}
                   className="artifact-file-button artifact-file-button-md"
                   onClick={() =>
                     setArtifactPreviewDialog({

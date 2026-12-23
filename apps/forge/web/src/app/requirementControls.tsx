@@ -9,7 +9,7 @@ export function requirementControls(
     navigation: { t },
     planning: {
       editedDecompositionSummaries, setEditedDecompositionSummaries, editedDecompositionItems,
-      setEditedDecompositionItems, setPendingRequirementAction
+      setEditedDecompositionItems, setPendingRequirementAction, autoLoopBusyRequirementIds
     },
     settings: { defaultLocalCliPreset, executorOptions },
     requirementActions: { handleSaveDecompositionResult }
@@ -22,6 +22,7 @@ export function requirementControls(
     return (
       <DecompositionEditor
         t={t}
+        busy={autoLoopBusyRequirementIds.has(decompositionResult.requirementId)}
         defaultLocalCliPreset={defaultLocalCliPreset}
         executorOptions={executorOptions}
         summary={editedDecompositionSummaries[id] ?? decompositionResult.summary}
@@ -38,7 +39,7 @@ export function requirementControls(
   }
 
   function renderRequirementActions(requirement: Requirement, linkedTasks: Task[]) {
-    const busy = requirement.status === "decomposing" || requirement.loopStatus === "running" ||
+    const busy = autoLoopBusyRequirementIds.has(requirement.id) || requirement.status === "decomposing" || requirement.loopStatus === "running" ||
       requirement.loopStatus === "waiting_human" || linkedTasks.some(task => task.status === "running");
     return (
       <>

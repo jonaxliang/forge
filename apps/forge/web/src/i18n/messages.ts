@@ -491,6 +491,7 @@ export type Messages = {
     projectArtifactsEmpty: string;
     projectArtifactRequirementLabel: string;
     projectArtifactTaskLabel: string;
+    previewTaskOutput: string;
     viewNodeArtifacts: string;
     deliveryEvidence: string;
     verificationRecords: string;

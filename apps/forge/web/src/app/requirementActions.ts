@@ -24,7 +24,7 @@ export function requirementActions(
     navigation: { setActiveWorkbenchAction, t },
     projects: { selectedProjectId },
     planning: {
-      requirements, setRequirements, decompositionResults, setDecompositionResults,
+      requirements, setRequirements, decompositionResultByRequirementId, decompositionResults, setDecompositionResults,
       editedDecompositionSummaries, setEditedDecompositionSummaries, editedDecompositionItems,
       setEditedDecompositionItems, editedRequirementTitles, setEditedRequirementTitles,
       editedRequirementBodies, setEditedRequirementBodies, setEditingRequirementId,
@@ -42,9 +42,25 @@ export function requirementActions(
   refreshWorkspaceAfterIntegration: () => Promise<void>
 ) {
 
+  function clearBusy(requirementId: string) {
+    setAutoLoopBusyRequirementIds(prev => {
+      const next = new Set(prev);
+      next.delete(requirementId);
+      return next;
+    });
+  }
+
+  async function saveDraftIfEdited(plan: DecompositionResult) {
+    if (editedDecompositionSummaries[plan.id] === undefined && !editedDecompositionItems[plan.id]) return true;
+    return savePlan(plan);
+  }
+
   async function handleStartRequirementAutoLoop(requirementId: string) {
     setAutoLoopBusyRequirementIds((prev) => new Set(prev).add(requirementId));
     try {
+      const plan = decompositionResultByRequirementId.get(requirementId);
+      if (plan && requirements.some(req => req.id === requirementId && req.status === "ready_to_generate_tasks")
+        && !await saveDraftIfEdited(plan)) return;
       const updated = await startRequirementAutoLoop(requirementId);
       setRequirements((prev) =>
         prev.map((req) => (req.id === updated.id ? updated : req))
@@ -53,11 +69,7 @@ export function requirementActions(
     } catch (error) {
       setRequirementStatus(errorStatus(error, "autoLoopStartFailed"));
     } finally {
-      setAutoLoopBusyRequirementIds((prev) => {
-        const next = new Set(prev);
-        next.delete(requirementId);
-        return next;
-      });
+      clearBusy(requirementId);
     }
   }
 
@@ -71,11 +83,7 @@ export function requirementActions(
     } catch (error) {
       setRequirementStatus(errorStatus(error, "autoLoopStopFailed"));
     } finally {
-      setAutoLoopBusyRequirementIds((prev) => {
-        const next = new Set(prev);
-        next.delete(requirementId);
-        return next;
-      });
+      clearBusy(requirementId);
     }
   }
 
@@ -265,16 +273,6 @@ export function requirementActions(
           ),
           result.decompositionResult!
         ]);
-        setEditedDecompositionSummaries((currentSummaries) => ({
-          ...currentSummaries,
-          [result.decompositionResult!.id]: result.decompositionResult!.summary
-        }));
-        setEditedDecompositionItems((currentItems) => ({
-          ...currentItems,
-          [result.decompositionResult!.id]: createEditableDecompositionItems(
-            result.decompositionResult!
-          )
-        }));
       }
       setDecompositionDialog({
         estimatedSeconds: result.estimatedSeconds ?? 30,
@@ -298,9 +296,12 @@ export function requirementActions(
   async function handleGenerateTasksFromDecompositionResult(
     decompositionResultId: string
   ) {
-    setRequirementStatus({ kind: "status", key: "generatingTasks" });
-
+    const plan = decompositionResults.find(result => result.id === decompositionResultId);
+    if (!plan) return;
+    setAutoLoopBusyRequirementIds(prev => new Set(prev).add(plan.requirementId));
     try {
+      if (!await saveDraftIfEdited(plan)) return;
+      setRequirementStatus({ kind: "status", key: "generatingTasks" });
       const result = await generateTasksFromDecompositionResult(
         decompositionResultId
       );
@@ -322,10 +323,21 @@ export function requirementActions(
       });
     } catch (error) {
       setRequirementStatus(errorStatus(error, "taskGenerationFailed"));
+    } finally {
+      clearBusy(plan.requirementId);
     }
   }
 
   async function handleSaveDecompositionResult(decompositionResult: DecompositionResult) {
+    setAutoLoopBusyRequirementIds(prev => new Set(prev).add(decompositionResult.requirementId));
+    try {
+      await savePlan(decompositionResult);
+    } finally {
+      clearBusy(decompositionResult.requirementId);
+    }
+  }
+
+  async function savePlan(decompositionResult: DecompositionResult) {
     setRequirementStatus({ kind: "status", key: "savingDecompositionResult" });
 
     try {
@@ -348,22 +360,22 @@ export function requirementActions(
             : currentResult
         )
       );
-      setEditedDecompositionSummaries((currentSummaries) => ({
-        ...currentSummaries,
-        [updatedDecompositionResult.id]: updatedDecompositionResult.summary
-      }));
-      setEditedDecompositionItems((currentItems) => ({
-        ...currentItems,
-        [updatedDecompositionResult.id]: createEditableDecompositionItems(
-          updatedDecompositionResult
-        )
-      }));
-      setRequirementStatus({
-        kind: "status",
-        key: "decompositionResultSaved"
+      const { id } = updatedDecompositionResult;
+      setEditedDecompositionSummaries(current => {
+        const next = { ...current };
+        delete next[id];
+        return next;
       });
+      setEditedDecompositionItems(current => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      setRequirementStatus({ kind: "status", key: "decompositionResultSaved" });
+      return true;
     } catch (error) {
       setRequirementStatus(errorStatus(error, "requirementUpdateFailed"));
+      return false;
     }
   }
 
@@ -504,15 +516,6 @@ export function requirementActions(
           ),
           nextDecompositionResult
         ]);
-        setEditedDecompositionSummaries((currentSummaries) => ({
-          ...currentSummaries,
-          [nextDecompositionResult.id]: nextDecompositionResult.summary
-        }));
-        setEditedDecompositionItems((currentItems) => ({
-          ...currentItems,
-          [nextDecompositionResult.id]:
-            createEditableDecompositionItems(nextDecompositionResult)
-        }));
       }
 
       setDecompositionDialog({

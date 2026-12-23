@@ -107,7 +107,7 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
         onClick={() => void handleRunAllTaskWorkflows(linkedTasks)}>{copy.runRequirementTasks}</ForgeButton>;
     }
     if (requirement.status === "ready_to_generate_tasks" && result) {
-      return <ForgeButton variant="ember" onClick={() => handleGenerateTasksFromDecompositionResult(result.id)}>
+      return <ForgeButton variant="ember" disabled={autoLoopBusyRequirementIds.has(requirement.id)} onClick={() => handleGenerateTasksFromDecompositionResult(result.id)}>
         {copy.generateTasks}
       </ForgeButton>;
     }
@@ -266,8 +266,8 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
                   <div className="workflow-heading">
                     <h2>{requirement.title}</h2>
                     <span className="requirement-current-status">
-                      <StatusBadge tone={getNodeRunTone(requirement.status)}>
-                        {getRequirementStatusLabel(t, requirement.status)}
+                      <StatusBadge tone={getNodeRunTone(canAccept ? "pending_acceptance" : requirement.status)}>
+                        {canAccept ? t.taskStatus.pending_acceptance : getRequirementStatusLabel(t, requirement.status)}
                       </StatusBadge>
                     </span>
                   </div>

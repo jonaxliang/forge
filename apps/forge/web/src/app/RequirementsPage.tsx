@@ -150,8 +150,8 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     />
                   </label>
                   <div className="requirement-row-meta">
-                    <StatusBadge tone={getNodeRunTone(requirement.status)}>
-                      {getRequirementStatusLabel(t, requirement.status)}
+                    <StatusBadge tone={getNodeRunTone(readyForAcceptance ? "pending_acceptance" : requirement.status)}>
+                      {readyForAcceptance ? t.taskStatus.pending_acceptance : getRequirementStatusLabel(t, requirement.status)}
                     </StatusBadge>
                     <span>{requirement.errorMessage ?? requirement.body}</span>
                   </div>
@@ -220,6 +220,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     {!requirement.workflowMode && canGenerateTasks ? (
                       <ForgeButton
                         variant="secondary"
+                        disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                         onClick={() =>
                           handleGenerateTasksFromDecompositionResult(
                             decompositionResult.id
@@ -258,10 +259,11 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     {requirement.workflowMode && <p>{t.workbench[requirement.workflowMode]} {workbench.templates.snapshots
                       .filter(file => file.id === requirement.workflowFileId)
                       .map(file => parseWorkflowDefinition(file.definition)?.nodes.map(node => node.id).join(" → "))}</p>}
-                    <StatusBadge tone={getNodeRunTone(requirement.status)}>
-                      {getRequirementStatusLabel(t, requirement.status)}
+                    <StatusBadge tone={getNodeRunTone(readyForAcceptance ? "pending_acceptance" : requirement.status)}>
+                      {readyForAcceptance ? t.taskStatus.pending_acceptance : getRequirementStatusLabel(t, requirement.status)}
                     </StatusBadge>
-                    <p>{requirement.errorMessage ?? requirement.body}</p>
+                    {(requirement.errorMessage || requirement.body !== requirement.title) &&
+                      <p>{requirement.errorMessage ?? requirement.body}</p>}
                   </div>
                   <RequirementDetails
                     t={t}
@@ -277,7 +279,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     {requirement.workflowMode === "dynamic" && requirement.status === "completed" &&
                       <SaveTemplate requirement={requirement} workbench={workbench} />}
                     {hasWork && !clarificationPrompt && (
-                      <ForgeButton onClick={() => {
+                      <ForgeButton variant={readyForAcceptance ? "ember" : "secondary"} onClick={() => {
                         if (readyForAcceptance) {
                           setRequirementAcceptanceDialogRequirementId(requirement.id);
                         } else {
@@ -347,6 +349,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     {!requirement.workflowMode && canGenerateTasks ? (
                       <ForgeButton
                         variant="secondary"
+                        disabled={autoLoopBusyRequirementIds.has(requirement.id)}
                         onClick={() =>
                           handleGenerateTasksFromDecompositionResult(
                             decompositionResult.id

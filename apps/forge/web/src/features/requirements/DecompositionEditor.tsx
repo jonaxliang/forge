@@ -5,10 +5,11 @@ import { getExecutorOptionValue, readExecutorOptionValue } from "../settings";
 import type { EditableDecompositionItem } from "./planning";
 
 export function DecompositionEditor({
-  t, defaultLocalCliPreset, executorOptions, summary, items,
+  t, busy, defaultLocalCliPreset, executorOptions, summary, items,
   onChangeSummary, onChangeItems, onSave
 }: {
   t: ReturnType<typeof getMessages>;
+  busy: boolean;
   defaultLocalCliPreset: string;
   executorOptions: { label: string; value: string }[];
   summary: string;
@@ -34,7 +35,7 @@ export function DecompositionEditor({
           <strong>{t.workspace.decompositionResultTitle}</strong>
           <span>{t.workspace.decompositionResultHelp}</span>
         </div>
-        <ForgeButton variant="secondary" type="submit">
+        <ForgeButton variant="secondary" disabled={busy} type="submit">
           {t.workspace.saveDecompositionResult}
         </ForgeButton>
       </div>
@@ -42,13 +43,14 @@ export function DecompositionEditor({
         {t.workspace.decompositionSummaryLabel}
         <ForgeTextarea
           onChange={(event) => onChangeSummary(event.target.value)}
+          disabled={busy}
           rows={2}
           value={summary}
         />
       </label>
       <div className="decomposition-item-list">
         {items.map((item, index) => (
-          <fieldset className="decomposition-item-editor" key={index}>
+          <fieldset disabled={busy} className="decomposition-item-editor" key={index}>
             <legend>
               {t.workspace.decompositionItemLabel} {index + 1}
             </legend>
@@ -71,7 +73,7 @@ export function DecompositionEditor({
                 value={item.body}
               />
             </label>
-            <label className="decomposition-item-dependency-field">
+            {items.length > 1 && <label className="decomposition-item-dependency-field">
               {t.workspace.decompositionItemDependenciesLabel}
               <ForgeSelect
                 multiple
@@ -91,7 +93,7 @@ export function DecompositionEditor({
               <span className="form-helper">
                 {t.workspace.decompositionItemDependenciesHelp}
               </span>
-            </label>
+            </label>}
             <label className="decomposition-item-executor-field">
               {t.workspace.executorLabel}
               <ExecutorSelect options={executorOptions}
