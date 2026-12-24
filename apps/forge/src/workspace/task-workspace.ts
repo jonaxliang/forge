@@ -54,7 +54,7 @@ function onlyRequestedNumber(before: string, after: string, goal: string) {
   const changed = values.filter((value, i) => value !== old[i]);
   return changed.length === 1 && old.length === values.length &&
     before.replace(/\d+/g, "\0") === after.replace(/\d+/g, "\0") &&
-    (goal.match(/\d+/g) ?? []).some(n => n === changed[0]);
+    goal.match(/\d+/g)?.at(-1) === changed[0];
 }
 
 export async function adjustmentEvidence(path: string, name: string, goal: string) {

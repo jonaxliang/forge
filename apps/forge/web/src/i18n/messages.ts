@@ -72,6 +72,11 @@ export type Messages = {
     remove: string;
     removeHint: string;
     reviewStatus: string;
+    complete: string;
+    completeOnly: string;
+    applyAndComplete: string;
+    applied: string;
+    unapplied: string;
     queuedHint: string;
     startFailed: string;
     statusSummary: string;
@@ -521,6 +526,7 @@ export type Messages = {
     removeImage: string;
     imageHint: string;
     dynamicStrategyLabel: string;
+    conditionalReviewHint: string;
     dynamicStrategyHelp: string;
     strategyHints: Record<"auto" | "quick" | "plan" | "analysis" | "loop" | "pair", string>;
     taskBoardEyebrow: string;
@@ -562,6 +568,7 @@ export type Messages = {
     verificationRecords: string;
     incompleteDelivery: string;
     attention: string;
+    pendingRequirementAcceptance: string;
     acceptRequirement: string;
     acceptRequirementOutput: string;
     rejectAndRerun: string;

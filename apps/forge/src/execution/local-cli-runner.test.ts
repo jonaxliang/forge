@@ -11,6 +11,50 @@ import {
 import { runVerifyCommands } from "./verify-runner.js";
 
 describe("local-cli-runner", () => {
+  it.for([
+    ["missing final", "echo '{\"type\":\"thinking\",\"text\":\"hidden\"}'", "final response"],
+    ["started session", "echo '{\"type\":\"status\",\"phase\":\"step_start\"}'\necho 'unknown session' >&2\nexit 1", "dsh execution failed"],
+    ["unknown session", "echo 'unknown session' >&2\nexit 1", "Session not found"],
+    ["absent session", "echo 'session \"s\" does not exist; omit --session-id to start a new Session' >&2\nexit 1", "Session not found"],
+    ["final result", "echo '{\"type\":\"final\",\"sessionId\":\"s\",\"text\":\"done\"}'", ""]
+  ] as const)("handles dsh %s without exposing raw events", async ([, body, error], { onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), "forge-dsh-test-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const binaryPath = join(root, "dsh");
+    await writeFile(binaryPath, "#!/bin/sh\nread -r prompt\n" + body, { mode: 0o755 });
+    const result = executeLocalCliPrompt({ presetId: "dsh", binaryPath, streamJson: true,
+      cwd: root, sessionId: "s", prompt: "next" });
+    if (error) await expect(result).rejects.toThrow(error);
+    else await expect(result).resolves.toMatchObject({ stdout: "done", sessionId: "s" });
+  });
+  it("uses the dsh credential service for planning and execution without renaming resumed sessions", async ({ onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), "forge-dsh-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const binaryPath = join(root, "dsh");
+    await writeFile(binaryPath, `#!/bin/sh
+set -eu
+test "$1" = headless
+test "$2" = --patch
+grep -q 'id: credentials' "$3"
+grep -q 'disabled: false' "$3"
+test -f "$(dirname "$3")/session-title.mjs"
+read -r prompt
+test "$prompt" = "hello"
+if [ "$4" = --json ]; then
+  test -z "$FORGE_DSH_SESSION_TITLE"
+  echo '{"type":"final","sessionId":"s","text":"continued"}'
+else
+  echo "$FORGE_DSH_SESSION_TITLE"
+fi
+`, { mode: 0o755 });
+    const input = { binaryPath, presetId: "dsh" as const, cwd: root, prompt: "hello", sessionTitle: "拆解\n测试" };
+    const plan = await executeLocalCliPrompt(input);
+    expect(plan.stdout.trim()).toBe("Forge · 拆解 测试");
+    expect(plan.args.join(" ")).not.toContain("测试");
+    await expect(executeLocalCliPrompt({ ...input, streamJson: true, sessionId: "s" }))
+      .resolves.toMatchObject({ stdout: "continued" });
+  });
+
   it.each(localCliPresetIds)("delivers both images to the %s process in order and removes files", async (presetId) => {
     const root = await mkdtemp(join(tmpdir(), "forge-image-test-"));
     const binaryPath = join(root, "mock");

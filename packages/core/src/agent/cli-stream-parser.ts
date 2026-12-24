@@ -148,6 +148,7 @@ function extractTextFromContent(content: unknown): string {
 
 export class CliStreamAccumulator {
   dshFinished = false;
+  dshStarted = false;
   private dshTotals = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
   private dshIncomplete = false;
   agySucceeded = false;
@@ -240,6 +241,7 @@ export class CliStreamAccumulator {
   }
 
   getOutput(): string {
+    if (this.protocol === "dsh") return this.finalResultText ?? this.streamedText;
     if (this.finalResultText !== null && this.finalResultText.trim()) {
       return this.finalResultText;
     }
@@ -310,6 +312,7 @@ export class CliStreamAccumulator {
     this.sawStructuredEvent = true;
 
     if (this.protocol === "dsh") {
+      if (parsed.type !== "session") this.dshStarted = true;
       if (parsed.type === "text" && typeof parsed.text === "string") this.streamedText += parsed.text;
       if (parsed.type === "status" && parsed.phase === "step_end") {
         const usage = dshStepUsage.safeParse(parsed.usage);

@@ -15,7 +15,7 @@ import { TaskSettingsDialog } from "./TaskSettingsDialog";
 import { AnchoredPanel } from "../../shared/components/AnchoredPanel";
 import { ComposerModelsDialog } from "./ComposerModelsDialog";
 import { handoffOf, handoffSummary } from "./handoff";
-import { classifyRequest, getLocalCliPreset } from "@forge/core";
+import { classifyRequest, getLocalCliPreset, isCheckedAdjustment } from "@forge/core";
 import { ModelLogo } from "../../shared/components/ModelLogo";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { getMessages } from "../../i18n";
@@ -532,6 +532,8 @@ export function TaskComposer({
               {isZh ? "建议先规划再实现 · 查看分工" : "Plan first · View recommendation"}
             </ForgeButton>}
           {fixed && !verifyCommandInput.trim() && <small>{taskHints.noChecks}</small>}
+          {automatic && strategy === "quick" && isCheckedAdjustment(prompt || customTitle, verifyCommandInput) &&
+            <small>{getMessages(locale).workspace.conditionalReviewHint}</small>}
           {readOnly && <small>{isZh ? "只读模式不运行验证命令。请选择支持只读的本地工具或模型 API。" : "Checks are disabled. Choose a local tool with read-only support or a model API."}</small>}
           {strategy === "pair" && <small>{isZh ? "第一位实现，第二位评审" : "First implements, second reviews"}</small>}
           {needsDirectory && !readOnly && gitStatus?.isGitRepo && !isolated && collaborationMode !== "development" && <small>{isZh ? "直接修改当前目录" : "Edit current directory"}</small>}

@@ -77,9 +77,15 @@ export function buildTaskWorkflowNodeExecutionRequest({
     };
   }
 
-  const inputArtifacts = resolveWorkflowNodeInputArtifacts({ node, nodeRuns, workflowFile, workflow });
   const sources = new Map<string, string>();
-  inputArtifacts.forEach(({ content }, index) => sources.set(content, "workflowNode.inputArtifacts[" + index + "].content"));
+  const inputArtifacts = resolveWorkflowNodeInputArtifacts({ node, nodeRuns, workflowFile, workflow })
+    .map((artifact, index) => {
+      const { content, ...source } = artifact;
+      const contentRef = sources.get(content);
+      if (contentRef && content.length > contentRef.length + 3) return { ...source, contentRef };
+      if (!contentRef) sources.set(content, `workflowNode.inputArtifacts[${index}].content`);
+      return artifact;
+    });
   const excerpts = allocateContext(taskDependencyOutputs.flatMap(task =>
     task.outputs.map(entry => entry.output).filter(value => !sources.has(value))));
   const dependencies = taskDependencyOutputs.map((task, i) => ({
@@ -206,6 +212,7 @@ export async function executeTaskWorkflowNodeWithExecutor(
         prompt: labelImages(prompt, attached),
         images: attached,
         sessionId: useSessionId,
+        sessionTitle: node.id + " · " + task.title,
         signal,
         streamJson: Boolean(preset?.streamProtocol),
         systemPrompt: useSessionId ? undefined : executionRequest.system,
@@ -317,6 +324,7 @@ export async function evaluateTaskWorkflowNodeExit(
       model: effectiveSettings.localCliModel || undefined,
       permissionMode: readOnly ? "default" : effectiveSettings.localCliPermissionMode,
       presetId,
+      sessionTitle: "评审 · " + input.task.title,
       prompt: labelImages(evalPrompt.prompt, images),
       images,
       signal: input.signal,

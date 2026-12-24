@@ -70,6 +70,7 @@ describe("Direct task execution", () => {
       expect((await task.run({ feedback })).status).toBe(201);
       await vi.waitFor(async () => expect((await task.runs()).at(-1)?.workflowRun.status).toBe("succeeded"));
     }
+    expect(invoke).toHaveBeenNthCalledWith(1, expect.objectContaining({ sessionTitle: "execute · Test" }));
     expect(invoke).toHaveBeenLastCalledWith(expect.objectContaining({
       presetId: "dsh", sessionId: "s", streamJson: true, prompt: "Continue"
     }));
@@ -385,7 +386,9 @@ describe("Direct task execution", () => {
     expect((await task.run({ consumePending: true })).status).toBe(409);
   });
 
-  it("retries after failed checks and independent review with feedback", async () => {
+  it("retries after failed checks and independent review with feedback", async ({ onTestFinished }) => {
+    const directory = await mkdtemp(join(tmpdir(), "forge-pair-review-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const attempts: (string | null | undefined)[] = [];
     const reviewers: (string | null | undefined)[] = [];
     const app = createApp({
@@ -404,7 +407,7 @@ describe("Direct task execution", () => {
     const task = await setup(app, {
       strategy: "pair", verifyCommands: ["test"],
       collaborators: ["codex", "claude"].map(localCliPreset => ({ executorType: "local-cli", localCliPreset }))
-    });
+    }, directory);
     expect((await task.run()).status).toBe(201);
     await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"), { timeout: 5000 });
     expect(attempts[1]).toContain("bad case");

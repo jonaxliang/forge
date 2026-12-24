@@ -33,6 +33,9 @@ type Props = {
   run: WorkflowRunWithNodes | null;
   isZh: boolean;
   onUpdate: (task: Task) => void;
+  onComplete: (task: Task) => Promise<void>;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
   onFork: (task: Task) => void;
   onContinue: (feedback: string) => void;
   onConsume: () => void;
@@ -85,6 +88,9 @@ export function TaskReview({
   run,
   isZh,
   onUpdate,
+  onComplete,
+  busy,
+  setBusy,
   onContinue,
   onConsume,
   onFork
@@ -92,9 +98,9 @@ export function TaskReview({
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [patch, setPatch] = useState<TaskWorkspaceResult>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     action: "fork" | "restore" | "discard" | "apply";
+    complete?: boolean;
     commit?: string;
   }>();
   const [goal, setGoal] = useState("");
@@ -149,6 +155,9 @@ export function TaskReview({
       else {
         setPatch(undefined);
         onUpdate(result.task);
+        if (action === "apply" && confirmation?.complete && result.task.execution?.workspace?.applied) {
+          await onComplete(result.task);
+        }
       }
     } catch (e) {
       setError(userError(e, isZh ? "zh" : "en"));
@@ -169,6 +178,13 @@ export function TaskReview({
 
   const { receiptHints: hints, taskHints, taskViews, workspace } = getMessages(isZh ? "zh" : "en");
   const metrics: ReceiptMetric[] = [];
+  const inProject = !ws && task.execution?.directory && !task.execution.isolated;
+  if (run?.workflowRun.status === "succeeded") {
+    metrics.push({ label: zh("执行结果", "Run result"), value: zh("执行成功", "Succeeded") });
+  }
+  if (inProject) {
+    metrics.push({ label: zh("执行位置", "Location"), value: zh("项目目录", "Project directory") });
+  }
   if (run) {
     const cleanExecutor = task.executorLabel.replace(
       /^(Local CLI|Model API)\s*·\s*/,
@@ -290,6 +306,7 @@ export function TaskReview({
       <ForgeDetails className="task-run-details">
         <ForgeSummary>
           <WorkspaceIcon name={task.execution?.strategy ?? "workflow"} />
+          {inProject && <span>{zh("项目目录", "Project directory")} · </span>}
           {strategyLabel && <span>{strategyLabel} · </span>}
           {taskViews.runDetails}
         </ForgeSummary>
@@ -357,14 +374,26 @@ export function TaskReview({
             !ws?.applied &&
             canApply &&
             patch.diff ? (
-              <ForgeButton
-                disabled={busy || patch.truncated}
-                data-forge-hint={taskHints.apply} onClick={() => setConfirmation({ action: "apply" })}
-                size="sm"
-                variant="ember"
-              >
-                {zh("应用到项目", "Apply to project")}
-              </ForgeButton>
+              <>
+                {task.status === "pending_acceptance" && (
+                  <ForgeButton
+                    disabled={busy || patch.truncated}
+                    onClick={() => setConfirmation({ action: "apply", complete: true })}
+                    size="sm"
+                    variant="ember"
+                  >
+                    {taskViews.applyAndComplete}
+                  </ForgeButton>
+                )}
+                <ForgeButton
+                  disabled={busy || patch.truncated}
+                  data-forge-hint={taskHints.apply} onClick={() => setConfirmation({ action: "apply" })}
+                  size="sm"
+                  variant={task.status === "pending_acceptance" ? "secondary" : "ember"}
+                >
+                  {zh("应用到项目", "Apply to project")}
+                </ForgeButton>
+              </>
             ) : null}
             {showVerifyAgain ? (
               <ForgeButton
@@ -413,7 +442,7 @@ export function TaskReview({
           </>
         ) : undefined
       }
-      aria-label={zh("执行与验收", "Execution and review")}
+      aria-label={zh("执行与确认", "Execution and confirmation")}
       className="task-review"
       eyebrow={zh("执行摘要", "Run summary")}
       metrics={metrics}
@@ -490,11 +519,9 @@ export function TaskReview({
                   </span>
                   <code>{ws.base.slice(0, 8)}</code>
                   <span className="forge-receipt__worktree-path">{ws.path}</span>
-                  {ws.applied ? (
-                    <StatusBadge tone="success">
-                      {zh("已应用", "Applied")}
-                    </StatusBadge>
-                  ) : null}
+                  <StatusBadge tone={ws.applied ? "success" : "warning"}>
+                    {ws.applied ? taskViews.applied : patch && !patch.diff ? zh("没有变更", "No changes") : taskViews.unapplied}
+                  </StatusBadge>
                 </div>
               ) : null}
 
@@ -669,7 +696,7 @@ export function TaskReview({
     fork: zh("从这里新建任务", "Start a new task here"),
     restore: zh("恢复", "Restore"),
     discard: zh("删除独立目录", "Delete isolated directory"),
-    apply: zh("应用到项目", "Apply to project")
+    apply: confirmation.complete ? taskViews.applyAndComplete : zh("应用到项目", "Apply to project")
   }[action];
   const cancel = () => setConfirmation(undefined);
   const confirm = () => {
@@ -714,14 +741,17 @@ export function TaskReview({
             </label>
           ) : {
             restore: zh(
-              "仅恢复独立目录。恢复前会自动备份，原验收结果将失效。",
-              "Restore the isolated worktree? A backup will be saved and previous approval cleared."
+              "仅恢复独立目录。恢复前会自动备份，任务将回到待执行状态。",
+              "Restore the isolated directory? Forge saves a backup and resets the task to queued."
             ),
             discard: zh(
               "将删除独立目录及其中的全部文件，包括 Git 忽略的文件。此操作无法撤销。继续？",
               "Remove the isolated worktree including ignored files? This cannot be undone."
             ),
-            apply: zh(
+            apply: confirmation.complete ? zh(
+              "将已查看的修改写入项目，再标记任务为已完成。不会自动提交 Git。若完成失败，修改仍会保留在项目中。",
+              "Apply the reviewed changes without committing, then mark the task complete. Changes stay in the project if completion fails."
+            ) : zh(
               "将已查看的补丁应用到项目工作目录，不自动提交。继续？",
               "Apply this patch to the project without committing?"
             )

@@ -138,7 +138,7 @@ export function TaskSettingsDialog({
               onChange={e => change({ previewUrl: e.target.value })} />
           </label>
           {previewUrl && <label data-forge-hint={hints.selector}>
-            {zh ? "验收时应可见的元素（CSS）" : "Required visible element (CSS)"}
+            {zh ? "验证时应可见的元素（CSS）" : "Required visible element (CSS)"}
             <ForgeInput value={draft.previewSelector} onChange={e => change({ previewSelector: e.target.value })}
               placeholder='[data-testid="task-list"]' />
           </label>}

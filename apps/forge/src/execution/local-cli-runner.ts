@@ -13,6 +13,7 @@ import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { delimiter, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export type DetectedLocalCli = {
   id: LocalCliPresetId;
@@ -47,6 +48,7 @@ export type ExecuteLocalCliPromptInput = {
   permissionMode?: LocalCliPermissionMode;
   streamJson?: boolean;
   sessionId?: string | null;
+  sessionTitle?: string;
   onProgress?: (snapshot: LocalCliProgressSnapshot) => void;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -275,6 +277,14 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
     }) + "\n";
   }
 
+  let childEnv = cliEnvironment(invocation.command, env);
+  if (preset.id === "dsh") {
+    const patch = fileURLToPath(new URL("../../scripts/dsh/forge.yml", import.meta.url));
+    invocation.args.splice(1, 0, "--patch", patch);
+    const title = input.sessionTitle?.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 120);
+    childEnv = { ...childEnv, FORGE_DSH_SESSION_TITLE: effectiveSessionId ? "" : "Forge · " + (title || "CLI") };
+  }
+
   const startedAt = Date.now();
   const timeoutMs = input.timeoutMs ?? 600_000;
   const accumulator = createCliStreamAccumulator(input.presetId, useStreamJson);
@@ -282,7 +292,7 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
   return new Promise((resolve, reject) => {
     const child = spawn(invocation.command, invocation.args, {
       ...(invocation.cwd ? { cwd: invocation.cwd } : {}),
-      env: cliEnvironment(invocation.command, env),
+      env: childEnv,
       stdio: ["pipe", "pipe", "pipe"]
     });
     const stdoutChunks: string[] = [];
@@ -376,7 +386,7 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
       const stderr = stripAnsi(stderrChunks.join("")).trim();
       const finalSnapshot = accumulator.flush();
       const dshStream = useStreamJson && preset.id === "dsh";
-      const stdout = dshStream ? finalSnapshot.output.trim() : (useStreamJson ? finalSnapshot.output : rawStdout).trim() || rawStdout;
+      const stdout = useStreamJson ? finalSnapshot.output.trim() || (dshStream ? "" : rawStdout) : rawStdout;
       const durationMs = Date.now() - startedAt;
 
       if (aborted) {
@@ -393,9 +403,12 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
         return;
       }
 
-      if (dshStream && code !== 0) {
-        reject(new Error(effectiveSessionId && /(?:session.+not found|unknown session)/i.test(stderr)
-          ? "Session not found" : "dsh execution failed (exit " + code + ")."));
+      if (preset.id === "dsh" && code !== 0) {
+        const missingSession = effectiveSessionId && !accumulator.dshStarted &&
+          (/session.+not found|unknown session/i.test(stderr) ||
+            stderr.includes(`session "${effectiveSessionId}" does not exist; omit --session-id`));
+        const cause = stderr.match(/\b(?:MISSING_CREDENTIAL|EACCES|EPERM|ECONNRESET|EAI_AGAIN)\b/i)?.[0];
+        reject(new Error(missingSession ? "Session not found" : "dsh execution failed (exit " + code + "). " + (cause ?? "")));
         return;
       }
       if (dshStream && (!accumulator.dshFinished || !stdout)) {

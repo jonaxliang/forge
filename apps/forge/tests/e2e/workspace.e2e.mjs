@@ -1002,6 +1002,56 @@ test("agent focus follows the agent when reordering and incomplete teams cannot 
   assert.deepEqual(errors, []);
 });
 
+test("isolated task completion applies only reviewed changes and keeps partial success visible", async t => {
+  const { context, project, open, errors } = await setupWorkspace(t);
+  const response = await context.request.post("/api/tasks", {
+    data: { projectId: project.id, title: "Update files", body: "Edit", executorType: "model-api" }
+  });
+  const { task } = await response.json();
+  task.status = "pending_acceptance";
+  task.execution = { strategy: "quick", isolated: true, pending: [], verifiedTree: "tree",
+    workspace: { root: "/tmp/project", path: "/tmp/isolated", base: "abcdef123" } };
+  const calls = [];
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks: [task] } }));
+  await context.route("**/api/tasks/*/workspace", route => {
+    const { action, revision } = route.request().postDataJSON();
+    calls.push([action, revision]);
+    if (action === "apply") {
+      if (calls.length === 2) return route.fulfill({ status: 409, json: { error: "Apply failed" } });
+      task.execution.workspace.applied = true;
+      task.updatedAt = new Date().toISOString();
+    }
+    return route.fulfill({ json: { task, revision: "reviewed", diff: "+change", truncated: false } });
+  });
+  await context.route("**/api/tasks/*/acceptance", route => {
+    calls.push(["complete"]);
+    if (calls.length === 4) return route.fulfill({ status: 409, json: { error: "Completion failed" } });
+    return route.fulfill({ json: { task: { ...task, status: "completed", updatedAt: new Date().toISOString() } } });
+  });
+  const page = await open("/tasks", 1400);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Mark complete only").waitFor();
+  await page.getByText("Not applied to project", { exact: true }).waitFor();
+  await button("View file changes").click();
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    const label = "Apply to project and complete";
+    await button(label).click();
+    await page.getByRole("dialog").getByRole("button", { name: label }).click();
+    if (width === 1400) {
+      await page.getByText("Apply failed").waitFor();
+      assert.deepEqual(calls, [["diff", undefined], ["apply", "reviewed"]]);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  await page.getByText("Applied to project", { exact: true }).waitFor();
+  await page.getByText("Completion failed").waitFor();
+  await button("Mark complete").click();
+  await page.locator(".codex-thread-header").getByText("Completed").waitFor();
+  assert.deepEqual(calls.slice(2), [["apply", "reviewed"], ["complete"], ["complete"]]);
+  assert.deepEqual(errors, []);
+});
+
 test("acceptance shows the latest document diff and requires renewed confirmation", async t => {
   const { context, project, open, errors } = await setupWorkspace(t);
   const response = await context.request.post("/api/tasks", {
@@ -1029,11 +1079,11 @@ test("acceptance shows the latest document diff and requires renewed confirmatio
   snapshot.resolve();
   await page.locator(".codex-thread-list").getByText("Update docs").waitFor();
   assert.notEqual(new URL(page.url()).searchParams.get("task"), "new");
-  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await page.getByRole("button", { name: "Mark complete", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Files changed after verification" });
   await dialog.getByText("docs/guide.md").waitFor();
   await dialog.getByText("+first").waitFor();
-  const confirm = dialog.getByRole("button", { name: "Accept reviewed version" });
+  const confirm = dialog.getByRole("button", { name: "Confirm version and complete" });
   await confirm.click();
   await dialog.getByText("+second").waitFor();
   await page.setViewportSize({ width: 320, height: 850 });
@@ -1247,6 +1297,16 @@ test("dynamic strategy is opt-in, persists and respects manual choices", async t
   await panel.locator("summary").click();
   assert.equal(await toggle.isChecked(), true);
   const tasks = await open("/tasks", 1400);
+  await tasks.getByRole("button", { name: "More settings" }).click();
+  const settings = tasks.getByRole("dialog", { name: "Task settings" });
+  await settings.getByLabel("Verify command").fill("pnpm test");
+  await settings.getByRole("button", { name: "Apply" }).click();
+  await tasks.locator(".codex-prompt-textarea").fill("Set the count limit to 6 in options.ts");
+  for (const width of [1400, 320]) {
+    await tasks.setViewportSize({ width, height: 850 });
+    await tasks.getByText(/Optional review can be skipped/).waitFor();
+    assert.ok(await tasks.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
   await tasks.locator(".codex-prompt-textarea").fill("Read-only. Inspect target.ts");
   await tasks.getByRole("button", { name: "Strategy, Analysis" }).click();
   await tasks.getByRole("dialog", { name: "Strategy" }).getByText("Plan only", { exact: true }).click();

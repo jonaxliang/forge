@@ -36,6 +36,35 @@ describe("Requirement API", () => {
     expect(request.system).not.toContain("LLM history");
   });
 
+  it("shares parallel proposals and dependencies without losing their sources", () => {
+    const output = "shared proposal ".repeat(200);
+    const ids = ["a", "b", "c"];
+    const common = {
+      exit: { criteria: [], maxRetries: 0, retryInstruction: "", review: "none" as const },
+      uses: [], dependsOn: [], inputs: [], type: "parallel-agent"
+    };
+    const node = { ...common, id: "merge", type: "synthesize-agent", inputs: ids, dependsOn: ids,
+      outputs: [{ artifact: "result" }] };
+    const { prompt } = buildTaskWorkflowNodeExecutionRequest({
+      task: { title: "compare", body: "compare all proposals" },
+      workflowFile: { id: "direct-task", name: "parallel" },
+      workflow: { name: "parallel", artifacts: [], nodes: [
+        ...ids.map(id => ({ ...common, id, outputs: [{ artifact: id }] })), node
+      ] },
+      node, nodeRuns: ids.map(nodeId => ({ nodeId, status: "succeeded", output })),
+      taskDependencyOutputs: [{ taskId: "t", taskTitle: "draft",
+        outputs: [{ nodeId: "draft", workflowRunId: "run", output }] }]
+    });
+    const ref = "workflowNode.inputArtifacts[0].content";
+    expect(prompt.split(output)).toHaveLength(2);
+    expect(JSON.parse(prompt).workflowNode.inputArtifacts).toEqual([
+      { input: "a", sourceNodeId: "a", content: output },
+      { input: "b", sourceNodeId: "b", contentRef: ref },
+      { input: "c", sourceNodeId: "c", contentRef: ref }
+    ]);
+    expect(JSON.parse(prompt).taskDependencyOutputs[0].outputs[0].outputRef).toBe(ref);
+  });
+
   it("builds task node execution prompts with upstream artifact outputs", () => {
     const output = "shared evidence ".repeat(200);
     const request = buildTaskWorkflowNodeExecutionRequest({

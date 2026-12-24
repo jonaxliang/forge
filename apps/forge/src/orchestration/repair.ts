@@ -4,7 +4,7 @@ export function diagnoseFailure(message: string, review = false) {
   const normalized = message.replace(/\b\d+(?:\.\d+)?\s*(?:ms|seconds?|secs)\b/gi, "<time>")
     .replace(/\s+/g, " ").trim();
   const fingerprint = createHash("sha256").update(normalized).digest("hex");
-  if (/permission denied|\b(?:EACCES|EPERM)\b|401 unauthorized|invalid api key|权限不足|select a Local CLI with read-only support/i.test(message)) {
+  if (/permission denied|\b(?:EACCES|EPERM|MISSING_CREDENTIAL)\b|401 unauthorized|invalid api key|权限不足|select a Local CLI with read-only support/i.test(message)) {
     return { fingerprint, cause: "permission", stop: true, instruction: "Check access and credentials before retrying." };
   }
   if (/command not found|spawn .+ ENOENT|^exit 127 /im.test(message)) {

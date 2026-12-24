@@ -27,6 +27,16 @@ export type NodeVerificationRecord = {
   checkedAt: string;
 };
 
+function verificationLogs(limit: number) {
+  const sources = new Map<string, string>();
+  return (value: string, path: string) => {
+    const ref = sources.get(value);
+    if (ref) return { ref };
+    if (value.length >= 64) sources.set(value, path);
+    return truncateText(value, limit);
+  };
+}
+
 export function buildExitEvaluationPrompt(input: {
   taskTitle: string;
   taskBody: string;
@@ -44,6 +54,7 @@ export function buildExitEvaluationPrompt(input: {
     'Return ONLY valid JSON matching: {"passed": boolean, "summary": string, "failedCriteria": string[], "feedback": string}.'
   ].join(" ");
 
+  const log = verificationLogs(2000);
   const prompt = JSON.stringify(
     {
       task: {
@@ -56,17 +67,15 @@ export function buildExitEvaluationPrompt(input: {
         description: input.nodeDescription ?? ""
       },
       exitCriteria: input.criteria,
-      verifyCommandResults: input.verifyResults.map((result) => ({
+      verifyCommandResults: input.verifyResults.map((result, index) => ({
         command: result.command,
         exitCode: result.exitCode,
         passed: result.passed,
-        stdout: truncateText(result.stdout, 2000),
-        stderr: truncateText(result.stderr, 2000)
+        stdout: log(result.stdout, `verifyCommandResults[${index}].stdout`),
+        stderr: log(result.stderr, `verifyCommandResults[${index}].stderr`)
       })),
       nodeOutput: truncateText(input.output, 12000)
-    },
-    null,
-    2
+    }
   );
 
   return { system, prompt };
@@ -136,13 +145,13 @@ export function buildRetryContextBlock(input: {
   const failedChecks = (input.verifyResults ?? []).filter((result) => !result.passed);
   if (failedChecks.length > 0) {
     lines.push("Failed Deterministic Verification Commands:");
-    for (const check of failedChecks) {
-      lines.push(`- Command: ${check.command} (exitCode=${check.exitCode})`);
-      if (check.stderr.trim()) {
-        lines.push(`  stderr: ${truncateText(check.stderr.trim(), 1200)}`);
-      }
-      if (check.stdout.trim()) {
-        lines.push(`  stdout: ${truncateText(check.stdout.trim(), 1200)}`);
+    const log = verificationLogs(1200);
+    for (const [index, check] of failedChecks.entries()) {
+      lines.push(`- Command: ${check.command} (exitCode=${check.exitCode}) [#${index + 1}]`);
+      for (const stream of ["stderr", "stdout"] as const) {
+        if (!check[stream].trim()) continue;
+        const content = log(check[stream], `#${index + 1} ${stream}`);
+        lines.push(`  ${stream}: ${typeof content === "string" ? content : "same as " + content.ref}`);
       }
     }
   }

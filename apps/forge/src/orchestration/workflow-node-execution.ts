@@ -218,7 +218,7 @@ export function createNodeExecution({
         }))) : [];
         if (controller.signal.aborted) return;
         const verifyResults = verifyCommands.map((command, index) =>
-          reported[index]?.command === command ? reported[index] : {
+          reported[index]?.command === command ? { ...reported[index], passed: reported[index].passed && reported[index].exitCode === 0 } : {
             command, durationMs: 0, exitCode: -1, passed: false, stdout: "",
             stderr: "Missing or mismatched verification result"
           }

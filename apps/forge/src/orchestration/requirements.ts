@@ -38,7 +38,7 @@ function prioritizeCriticalPaths(ready: Task[], tasks: Task[]) {
       if (!remaining.get(id)) queue.push(parent);
     }
   }
-  return ready.sort((a, b) => depth.get(b.id)! - depth.get(a.id)!);
+  ready.sort((a, b) => depth.get(b.id)! - depth.get(a.id)!);
 }
 
 export function createRequirementLoop({

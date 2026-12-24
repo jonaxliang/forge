@@ -94,7 +94,7 @@ export function AttentionInboxPanel({
                 : item.kind === "node_failed"
                   ? { label: isZh ? "失败" : "Failed", tone: "danger" as const }
                   : item.kind === "task_acceptance"
-                    ? { label: isZh ? "待验收" : "Accept", tone: "info" as const }
+                    ? { label: copy.taskViews.reviewStatus, tone: "info" as const }
                     : { label: isZh ? "待澄清" : "Clarify", tone: "warning" as const };
 
           return (
@@ -168,7 +168,7 @@ export function AttentionInboxPanel({
                     onClick={() => void runAction(item.id, () => onAcceptTask(item))}
                     type="button"
                   >
-                    {item.taskId ? (isZh ? "验收通过" : "Accept Task") : copy.workspace.acceptRequirement}
+                    {item.taskId ? copy.taskViews.complete : copy.workspace.acceptRequirement}
                   </ForgeButton>
                 ) : (
                   <ForgeButton

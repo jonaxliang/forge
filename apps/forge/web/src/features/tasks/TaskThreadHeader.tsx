@@ -100,7 +100,7 @@ export function TaskThreadHeader({
             size="sm"
             variant="ember"
           >
-            {isZh ? "验收通过" : "Accept"}
+            {selectedTask.execution?.workspace && !selectedTask.execution.workspace.applied ? taskViews.completeOnly : taskViews.complete}
           </ForgeButton>
         ) : selectedTask.status === "init" ? (
           <ForgeButton

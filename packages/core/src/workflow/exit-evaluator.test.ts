@@ -6,6 +6,28 @@ import {
 } from "../index.js";
 
 describe("exit evaluator helpers", () => {
+  it("shares identical logs per prompt without merging different logs with the same truncated prefix", () => {
+    const prefix = "common ".repeat(300);
+    const verifyResults = ["a", "b", "c"].map((command, index) => ({
+      command, exitCode: index + 1, passed: false, durationMs: 1,
+      stdout: index === 1 ? prefix + "x" : "",
+      stderr: index === 1 ? "" : prefix + (index ? "y" : "x")
+    }));
+    const { prompt } = buildExitEvaluationPrompt({
+      taskTitle: "test", taskBody: "verify", nodeId: "n", nodeType: "code",
+      criteria: ["passes"], output: "done", verifyResults
+    });
+    expect(JSON.parse(prompt).verifyCommandResults).toEqual([
+      expect.objectContaining({ stderr: expect.stringContaining("[truncated]") }),
+      expect.objectContaining({ stdout: { ref: "verifyCommandResults[0].stderr" } }),
+      expect.objectContaining({ stderr: expect.stringContaining("[truncated]") })
+    ]);
+    const retry = buildRetryContextBlock({ attempt: 2, maxRetries: 2, verifyResults });
+    expect(retry).toContain("stdout: same as #1 stderr");
+    expect(retry).toContain("Command: b (exitCode=2)");
+    expect(retry.match(/\[truncated\]/g)).toHaveLength(2);
+  });
+
   it("parses fenced JSON verdict", () => {
     const verdict = parseExitEvaluationResponse(
       'Here is my review:\n```json\n{"passed": false, "summary": "Tests failed", "failedCriteria": ["All tests pass"], "feedback": "Fix division by zero"}\n```'

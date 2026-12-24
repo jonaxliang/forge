@@ -103,6 +103,7 @@ export async function planRequirementWithExecutor(
       model: effectiveSettings.localCliModel || undefined,
       permissionMode: "default",
       presetId,
+      sessionTitle: "拆解 · " + requirement.title,
       prompt: planningRequest.prompt,
       systemPrompt: jsonInstruction,
       timeoutMs: Math.max(30, effectiveSettings.nodeTimeoutSeconds) * 1000

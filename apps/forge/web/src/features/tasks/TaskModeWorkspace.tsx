@@ -332,7 +332,7 @@ export function TaskModeWorkspace({
       setReview(null);
       setNotice({
         tone: "danger",
-        text: userError(error, locale, isZh ? "验收任务失败" : "Failed to accept task")
+        text: userError(error, locale, isZh ? "未能标记任务为已完成" : "Failed to mark task complete")
       });
     } finally {
       setTaskBusy(task.id, false);
@@ -536,6 +536,9 @@ export function TaskModeWorkspace({
                     projectShortId={project?.shortId}
                     parentNumber={tasks.find(task => task.id === selectedTask.execution?.parentId)?.taskNumber}
                     onFork={fork => { onTaskCreated(fork); handleSelectTaskThread(fork.id); }}
+                    onComplete={handleAcceptTask}
+                    busy={busyTaskIds.has(selectedTask.id)}
+                    setBusy={busy => setTaskBusy(selectedTask.id, busy)}
                     onUpdate={updated => { onTaskUpdated(updated); refreshGitStatus(project.id); }} onContinue={feedback => void handleRunTask(selectedTask, feedback)}
                     onConsume={() => void handleRunTask(selectedTask, undefined, true)} />
                   {latestRun?.workflowRun.status === "succeeded" && <TaskWorklist

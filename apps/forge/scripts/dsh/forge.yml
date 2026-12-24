@@ -1,0 +1,6 @@
+- id: credentials
+  disabled: false
+- insert:
+    - id: forge-session-title
+      name: ./session-title.mjs
+      inject: [sessionTitle]

@@ -102,7 +102,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
           const readyForAcceptance = hasWork && !getRequirementUnfinishedTaskCount(linkedTasks);
           const statusBadge = (
             <StatusBadge tone={readyForAcceptance ? "warning" : getNodeRunTone(requirement.status)}>
-              {readyForAcceptance ? t.taskStatus.pending_acceptance : getRequirementStatusLabel(t, requirement.status)}
+              {readyForAcceptance ? t.workspace.pendingRequirementAcceptance : getRequirementStatusLabel(t, requirement.status)}
             </StatusBadge>
           );
           const canGenerateTasks =

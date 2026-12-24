@@ -724,8 +724,8 @@ export function ProjectManagerModal({
                     {stats.pendingAcceptanceTasks > 0 ? (
                       <StatusBadge tone="warning" showBeacon={false}>
                         {isZh
-                          ? `${stats.pendingAcceptanceTasks} 待验收`
-                          : `${stats.pendingAcceptanceTasks} review`}
+                          ? `${stats.pendingAcceptanceTasks} 待确认`
+                          : `${stats.pendingAcceptanceTasks} awaiting confirmation`}
                       </StatusBadge>
                     ) : null}
                     {stats.failedTasks > 0 ? (

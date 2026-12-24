@@ -36,7 +36,7 @@ it("finds a task by its number, translated state, or displayed model", () => {
     })),
     status: "pending_acceptance", deletedAt: null, createdAt: "2026-01-01", updatedAt: "2026-01-01"
   };
-  for (const [locale, query] of [["zh", "待验收"], ["en", "Review"], ["en", "Pending acceptance"],
+  for (const [locale, query] of [["zh", "待确认"], ["en", "Awaiting confirmation"],
     ["zh", "1234567890"], ["en", "beta"]] as const) {
     function Probe() {
       const list = useTaskList([task], locale);

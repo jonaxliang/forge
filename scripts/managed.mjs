@@ -63,10 +63,11 @@ export function managed(item, action) {
       run("git", ["archive", "-o", archive, revision], { cwd: repo });
       run("tar", ["-xf", archive], { cwd: temp });
       if (local) {
-        const sources = ["apps/forge/src", "apps/forge/web/src", "packages"];
+        const sources = ["apps/forge/src", "apps/forge/web/src", "apps/forge/scripts/dsh", "packages"];
         const files = run("git", ["ls-files", "-co", "--exclude-standard", "-z", "--", ...sources], { cwd: repo });
         for (const file of files.split("\0")) {
-          if (!/\.(?:ts|tsx|css|json|svg)$/.test(file) || file.includes("/.forge/")) continue;
+          if (file.includes("/.forge/") || !(/\.(?:ts|tsx|css|json|svg)$/.test(file) ||
+            /^apps\/forge\/scripts\/dsh\/[^/]+\.(?:yml|mjs)$/.test(file))) continue;
           const dest = join(temp, file);
           if (!existsSync(join(repo, file))) rmSync(dest, { force: true });
           else {

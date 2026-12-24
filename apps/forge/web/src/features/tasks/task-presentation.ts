@@ -12,6 +12,7 @@ export function getStatusTone(
 }
 
 export function getStatusText(status: string, isZh: boolean): string {
+  if (status === "pending_acceptance") return isZh ? "待确认" : "Awaiting confirmation";
   if (!isZh) return status.replaceAll("_", " ");
   switch (status) {
     case "idle":
@@ -26,8 +27,6 @@ export function getStatusText(status: string, isZh: boolean): string {
       return "待执行";
     case "running":
       return "执行中";
-    case "pending_acceptance":
-      return "待验收";
     case "completed":
     case "succeeded":
       return "已完成";

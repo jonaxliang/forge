@@ -56,7 +56,7 @@ export function ProjectIntegrationsPanel({
     "automation.notification": isZh ? "自动化任务提醒" : "Automation notification",
     "requirement.completed": isZh ? "自动执行的需求完成" : "Automated Requirement completed",
     "task.completed": isZh ? "任务工作流运行成功" : "Task workflow succeeded",
-    "task.accepted": isZh ? "直接任务验收通过" : "Direct Task accepted",
+    "task.accepted": isZh ? "直接任务已完成" : "Direct task completed",
     "node.reviewing": isZh ? "节点待评审" : "Node awaiting review",
     "node.blocked": isZh ? "节点受阻" : "Node blocked",
     "run.failed": isZh ? "工作流运行失败" : "Workflow Run failed"
@@ -345,8 +345,8 @@ export function ProjectIntegrationsPanel({
 
 
   const prWarning = isZh
-    ? "直接任务验收后，仅推送隔离工作树中已验证的版本并创建 PR。请从 origin 目标分支开始，不要包含本地快照，并先登录 gh。"
-    : "After acceptance, publish only the verified isolated Task tree. Start from the origin target branch without a local snapshot and sign in to gh.";
+    ? "直接任务标记为已完成后，仅推送隔离工作树中已验证的版本并创建 PR。请从 origin 目标分支开始，不要包含本地快照，并先登录 gh。"
+    : "When a direct task is marked complete, publish only the verified isolated Task tree. Start from the origin target branch without a local snapshot and sign in to gh.";
   const cancel = isZh ? "取消" : "Cancel";
   const remove = isZh ? "删除" : "Delete";
   const run = isZh ? "手动触发" : "Run now";
@@ -683,7 +683,7 @@ export function ProjectIntegrationsPanel({
                   {pr && ` · ${publisher.config.githubRepo ?? "origin"} / ${publisher.config.baseBranch || "main"}`}
                 </p>
                 {pr && !publisher.events.includes("task.accepted") && <ForgeAlert tone="warning">
-                  {isZh ? "旧规则已暂停。请按直接任务验收事件重新创建。" : "Legacy rule paused. Recreate it for Direct Task acceptance."}
+                  {isZh ? "旧规则已暂停。请按直接任务完成事件重新创建。" : "Legacy rule paused. Recreate it for direct task completion."}
                 </ForgeAlert>}
                 {publisher.lastResult && <small>{isZh ? "上次成功 " : "Last success "}{publisher.lastResult}</small>}
                 {publisher.lastError && <ForgeAlert tone="danger">{publisher.lastError}</ForgeAlert>}
