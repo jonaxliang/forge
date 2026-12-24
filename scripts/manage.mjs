@@ -6,7 +6,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 import { background } from "./background.mjs";
 import { managed } from "./managed.mjs";
-import { renderActions, renderInstances } from "./instance-menu.mjs";
+import { renderActions, renderFailure, renderInstances } from "./instance-menu.mjs";
 import { getInstance, loadConfig, localFile, portNumber, restartPolicy, saveConfig, validate } from "./instance-config.mjs";
 import { withPnpm } from "./instance.mjs";
 
@@ -18,11 +18,18 @@ const usage = `./forge.sh [status|start|stop|restart|logs|upgrade|rollback] [ID]
 ./forge.sh config validate|edit
 ./forge.sh dev | bootstrap start|stop|restart|status|logs|upgrade|rollback|share`;
 
-function execute(item, action) {
-  if (item.runtime === "launchd" && process.env.FORGE_SQLITE_PATH && ["start", "restart", "upgrade", "rollback", "share"].includes(action)) {
-    throw new Error("launchd 请通过 workspace 配置数据库，无法使用临时 FORGE_SQLITE_PATH");
+async function execute(item, action) {
+  const runAction = item.runtime === "launchd" ? managed : background;
+  try {
+    if (item.runtime === "launchd" && process.env.FORGE_SQLITE_PATH && ["start", "restart", "upgrade", "rollback", "share"].includes(action)) {
+      throw new Error("launchd 请通过 workspace 配置数据库，无法使用临时 FORGE_SQLITE_PATH");
+    }
+    return await runAction(item, action);
+  } catch (error) {
+    if (!["restart", "upgrade", "rollback"].includes(action)) throw error;
+    const info = await runAction(item, "inspect").catch(() => ({ status: "error" }));
+    throw new Error(renderFailure(item, action, info, error.message), { cause: error });
   }
-  return item.runtime === "launchd" ? managed(item, action) : background(item, action);
 }
 
 async function status(config) {
@@ -180,11 +187,16 @@ async function showInstances(config, keys) {
 async function menu() {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const ask = async prompt => (await rl.question(prompt)).trim();
+  let failure;
   try {
     for (;;) {
       const config = loadConfig();
       const keys = Object.keys(config.instances);
       await showInstances(config, keys);
+      if (failure) {
+        console.error("\n" + failure);
+        failure = undefined;
+      }
       const choice = await ask("\n输入服务编号或快捷键 " + styleText("cyan", "❯ "));
       try {
         if (choice === "q") return;
@@ -220,7 +232,7 @@ async function menu() {
             rl.resume();
           }
         }
-      } catch (error) { rl.resume(); console.error(error.message); }
+      } catch (error) { rl.resume(); failure = error.message; }
     }
   } finally { rl.close(); }
 }

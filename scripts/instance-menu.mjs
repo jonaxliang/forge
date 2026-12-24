@@ -93,6 +93,21 @@ export function renderInstances(rows, defaultId, columns = 80) {
   return "\n" + lines.join("\n");
 }
 
+export function renderFailure(item, action, info, reason) {
+  const label = { restart: "重启", upgrade: "升级", rollback: "回退" }[action];
+  const current = info.status === "healthy"
+    ? "当前运行版本 " + (info.revision ?? "未知") + " · PID " + info.pid
+    : "当前状态 " + states[info.status][1] + "，无法确认运行版本";
+  return [
+    styleText("red", bold("【" + label + "失败】" + item.name + " (" + item.id + " · " + (info.port ?? item.port) + ")")),
+    "原因  " + reason,
+    styleText("yellow", current),
+    /^Wait for (work|running tasks)/.test(reason)
+      ? "请等待任务和工作流结束后重试。"
+      : "查看日志  ./forge.sh logs " + item.id
+  ].join("\n");
+}
+
 export function renderActions(item, columns = 80) {
   const daemon = item.runtime === "launchd";
   const installed = item.restartPolicy === "installed";

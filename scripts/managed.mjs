@@ -32,19 +32,24 @@ export function managed(item, action) {
     }
   }
 
-  async function healthy(port) {
+  async function healthIssue(port) {
     const pid = job()?.match(/\bpid = (\d+)/)?.[1];
-    if (!pid) return false;
+    if (!pid) return "未找到托管进程";
     try {
       run("lsof", ["-nP", "-a", "-p", pid, "-iTCP:" + port, "-sTCP:LISTEN"]);
+    } catch {
+      return "无法确认 PID " + pid + " 正在监听端口 " + port;
+    }
+    try {
       // A synchronous build can outlast the server's keep-alive timeout between probes.
       const response = await fetch("http://127.0.0.1:" + port + "/api/health", {
         signal: AbortSignal.timeout(1000), redirect: "error", headers: { connection: "close" }
       });
+      if (!response.ok) return "健康检查返回 HTTP " + response.status;
       const data = await response.json();
-      return data.service === "forge" && data.ok;
-    } catch {
-      return false;
+      if (data.service !== "forge" || data.ok !== true) return "健康检查未确认 Forge 服务正常";
+    } catch (error) {
+      return "健康检查失败（" + (error.cause?.code ?? error.name) + "）";
     }
   }
 
@@ -100,7 +105,8 @@ export function managed(item, action) {
     const info = job();
     if (info) {
       if (!failedStart && /\bpid = \d+/.test(info)) {
-        if (!await healthy(port)) throw new Error("Cannot verify managed service health.");
+        const issue = await healthIssue(port);
+        if (issue) throw new Error("停止服务前" + issue);
         await checkIdle(port);
       }
       run("launchctl", ["bootout", service]);
@@ -132,11 +138,13 @@ export function managed(item, action) {
     renameSync(plist + ".tmp", plist);
     run("launchctl", ["bootstrap", domain, plist]);
     try {
+      let issue;
       for (let i = 0; i < 60; i++) {
         await delay(250);
-        if (await healthy(port)) return;
+        issue = await healthIssue(port);
+        if (!issue) return;
       }
-      throw new Error("Service did not become healthy. Check " + log);
+      throw new Error("启动超时，" + issue);
     } catch (error) {
       await stop(port, true);
       throw error;
@@ -164,7 +172,7 @@ export function managed(item, action) {
     }
     if (action === "status" || action === "inspect") {
       const info = job();
-      const status = !info ? "stopped" : await healthy(port) ? "healthy" : "unhealthy";
+      const status = !info ? "stopped" : await healthIssue(port) ? "unhealthy" : "healthy";
       const pid = info?.match(/\bpid = (\d+)/)?.[1] ?? "-";
       const revision = saved.current?.split("/").pop() ?? "-";
       const workspace = saved.workspace ?? (saved.current && !saved.shared ? "独立工作区" : item.workspace);
@@ -187,7 +195,7 @@ export function managed(item, action) {
       throw new Error("配置已变化，请先停止 " + item.id + " 再启动");
     }
     if (action === "start" && job()) {
-      if (port !== target || !await healthy(port)) throw new Error("Check service status and stop before restarting.");
+      if (port !== target || await healthIssue(port)) throw new Error("Check service status and stop before restarting.");
       return console.log("Already running", url);
     }
     for (const dir of ["data", "logs", "releases", "skills"]) mkdirSync(join(root, dir), { recursive: true, mode: 0o700 });
@@ -205,7 +213,8 @@ export function managed(item, action) {
         const revision = run("git", ["rev-parse", "--verify", "HEAD"], { cwd: repo });
         if (forceBuild || !matchesHead(current, revision)) {
           if (followHead && job()) {
-            if (!await healthy(port)) throw new Error("Cannot verify managed service health.");
+            const issue = await healthIssue(port);
+            if (issue) throw new Error("构建前" + issue);
             await checkIdle(port);
           }
           current = build(revision, action === "share");

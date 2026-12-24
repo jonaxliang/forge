@@ -75,7 +75,10 @@ health check is available at `http://localhost:8666/api/health`.
 ## Managing Forge instances
 
 Run `./forge.sh` for the interactive menu. Enter an instance number to manage it
-or type `r1` to restart the first instance directly. Restarting rebuilds local
+or type `r1` to restart the first instance directly. If a restart, upgrade or
+rollback fails, the menu shows the cause and refreshed service status above
+the prompt. Check the reported version even if the service is healthy.
+Restarting rebuilds local
 source or follows local Git HEAD for managed instances by default. The repository ships
 [`forge.instances.json`](forge.instances.json) with two instances. `main` (8666)
 builds the checkout and runs in the background. `dev` (18666) runs a stable

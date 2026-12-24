@@ -125,9 +125,13 @@ test("managed service uses its own plist, refuses busy rollback and switches idl
   { skip: process.platform !== "darwin" }, async t => {
     const { cwd, run, asyncRun } = fixture(t);
     let busy = true;
+    let healthStatus = 200;
     const healthConnections = [];
     const server = createServer((req, res) => {
-      if (req.url === "/api/health") healthConnections.push(req.headers.connection);
+      if (req.url === "/api/health") {
+        healthConnections.push(req.headers.connection);
+        res.statusCode = healthStatus;
+      }
       res.end(JSON.stringify(req.url === "/api/health"
         ? { service: "forge", ok: true } : { port: server.address().port, busy }));
     });
@@ -159,7 +163,7 @@ esac
     const xml = readFileSync(plist, "utf8");
     assert.match(xml, /local\.forge\.[a-f0-9]+\.stable/);
     assert.match(xml, /workspaces\/sandbox\/workspace.sqlite/);
-    await assert.rejects(asyncRun("rollback", "stable"), /Wait for work/);
+    await assert.rejects(asyncRun("rollback", "stable"), /【回退失败】.*Wait for work.*请等待任务和工作流结束后重试/s);
     assert.equal(JSON.parse(readFileSync(state)).current, current);
     busy = false;
     await asyncRun("rollback", "stable");
@@ -182,7 +186,20 @@ esac
     await assert.rejects(asyncRun("restart", "stable"), /Wait for work/);
     assert.equal(existsSync(archived), false);
     busy = false;
-    await assert.rejects(asyncRun("restart", "stable"), /pnpm/);
+    healthStatus = 503;
+    await assert.rejects(asyncRun("restart", "stable"), error => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /【重启失败】.*stable.*构建前健康检查返回 HTTP 503.*无法确认运行版本/s);
+      assert.doesNotMatch(error.stderr, /当前运行版本/);
+      return true;
+    });
+    assert.equal(existsSync(archived), false);
+    healthStatus = 200;
+    await assert.rejects(asyncRun("restart", "stable"), error => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /【重启失败】.*stable.*pnpm.*当前运行版本 0123456789-ABC123 · PID 123.*forge.sh logs stable/s);
+      return true;
+    });
     assert.equal(JSON.parse(readFileSync(state)).current, previous);
     assert.ok(existsSync(join(cwd, "job")));
     mock("pnpm", `if test "$3" = deploy; then
