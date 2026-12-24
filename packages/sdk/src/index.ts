@@ -7,3 +7,4 @@ export * from "./api/requirements.js";
 export * from "./api/tasks.js";
 export * from "./api/automations.js";
 export * from "./api/integrations.js";
+export * from "./api/extensions.js";

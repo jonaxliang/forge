@@ -63,7 +63,7 @@ export type WorkflowRun = {
 };
 
 export type NodeRunTraceItem = {
-  usage?: { total: number; model?: string };
+  usage?: { total: number; model?: string; costUsd?: number };
   id: string;
   kind: "tool_call" | "command" | "file_change" | "reasoning" | "status";
   title: string;

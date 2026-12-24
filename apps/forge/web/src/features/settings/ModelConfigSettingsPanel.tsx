@@ -1,4 +1,5 @@
-import { SegmentedControl, ForgeButton, ForgeDetails, ForgeForm, ForgeNumberInput, ForgeSummary } from "@forge/ui";
+import { SegmentedControl, ForgeButton, ForgeCheckbox, ForgeDetails, ForgeDialog, ForgeForm, ForgeNumberInput, ForgeSummary } from "@forge/ui";
+import { getMessages } from "../../i18n";
 import { userError } from "../../shared/user-error";
 import { ModelLogo } from "../../shared/components/ModelLogo";
 import { useMemo, useState, type FormEvent } from "react";
@@ -43,13 +44,23 @@ export function ModelConfigSettingsPanel({
   const [cardAlerts, setCardAlerts] = useState<Record<string, InlineAlert>>({});
   const [busyCardIds, setBusyCardIds] = useState<Record<string, string>>({});
 
-  // Guardrails state
-  const [nodeTimeoutSeconds, setNodeTimeoutSeconds] = useState<number>(
-    () => executionSettings?.nodeTimeoutSeconds ?? 600
-  );
-  const [maxWorkflowDurationSeconds, setMaxWorkflowDurationSeconds] =
-    useState<number>(() => executionSettings?.maxWorkflowDurationSeconds ?? 3600);
+  const t = getMessages(locale);
+  const [pendingDelete, setPendingDelete] = useState<ModelConfig | null>(null);
+  const [guardAlert, setGuardAlert] = useState<InlineAlert | null>(null);
+  const [nodeDraft, setNodeDraft] = useState<string>();
+  const [workflowDraft, setWorkflowDraft] = useState<string>();
+  const [dynamicDraft, setDynamicDraft] = useState<boolean>();
+  const savedDynamic = executionSettings?.dynamicStrategy ?? false;
+  const dynamicStrategy = dynamicDraft ?? savedDynamic;
+  const savedNode = executionSettings?.nodeTimeoutSeconds ?? 600;
+  const savedWorkflow = executionSettings?.maxWorkflowDurationSeconds ?? 3600;
+  const nodeTimeoutSeconds = nodeDraft ?? String(savedNode);
+  const maxWorkflowDurationSeconds = workflowDraft ?? String(savedWorkflow);
   const [savingGuardrails, setSavingGuardrails] = useState(false);
+
+  const canSaveGuardrails = executionSettings?.updatedAt && !savingGuardrails &&
+    nodeTimeoutSeconds !== "" && maxWorkflowDurationSeconds !== "" &&
+    (dynamicStrategy !== savedDynamic || Number(nodeTimeoutSeconds) !== savedNode || Number(maxWorkflowDurationSeconds) !== savedWorkflow);
 
   const cliById = useMemo(
     () => new Map(effectiveLocalClis.map((cli) => [cli.id, cli])),
@@ -248,20 +259,26 @@ export function ModelConfigSettingsPanel({
 
   async function handleSaveGuardrails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canSaveGuardrails) return;
     setSavingGuardrails(true);
-    setPageAlert(null);
+    setGuardAlert(null);
     try {
       const updated = await updateExecutionSettings({
-        maxWorkflowDurationSeconds,
-        nodeTimeoutSeconds
+        ...(dynamicStrategy !== savedDynamic ? { dynamicStrategy } : {}),
+        ...(Number(maxWorkflowDurationSeconds) !== savedWorkflow
+          ? { maxWorkflowDurationSeconds: Number(maxWorkflowDurationSeconds) } : {}),
+        ...(Number(nodeTimeoutSeconds) !== savedNode ? { nodeTimeoutSeconds: Number(nodeTimeoutSeconds) } : {})
       });
       onExecutionSettingsUpdated(updated);
-      setPageAlert({
+      setNodeDraft(undefined);
+      setWorkflowDraft(undefined);
+      setDynamicDraft(undefined);
+      setGuardAlert({
         tone: "success",
         text: isZh ? "执行护栏配置已保存。" : "Execution guardrails saved."
       });
     } catch (error) {
-      setPageAlert({
+      setGuardAlert({
         tone: "danger",
         text:
           userError(error, locale, isZh ? "保存执行护栏失败" : "Failed to save execution guardrails")
@@ -269,6 +286,15 @@ export function ModelConfigSettingsPanel({
     } finally {
       setSavingGuardrails(false);
     }
+  }
+
+  if (executionSettings?.updatedAt === "") {
+    return (
+      <section id="settings-model" className="settings-section">
+        <div role="alert" className="loop-inline-alert tone-danger">{t.settings.modelLoadFailed}</div>
+        <ForgeButton onClick={() => window.location.reload()}>{t.settings.retryModelLoad}</ForgeButton>
+      </section>
+    );
   }
 
   return (
@@ -359,7 +385,7 @@ export function ModelConfigSettingsPanel({
                 handleSetDefault={handleSetDefault}
                 handleTestSavedConfig={handleTestSavedConfig}
                 openEditEditor={openEditEditor}
-                handleDeleteConfig={handleDeleteConfig}
+                onDelete={setPendingDelete}
               />
             ))}
           </div>
@@ -428,17 +454,26 @@ export function ModelConfigSettingsPanel({
         {/* Execution Guardrails (compact collapsible section) */}
         <ForgeDetails className="model-config-guardrails">
           <ForgeSummary>
-            <span>{isZh ? "执行护栏（超时与运行时长上限）" : "Execution guardrails"}</span>
+            <span>{isZh ? "执行护栏与动态策略" : "Execution guardrails and dynamic strategy"}</span>
             <code>
               {isZh
-                ? `单节点 ${nodeTimeoutSeconds}s · 工作流上限 ${maxWorkflowDurationSeconds}s`
-                : `Node ${nodeTimeoutSeconds}s · Workflow max ${maxWorkflowDurationSeconds}s`}
+                ? `单节点 ${savedNode}s · 工作流上限 ${savedWorkflow}s`
+                : `Node ${savedNode}s · Workflow max ${savedWorkflow}s`}
             </code>
           </ForgeSummary>
           <ForgeForm
             className="model-config-guardrails-form"
             onSubmit={handleSaveGuardrails}
           >
+            <label className="model-config-default-checkbox">
+              <ForgeCheckbox checked={dynamicStrategy} disabled={savingGuardrails || !executionSettings}
+                onChange={event => {
+                  setGuardAlert(null);
+                  setDynamicDraft(event.target.checked);
+                }} />
+              {t.workspace.dynamicStrategyLabel}
+            </label>
+            <p className="form-helper">{t.workspace.dynamicStrategyHelp}</p>
             <div className="settings-grid">
               <label>
                 {isZh
@@ -447,9 +482,12 @@ export function ModelConfigSettingsPanel({
                 <ForgeNumberInput
                   max={86400}
                   min={10}
-                  onChange={(event) =>
-                    setNodeTimeoutSeconds(Number(event.target.value) || 600)
-                  }
+                  required
+                  disabled={savingGuardrails || !executionSettings}
+                  onChange={(event) => {
+                    setGuardAlert(null);
+                    setNodeDraft(event.target.value);
+                  }}
                   value={nodeTimeoutSeconds}
                 />
               </label>
@@ -460,11 +498,12 @@ export function ModelConfigSettingsPanel({
                 <ForgeNumberInput
                   max={86400}
                   min={30}
-                  onChange={(event) =>
-                    setMaxWorkflowDurationSeconds(
-                      Number(event.target.value) || 3600
-                    )
-                  }
+                  required
+                  disabled={savingGuardrails || !executionSettings}
+                  onChange={(event) => {
+                    setGuardAlert(null);
+                    setWorkflowDraft(event.target.value);
+                  }}
                   value={maxWorkflowDurationSeconds}
                 />
               </label>
@@ -472,7 +511,7 @@ export function ModelConfigSettingsPanel({
             <div className="settings-actions settings-actions-end">
               <ForgeButton
                 variant="secondary"
-                disabled={savingGuardrails}
+                disabled={!canSaveGuardrails}
                 type="submit"
               >
                 {savingGuardrails
@@ -484,10 +523,30 @@ export function ModelConfigSettingsPanel({
                     : "Save guardrails"}
               </ForgeButton>
             </div>
+            {guardAlert && (
+              <div role={guardAlert.tone === "danger" ? "alert" : "status"}
+                className={`loop-inline-alert tone-${guardAlert.tone}`}>
+                {guardAlert.text}
+              </div>
+            )}
           </ForgeForm>
         </ForgeDetails>
       </section>
 
+      {pendingDelete && (
+        <ForgeDialog open size="sm" title={t.settings.confirmDeleteModel}
+          onClose={() => setPendingDelete(null)} closeLabel={t.workbench.close}
+          footer={<>
+            <ForgeButton onClick={() => setPendingDelete(null)}>{t.workspace.cancelRequirementAction}</ForgeButton>
+            <ForgeButton variant="danger" onClick={() => {
+              setPendingDelete(null);
+              void handleDeleteConfig(pendingDelete);
+            }}>{t.settings.confirmDeleteModel}</ForgeButton>
+          </>}
+        >
+          {t.settings.deleteModelConfirm(pendingDelete.name)}
+        </ForgeDialog>
+      )}
       <ModelConfigEditor
         cliScanFailed={cliScanFailed}
         editor={editor}

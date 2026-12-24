@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 import { summarize } from "./analytics";
 
 describe("analytics", () => {
+  it("charges failures to accepted deliveries and separates automatic success from acceptance", () => {
+    const today = new Date("2026-12-21T10:00:00Z");
+    const task = { projectId: "a", createdAt: today.toISOString(), delivery: {
+      runs: 1, retries: 0, attempts: 1, tokens: 20, costUsd: 0.1, lastFinishedAt: "2026-12-21T10:00:03Z"
+    } };
+    const data = { requirements: [], usage: [], tasks: [
+      { ...task, status: "completed" as const },
+      { ...task, status: "failed" as const, delivery: { ...task.delivery, costUsd: null } },
+      { ...task, status: "completed" as const, delivery: { ...task.delivery, retries: 1 } },
+      { ...task, status: "pending_acceptance" as const }
+    ] };
+    expect(summarize(data, 7, "a", today).delivery).toEqual({
+      settled: 3, accepted: 2, first: 1, elapsed: 6000, timed: 2, tokens: 60, costUsd: null
+    });
+  });
+
   it("uses local calendar days, filters projects and keeps missing usage separate from zero", () => {
     const today = new Date(2026, 11, 21, 12);
     const createdAt = new Date(2026, 11, 15).toISOString();

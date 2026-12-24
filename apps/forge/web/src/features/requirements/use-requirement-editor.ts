@@ -31,6 +31,11 @@ export function useRequirementEditor(
     requirementAcceptanceDialogRequirementId,
     setRequirementAcceptanceDialogRequirementId
   ] = useState(initialRequirementAcceptanceDialog);
+  const [acceptance, setAcceptance] = useState<{
+    requirementId: string;
+    busy: boolean;
+    error?: string;
+  } | null>(null);
   const [autoLoopBusyRequirementIds, setAutoLoopBusyRequirementIds] = useState<
     Set<string>
   >(() => new Set());
@@ -46,7 +51,7 @@ export function useRequirementEditor(
     requirementTitle, setRequirementTitle, requirementBody, setRequirementBody,
     selectedRequirementWorkflowId, setSelectedRequirementWorkflowId,
     pendingRequirementAction, setPendingRequirementAction, requirementAcceptanceDialogRequirementId,
-    setRequirementAcceptanceDialogRequirementId, autoLoopBusyRequirementIds,
+    setRequirementAcceptanceDialogRequirementId, acceptance, setAcceptance, autoLoopBusyRequirementIds,
     setAutoLoopBusyRequirementIds, activeClarificationRequirement
   };
 }

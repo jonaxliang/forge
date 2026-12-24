@@ -1,5 +1,5 @@
 import { ExecutorSelect } from "../shared/components/ExecutorSelect";
-import { ForgeButton, ForgeForm } from "@forge/ui";
+import { ForgeAlert, ForgeButton, ForgeForm } from "@forge/ui";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { parseWorkflowDefinition } from "../features/workflows/templates";
 import { getOrderedWorkflowRuns } from "../features/workflows/runs";
@@ -14,7 +14,7 @@ export function renderRunDialogs(
     templates: { workflowFiles, snapshots },
     planning: {
       requirements, requirementAcceptanceDialogRequirementId,
-      setRequirementAcceptanceDialogRequirementId
+      setRequirementAcceptanceDialogRequirementId, acceptance, setAcceptance
     },
     board: {
       workflowRunExecutorDialog, setWorkflowRunExecutorDialog, setWorkflowRunDetailDialog,
@@ -157,6 +157,11 @@ export function renderRunDialogs(
       return null;
     }
 
+    const close = () => {
+      if (!acceptance?.busy) setAcceptance(null);
+      setRequirementAcceptanceDialogRequirementId("");
+    };
+    const currentAcceptance = acceptance?.requirementId === requirementAcceptanceDialogRequirementId ? acceptance : null;
     const deliveries = activeRequirementAcceptanceTasks.map(task => {
       const run = getOrderedWorkflowRuns(workflowRunsByTaskId[task.id] ?? [])[0];
       const ready = run?.workflowRun.status === "succeeded" && run.nodeRuns.length > 0 &&
@@ -169,9 +174,12 @@ export function renderRunDialogs(
       return { task, run, ready, artifact };
     });
     return (
-      <MotionModalBackdrop>
+      <MotionModalBackdrop onMouseDown={event => {
+        if (event.target === event.currentTarget) close();
+      }}>
         <MotionModalPanel
           aria-labelledby="requirement-acceptance-dialog-title"
+          onDismiss={close}
           aria-modal="true"
           className="modal-panel workflow-run-detail-modal"
           role="dialog"
@@ -186,7 +194,7 @@ export function renderRunDialogs(
             </div>
             <ForgeButton variant="secondary"
               className="modal-close"
-              onClick={() => setRequirementAcceptanceDialogRequirementId("")}
+              onClick={close}
               type="button"
             >
               {t.workbench.close}
@@ -260,9 +268,11 @@ export function renderRunDialogs(
               {activeRequirementAcceptanceArtifact?.output ||
                 t.workspace.finalArtifactUnavailable}
             </p>
+            {currentAcceptance?.error && <ForgeAlert tone="danger">{currentAcceptance.error}</ForgeAlert>}
             <div className="task-acceptance-actions">
               {activeRequirementAcceptanceRun ? (
                 <ForgeButton
+                  disabled={currentAcceptance?.busy}
                   variant="secondary"
                   onClick={() =>
                     handleRejectRequirementAcceptance(
@@ -276,7 +286,7 @@ export function renderRunDialogs(
                 </ForgeButton>
               ) : null}
               <ForgeButton variant="ember"
-                disabled={deliveries.some(entry => !entry.ready)}
+                disabled={acceptance?.busy || deliveries.some(entry => !entry.ready)}
                 onClick={() => {
                   void handleAcceptRequirement(
                     activeRequirementAcceptanceRequirement.id,
@@ -287,7 +297,7 @@ export function renderRunDialogs(
                 }}
                 type="button"
               >
-                {t.workspace.acceptRequirementOutput}
+                {currentAcceptance?.busy ? t.status.acceptingRequirement : t.workspace.acceptRequirementOutput}
               </ForgeButton>
             </div>
           </div>

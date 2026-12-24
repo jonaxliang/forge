@@ -47,7 +47,7 @@ export async function executeNodeAttempt(
     pending = {
       output: progress.output ?? pending?.output,
       sessionId: progress.sessionId ?? pending?.sessionId,
-      trace: progress.trace ?? pending?.trace
+      trace: progress.trace ? [...(input.nodeRun.trace ?? []), ...progress.trace] : pending?.trace
     };
     const signature = (progress.trace ?? [])
       .map((item) => `${item.id}:${item.status}:${item.title}`)

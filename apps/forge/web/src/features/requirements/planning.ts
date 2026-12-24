@@ -13,6 +13,7 @@ export type EditableDecompositionItem = {
   title: string;
   body: string;
   dependsOn: string[];
+  orderOnly?: string[];
   executorType: ExecutorType;
   executorLabel: string;
 };
@@ -63,6 +64,7 @@ export function createEditableDecompositionItems(
     id: item.id,
     body: item.body,
     dependsOn: item.dependsOn,
+    orderOnly: item.orderOnly,
     executorLabel: item.executorLabel,
     executorType: item.executorType,
     title: item.title

@@ -15,12 +15,12 @@ import {
   type WorkflowFileMetadata
 } from "@forge/sdk";
 import { type SkillUploadMode } from "../features/settings/SkillLibrary";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getMessages, readStoredLocale, type Locale } from "../i18n";
 import { useRequirementPlanning, useRequirementSync } from "../features/requirements/use-requirement-planning";
 import { useTaskWorkspace } from "../features/tasks/use-task-workspace";
 import { shouldShowModelConfigurationStatus } from "../features/settings/status";
-import { type ActivePage, readActivePageFromLocation } from "./routes";
+import { type ActivePage, type SettingsSection, readActivePageFromLocation, readSettingsSection, settingsSections } from "./routes";
 import {
   getBrowserStorage,
   readStoredProjectId,
@@ -45,7 +45,6 @@ type WorkflowRunDetailDialogState = {
   workflowRunId: string;
 } | null;
 export type WorkflowTemplateDialog = "new" | "import" | null;
-type SettingsSection = "basic" | "model" | "integrations" | "skills" | "analytics";
 type InitialProject = Omit<Project, "defaultExecutorType"> &
   Partial<Pick<Project, "defaultExecutorType">>;
 export type AppProps = {
@@ -93,7 +92,7 @@ export function useWorkbenchState({
   initialSkillContentDialogOpen = false,
   initialSkillUploadDialogOpen = false,
   initialSkillUploadMode = "zip",
-  initialSettingsSection = "basic",
+  initialSettingsSection,
   initialSkills = [],
   initialTasks = [],
   initialWorkbenchAction = null,
@@ -113,12 +112,12 @@ export function useWorkbenchState({
     () => initialPage ?? readActivePageFromLocation()
   );
   const [activeSettingsSection, setActiveSettingsSection] =
-    useState<SettingsSection>(initialSettingsSection);
+    useState<SettingsSection>(() => initialSettingsSection ?? readSettingsSection());
   const pageRef = useViewTransition<HTMLElement>(activePage, "x",
     ["tasks", "control-room", "requirements", "artifacts", "workflow-templates", "settings"].indexOf(activePage)
   );
   const settingsRef = useViewTransition<HTMLDivElement>(activeSettingsSection, "y",
-    ["basic", "model", "skills", "integrations", "analytics"].indexOf(activeSettingsSection)
+    settingsSections.indexOf(activeSettingsSection)
   );
   const [activeWorkbenchAction, setActiveWorkbenchAction] =
     useState<ActiveWorkbenchAction>(initialWorkbenchAction);
@@ -167,6 +166,10 @@ export function useWorkbenchState({
   const library = useTemplateLibrary(initialWorkflowFiles, initialPreviewWorkflowId, initialEditingWorkflowId);
   const { workflowFiles, workflowImportStatus } = library;
   const [skills, setSkills] = useState<Skill[]>(initialSkills);
+  const skillProject = useRef(selectedProjectId);
+  useEffect(() => {
+    skillProject.current = selectedProjectId;
+  }, [selectedProjectId]);
 
   const planning = useRequirementPlanning(initialRequirements, initialDecompositionResults);
   const { requirements, decompositionResults, setRequirements, refreshPlanning } = planning;
@@ -266,7 +269,9 @@ export function useWorkbenchState({
       if (id.startsWith("wff_snapshot_") && !frozen.has(id)) frozen.set(id, { owner: task.requirementId, runId: workflowRun.id });
     }
   }
-  const bindings = JSON.stringify([...frozen]);
+  const needsSnapshots = activePage === "requirements" || activePage === "control-room" ||
+    activePage === "artifacts" || workflowRunDetailDialog || editor.requirementAcceptanceDialogRequirementId;
+  const bindings = needsSnapshots && selectedProjectId ? JSON.stringify([...frozen]) : "[]";
   useEffect(() => {
     let active = true;
     const ids = JSON.parse(bindings) as [string, { owner: string; runId?: string }][];
@@ -329,7 +334,6 @@ export function useWorkbenchState({
       taskBoardStatus,
       requirementStatus,
       workflowImportStatus,
-      settingsStatus,
       projectStatus
     ].find((status) => !isIdleStatus(status));
 
@@ -389,10 +393,16 @@ export function useWorkbenchState({
   return {
     settings: {
       initialModelEditorKind, initialSelectedSkillId, initialSkillContentDialogOpen,
-      initialSkillUploadDialogOpen, initialSkillUploadMode, skills, setSkills, executionSettings,
+      initialSkillUploadDialogOpen, initialSkillUploadMode, skills, executionSettings,
+      setSkills: (next: Parameters<typeof setSkills>[0]) => {
+        if (skillProject.current === selectedProjectId) setSkills(next);
+      },
       setExecutionSettings, defaultExecutorType, setDefaultExecutorType, localClis, setLocalClis,
       isDetectingLocalClis, setIsDetectingLocalClis, defaultLocalCliPreset, setDefaultLocalCliPreset,
-      settingsStatus, setSettingsStatus, isModelConfigured, executorOptions
+      settingsStatus, isModelConfigured, executorOptions,
+      setSettingsStatus: (next: StatusMessage) => {
+        if (skillProject.current === selectedProjectId) setSettingsStatus(next);
+      }
     },
     navigation: {
       activePage, setActivePage, activeSettingsSection, setActiveSettingsSection, pageRef,

@@ -2,6 +2,48 @@ import { describe, expect, it } from "vitest";
 import { createCliStreamAccumulator, localCliPresets } from "../index.js";
 
 describe("CLI stream parser", () => {
+  it("sums dsh steps once and keeps private events out of the final output", () => {
+    const acc = createCliStreamAccumulator("dsh");
+    const step = { type: "status", phase: "step_end", usage: { inputTokens: 8, outputTokens: 2, totalTokens: 10 } };
+    for (const event of [{ type: "thinking", text: "hidden" }, step, step, { type: "final", sessionId: "s", text: "done" }]) {
+      acc.pushChunk(JSON.stringify(event) + "\n");
+    }
+    expect(acc.flush()).toMatchObject({ output: "done", sessionId: "s", trace: [{ usage: { total: 20 } }] });
+    const incomplete = createCliStreamAccumulator("dsh");
+    for (const event of [step, { ...step, usage: undefined }, { type: "final", sessionId: "s", text: "ok" }]) {
+      incomplete.pushChunk(JSON.stringify(event) + "\n");
+    }
+    expect(incomplete.flush().trace).toEqual([]);
+  });
+  it("allows fallback for a missing agy conversation only before any step", () => {
+    const error = JSON.stringify({ event: "result", result: { status: "ERROR", conversation_id: "example",
+      num_turns: 0, error: 'conversation "example" not found' } }) + "\n";
+    const missing = createCliStreamAccumulator("agy");
+    missing.pushChunk(error);
+    expect(missing.missingConversation).toBe("example");
+    const active = createCliStreamAccumulator("agy");
+    active.pushChunk('{"event":"init","conversation_id":"example"}\n' + error);
+    expect(active.missingConversation).toBeUndefined();
+  });
+  it("tracks Antigravity conversation, tool progress, response and usage", () => {
+    const acc = createCliStreamAccumulator("agy");
+    const send = (value: unknown) => acc.pushChunk(JSON.stringify(value) + "\n");
+    expect(send({ event: "init", conversation_id: "example" }).sessionId).toBe("example");
+    for (const state of ["ACTIVE", "DONE"]) {
+      send({ event: "step_update", step_update: { step_index: 1, step_type: "tool", tool_name: "view_file", state } });
+    }
+    expect(send({ event: "step_update", step_update: {
+      step_index: 2, state: "ACTIVE", step_type: "agent_response", text_delta: "A"
+    } }).output).toBe("A");
+    send({ event: "result", result: { status: "SUCCESS", response: "AB",
+      usage: { input_tokens: 8, output_tokens: 2, total_tokens: 10 } } });
+    expect(acc.flush()).toMatchObject({ output: "AB", trace: [
+      { title: "view_file", status: "succeeded" }, { usage: { total: 10 } }
+    ] });
+    expect(acc.agySucceeded).toBe(true);
+    send({ event: "result", result: { status: "ERROR" } });
+    expect(acc.agySucceeded).toBe(false);
+  });
   it.each(localCliPresets.filter(preset => !preset.streamProtocol))(
     "preserves JSON-looking text from $name without a configured event parser", ({ id }) => {
       const acc = createCliStreamAccumulator(id, true);
@@ -28,7 +70,7 @@ describe("CLI stream parser", () => {
         usage: { input_tokens: 42, output_tokens: 9 },
         total_cost_usd: id === "claude" ? 0.25 : undefined
       }) + "\n");
-      expect(acc.getTrace()[0]?.usage).toEqual({ total: 51 });
+      expect(acc.getTrace()[0]?.usage).toEqual(id === "claude" ? { total: 51, costUsd: 0.25 } : { total: 51 });
       expect(acc.flush().trace[0]?.title).toBe("Tokens · ↑ 42 · ↓ 9" + (id === "claude" ? " · $0.2500" : ""));
     }
   });

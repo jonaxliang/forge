@@ -72,7 +72,7 @@ async function saveWithWorkspace<T>(
   }
 }
 
-export function registerProjectRoutes(api: Hono, { automations, decompositionResults, projects, requirements, skills, triggers, publishers, tasks }: Services) {
+export function registerProjectRoutes(api: Hono, { automations, decompositionResults, extensionRegistrations, projects, requirements, skills, triggers, publishers, tasks }: Services) {
   api.get("/projects", async (c) => {
     return c.json({ projects: await projects.listProjects() });
   });
@@ -187,6 +187,11 @@ export function registerProjectRoutes(api: Hono, { automations, decompositionRes
       const projectPublisherList = await publishers.listPublishers(projectId);
       for (const publisher of projectPublisherList) {
         await publishers.deletePublisher(publisher.id);
+      }
+
+      const projectExtensions = await extensionRegistrations.listRegistrations(projectId);
+      for (const extension of projectExtensions) {
+        await extensionRegistrations.deleteRegistration(extension.id);
       }
 
       await projects.deleteProject(projectId);

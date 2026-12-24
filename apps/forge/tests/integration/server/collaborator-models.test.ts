@@ -3,8 +3,61 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../../../src/app.js";
+import { createInMemoryWorkflowRunRepository } from "@forge/db";
 
 describe("Collaborator model selection", () => {
+  it("runs a TRAE handoff with read-only planning, project checks, repair and read-only review", async ({ onTestFinished }) => {
+    const workspacePath = await mkdtemp(join(tmpdir(), "forge-handoff-"));
+    onTestFinished(() => rm(workspacePath, { recursive: true, force: true }));
+    const calls: string[] = [];
+    let checks = 0;
+    const app = createApp({
+      localCliExecutor: async input => {
+        calls.push(input.model + " " + input.extraArgs);
+        return { command: "traecli", args: [], stderr: "", durationMs: 1, exitCode: 0, sessionId: null, trace: [],
+          stdout: input.model === "review" ? JSON.stringify({ passed: true, summary: "OK", failedCriteria: [], feedback: "" })
+            : input.model === "plan" ? "Use shared tokens" : input.prompt.includes("Use shared tokens") ? "Done" : "Missing plan" };
+      },
+      verifyCommandRunner: async ({ commands }) => commands.map(command => {
+        calls.push(command);
+        const passed = ++checks > 1;
+        return { command, passed, durationMs: 1, exitCode: passed ? 0 : 1, stdout: "", stderr: passed ? "" : "Test failed" };
+      })
+    });
+    const project = await (await app.request("/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "TEST-测试项目", workspacePath })
+    })).json();
+    await app.request("/api/projects/" + project.id, { method: "PATCH", body: JSON.stringify({
+      taskDefaults: { commands: " check \n", strategy: "quick", mode: "smart", models: [], isolated: false }
+    }) });
+    const collaborators = ["plan", "execute", "review"].map(duty => ({
+      executorType: "local-cli", localCliPreset: "trae", model: duty, duty, effort: duty === "execute" ? "medium" : "high"
+    }));
+    const create = (options = {}) => app.request("/api/tasks", { method: "POST", body: JSON.stringify({
+      title: "Motion", body: "Add site-wide motion", projectId: project.id, collaborationMode: "sequential", collaborators, ...options
+    }) });
+    expect((await create({ collaborators: collaborators.slice().reverse() })).status).toBe(400);
+    expect((await create({ strategy: "plan" })).status).toBe(400);
+    expect((await (await create({ verifyCommands: [] })).json()).task.verifyCommands).toEqual([]);
+    const { task } = await (await create()).json();
+    expect(task.verifyCommands).toEqual(["check"]);
+    const path = "/api/tasks/" + task.id;
+    expect((await app.request(path + "/run", { method: "POST", body: "{}" })).status).toBe(201);
+    await vi.waitFor(async () => {
+      const { workflowRuns: [run] } = await (await app.request(path + "/workflow-runs")).json();
+      expect(run.workflowRun.status).toBe("succeeded");
+      expect(run.nodeRuns[1].output).toContain("Done");
+      expect(run.nodeRuns[1].trace).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: "checks:1", status: "failed", detail: "check" }),
+        expect.objectContaining({ id: "checks:2", status: "succeeded" })
+      ]));
+      expect(run.nodeRuns[1].trace).toContainEqual(expect.objectContaining({ title: "Review · review · high" }));
+    }, { timeout: 5000 });
+    expect(calls).toEqual(["plan --sandbox read-only -c model_reasoning_effort=high",
+      "execute -c model_reasoning_effort=medium", "check", "execute -c model_reasoning_effort=medium",
+      "check", "review --sandbox read-only -c model_reasoning_effort=high"]);
+  });
+
   const agent = { executorType: "local-cli", localCliPreset: "codex" };
   const members = [
     { ...agent, label: "Draft", model: "mini", effort: "low", access: "read" },
@@ -15,7 +68,15 @@ describe("Collaborator model selection", () => {
     const workspacePath = await mkdtemp(join(tmpdir(), "forge-routing-"));
     onTestFinished(() => rm(workspacePath, { recursive: true, force: true }));
     const calls: string[] = [];
+    const workflowRunRepository = createInMemoryWorkflowRunRepository();
+    const list = workflowRunRepository.listLatestWorkflowRuns.bind(workflowRunRepository);
+    workflowRunRepository.listLatestWorkflowRuns = async ids => (await list(ids)).map(entry => {
+      const run = entry.workflowRun;
+      const duration = (run.executorAssignments.execute as { model?: string })?.model === "standard" ? 9000 : 3000;
+      return { ...entry, workflowRun: { ...run, updatedAt: new Date(Date.parse(run.createdAt) + duration).toISOString() } };
+    });
     const app = createApp({
+      workflowRunRepository,
       taskWorkflowNodeExecutor: async ({ executor }) => {
         const model = executor!.model!;
         calls.push(model);
@@ -33,12 +94,12 @@ describe("Collaborator model selection", () => {
     const project = await (await app.request("/api/projects", {
       method: "POST", body: JSON.stringify({ name: "TEST-测试项目", workspacePath })
     })).json();
-    const run = async (models: string[], command = "check", body = "Improve search") => {
+    const run = async (models: string[], command = "check", body = "Improve search", objective = "cost") => {
       const { task } = await (await app.request("/api/tasks", {
         method: "POST", body: JSON.stringify({
-          projectId: project.id, title: "Search", body, verifyCommands: [command],
+          projectId: project.id, title: "Search", body, strategy: "quick", verifyCommands: [command],
           collaborationMode: "smart", collaborators: models.map(model => ({
-            ...agent, model, tier: "standard", objective: "cost"
+            ...agent, model, tier: "standard", objective
           }))
         })
       })).json();
@@ -51,12 +112,17 @@ describe("Collaborator model selection", () => {
         const { workflowRuns } = await (await app.request(path + "/workflow-runs")).json();
         expect(workflowRuns[0].workflowRun.status).toBe(models[0] === "unreliable" && models.length === 1 ? "failed" : "succeeded");
         return workflowRuns[0].nodeRuns[0].trace;
-      }, { interval: 10 });
+      }, { interval: 10, timeout: 5000 });
     };
     for (const model of ["standard", "efficient", "unreliable", "repair"]) {
       for (let i = 0; i < 3; i++) await run([model]);
     }
     const choices = ["standard", "unreliable", "repair", "efficient"];
+    await run(choices);
+    expect(calls.at(-1)).toBe("standard");
+    expect((await app.request("/api/execution-settings", {
+      method: "PATCH", body: JSON.stringify({ dynamicStrategy: true })
+    })).ok).toBe(true);
     const trace = await run(choices);
     expect(calls.at(-1)).toBe("efficient");
     expect(trace).toContainEqual(expect.objectContaining({
@@ -65,6 +131,11 @@ describe("Collaborator model selection", () => {
     const repairTrace = await run(["repair", "efficient"]);
     expect(repairTrace).toContainEqual(expect.objectContaining({
       id: "routing:1", title: expect.stringContaining("baseline: first pass 0/3, 10 tokens/verified run")
+    }));
+    const speedTrace = await run(choices, "check", "Improve search", "speed");
+    expect(calls.at(-1)).toBe("efficient");
+    expect(speedTrace).toContainEqual(expect.objectContaining({
+      id: "routing:1", title: expect.stringContaining("3000 ms/verified run")
     }));
     await run(choices, "different check");
     expect(calls.at(-1)).toBe("standard");

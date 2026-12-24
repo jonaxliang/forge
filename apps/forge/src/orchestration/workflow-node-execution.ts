@@ -1,11 +1,13 @@
-import { buildRetryContextBlock, type ExitEvaluationResult, type NodeVerificationRecord } from "@forge/core";
+import { adjustmentFile, buildRetryContextBlock, type ExitEvaluationResult, type NodeVerificationRecord } from "@forge/core";
 import type { NodeRun } from "@forge/db";
 import { getErrorMessage } from "../shared/errors.js";
 import { executeNodeAttempt } from "../execution/node-attempt.js";
-import { workspaceTree, checkpoint, gitTreeIfAvailable } from "../workspace/task-workspace.js";
+import { adjustmentEvidence, workspaceTree, checkpoint, gitTreeIfAvailable } from "../workspace/task-workspace.js";
 import { capturePreview } from "../workspace/task-preview.js";
 import { runVerifyCommands } from "../execution/verify-runner.js";
 import { collectNodeRunDescendantIds } from "./workflow-review.js";
+import { diagnoseFailure } from "./repair.js";
+import { setTimeout as delay } from "node:timers/promises";
 import type {
   AdvanceTaskWorkflowRunInput, ExecuteNodeAndAdvanceInput, FailWorkflowRunInput,
   TaskWorkflowRunnerInput, TaskWorkflowRunnerEvent
@@ -42,6 +44,7 @@ export function createNodeExecution({
     const direct = input.workflowFile.id === "direct-task";
     // Direct tasks keep the user turn in reviewFeedback, including its image references.
     let retryContext = direct ? null : currentNodeRun.reviewFeedback?.trim() || null;
+    let repairSession: { executor: typeof input.executor; id: string } | undefined;
     const budget = direct && input.node.type !== "development-merge" ? input.executor.tokenBudget : undefined;
     async function checkBudget() {
       if (!budget) return;
@@ -80,11 +83,20 @@ export function createNodeExecution({
         await checkBudget();
         const attempt = currentNodeRun.attemptCount + 1;
         const assignments = input.executorAssignments;
+        const progressive = direct && input.node.id === "execute" && input.task.execution?.reviewAfterRepair &&
+          input.node.exit.review === "none" && assignments.failureReviewer;
+        const target = progressive && attempt === 1 && adjustmentFile(input.task.body);
+        const confirmAdjustment = target && workspacePath
+          ? await adjustmentEvidence(workspacePath, target, input.task.body).catch(() => undefined) : undefined;
         const upgraded = direct && input.node.id === "execute" && attempt > 1
           ? assignments["upgrade-" + Math.min(attempt - 1, 2)] ?? assignments["upgrade-1"] : undefined;
         const executor = upgraded ?? input.executor;
-        const previous = direct ? (currentNodeRun.trace ?? []).filter(item =>
-          item.usage || item.id.startsWith("routing:") || item.id.startsWith("review:")) : [];
+        const previous = (currentNodeRun.trace ?? []).filter(item =>
+          item.usage || /^(attempt|routing|review|repair|checks):/.test(item.id));
+        const usageAttempt = previous.reduce((next, item) =>
+          Math.max(next, Number(/^(?:attempt|review|repair):(\d+)/.exec(item.id)?.[1] ?? 0) + 1), attempt);
+        const repairSessionId = repairSession?.executor === executor ? repairSession.id : undefined;
+        repairSession = undefined;
         const previousError = currentNodeRun.errorMessage;
         currentNodeRun = await workflowRuns.updateNodeRunStatus({
           attemptCount: attempt,
@@ -102,7 +114,7 @@ export function createNodeExecution({
           workflowRuns,
           {
             ...input,
-            executor,
+            executor: repairSessionId ? { ...executor, repairSessionId } : executor,
             node: focus ? { ...input.node, instruction: {
               text: [input.node.instruction?.text, "Focus: " + focus].join("\n")
             } } : input.node,
@@ -115,32 +127,53 @@ export function createNodeExecution({
         );
         if (controller.signal.aborted) return;
 
-        const latestTrace = direct ? [...previous, ...attemptTrace.map(item => item.usage
-          ? { ...item, id: "attempt:" + attempt + ":" + item.id } : item)] : attemptTrace;
+        const latestTrace = [...previous, ...attemptTrace.map(item => item.usage
+          ? { ...item, id: "attempt:" + usageAttempt + ":" + item.id } : item)];
         if (direct) {
-          if (upgraded || executor.tier || executor.objective || executor.effort || executor.model ||
+          if (upgraded || executor.duty || executor.tier || executor.objective || executor.effort || executor.model ||
               input.task.collaborationMode === "smart") {
             latestTrace.push({
               id: "routing:" + attempt, kind: "status", status: executionError === null ? "succeeded" : "failed",
               title: [upgraded ? "Retry" : input.node.description, executor.model || executor.executorLabel,
-                executor.tier, executor.effort].filter(Boolean).join(" · "),
+                executor.tier, executor.effort, executor.access === "read" ? "Read only" : ""].filter(Boolean).join(" · "),
               detail: upgraded ? previousError ?? undefined : undefined,
               startedAt: currentNodeRun.startedAt ?? undefined, finishedAt: new Date().toISOString()
             });
           }
-          if (latestTrace.length || executionError !== null) {
-            currentNodeRun = await workflowRuns.updateNodeRunStatus({
-              id: currentNodeRun.id, status: "running", trace: latestTrace, output
-            });
+        }
+        if (latestTrace.length || executionError !== null) {
+          currentNodeRun = await workflowRuns.updateNodeRunStatus({
+            id: currentNodeRun.id, status: "running", trace: latestTrace, output
+          });
+        }
+        async function repairDecision(message: string, review = false) {
+          const failure = diagnoseFailure(message, review);
+          const repeated = attempt > 1 && previous.some(entry =>
+            entry.id === "repair:" + (usageAttempt - 1) + ":" + failure.fingerprint);
+          const exhausted = attempt > input.node.exit.maxRetries;
+          const reason = failure.stop ? failure.instruction : exhausted ? "exhausted " + input.node.exit.maxRetries + " retries"
+            : repeated ? "repeated failure, automatic retries stopped" : "";
+          latestTrace.push({
+            id: "repair:" + usageAttempt + ":" + failure.fingerprint, kind: "status", status: "failed",
+            title: "Failure · " + failure.cause, detail: reason || failure.instruction
+          });
+          currentNodeRun = await workflowRuns.updateNodeRunStatus({
+            id: currentNodeRun.id, status: "running", trace: latestTrace
+          });
+          if (!reason && failure.cause === "transient") {
+            await delay(Math.min(4000, 250 * 2 ** (attempt - 1)), undefined, { signal: controller.signal });
           }
+          controller.signal.throwIfAborted();
+          return { reason, instruction: [failure.instruction, input.node.exit.retryInstruction].filter(Boolean).join("\n") };
         }
         if (executionError !== null) {
-          if (attempt <= input.node.exit.maxRetries) {
+          const repair = await repairDecision(executionError);
+          if (!repair.reason) {
             retryContext = buildRetryContextBlock({
               attempt: attempt + 1,
               errorMessage: executionError,
               maxRetries: input.node.exit.maxRetries,
-              retryInstruction: input.node.exit.retryInstruction
+              retryInstruction: repair.instruction
             });
             currentNodeRun = await workflowRuns.updateNodeRunStatus({
               errorMessage: executionError,
@@ -156,7 +189,7 @@ export function createNodeExecution({
           }
 
           await failTaskWorkflowRun({
-            errorMessage: executionError,
+            errorMessage: executionError + " (" + repair.reason + ")",
             node: input.node,
             nodeRun: currentNodeRun,
             task: input.task,
@@ -191,10 +224,27 @@ export function createNodeExecution({
           }
         );
         const verifyPassed = verifyResults.every((result) => result.passed);
+        if (direct && verifyResults.length) {
+          latestTrace.push({
+            id: "checks:" + usageAttempt, kind: "status", status: verifyPassed ? "succeeded" : "failed",
+            title: verifyResults.filter(result => result.passed).length + "/" + verifyResults.length,
+            detail: verifyResults.filter(result => !result.passed).map(result => result.command).join(", ") || undefined
+          });
+        }
 
         // Step 2: Independent model Evaluator (only when deterministic checks pass)
         let evaluation: ExitEvaluationResult | null = null;
-        const failureReviewer = direct && attempt > 1 ? assignments.failureReviewer : undefined;
+        const confirmed = progressive && verifyPassed && verifyResults.length > 0 &&
+          await confirmAdjustment?.(verifiedTree).catch(() => false);
+        if (progressive && verifyPassed) {
+          latestTrace.push({
+            id: "decision:" + usageAttempt, kind: "status", status: "succeeded",
+            title: confirmed ? "Verified single numeric change" : "Review required",
+            detail: confirmed ? "First attempt passed all checks. Optional review skipped."
+              : attempt > 1 ? "Review after repair" : "Change scope could not be confirmed"
+          });
+        }
+        const failureReviewer = direct && (attempt > 1 || (progressive && !confirmed)) ? assignments.failureReviewer : undefined;
         const shouldRunEvaluator =
           verifyPassed &&
           (input.node.exit.review === "model" || Boolean(failureReviewer)) &&
@@ -216,21 +266,18 @@ export function createNodeExecution({
               workspacePath
             });
             evaluation = result;
-            if (direct) {
-              latestTrace.push({
-                id: "review:" + attempt, kind: "status", status: result.passed ? "succeeded" : "failed",
-                title: ["Review", result.usage?.model || reviewer.model || reviewer.executorLabel,
-                  reviewer.effort].filter(Boolean).join(" · "),
-                usage: result.usage?.totalTokens === undefined ? undefined :
-                  { total: result.usage.totalTokens, model: result.usage.model || reviewer.model }
-              });
-              currentNodeRun = await workflowRuns.updateNodeRunStatus({
-                id: currentNodeRun.id, status: "running", trace: latestTrace
-              });
-            }
+            latestTrace.push({
+              id: "review:" + usageAttempt, kind: "status", status: result.passed ? "succeeded" : "failed",
+              title: ["Review", result.usage?.model || reviewer.model || reviewer.executorLabel,
+                reviewer.effort].filter(Boolean).join(" · "),
+              detail: result.passed ? undefined : result.summary,
+              usage: result.usage?.totalTokens === undefined ? undefined :
+                { total: result.usage.totalTokens, model: result.usage.model || reviewer.model, costUsd: result.usage.costUsd }
+            });
           } catch (error) {
-            if (direct) latestTrace.push({
-              id: "review:" + attempt, kind: "status", status: "failed", title: "Review failed"
+            latestTrace.push({
+              id: "review:" + usageAttempt, kind: "status", status: "failed",
+              title: ["Review failed", reviewer.model || reviewer.executorLabel, reviewer.effort].filter(Boolean).join(" · ")
             });
             evaluation = {
               feedback: getErrorMessage(error),
@@ -239,6 +286,10 @@ export function createNodeExecution({
               summary: `Evaluator error: ${getErrorMessage(error)}`
             };
           }
+          if (controller.signal.aborted) return;
+          currentNodeRun = await workflowRuns.updateNodeRunStatus({
+            id: currentNodeRun.id, status: "running", trace: latestTrace
+          });
         }
 
         if (controller.signal.aborted) return;
@@ -256,7 +307,9 @@ export function createNodeExecution({
           const latest = await tasks.getTask(input.task.id);
           if (!latest?.execution || latest.status !== "running" || controller.signal.aborted) return;
           await tasks.updateTask({ id: latest.id, execution: {
-            ...latest.execution, verifiedTree, preview,
+            ...latest.execution, preview,
+            verifiedTree: ["analysis", "plan"].includes(finalExecution.strategy)
+              ? latest.execution.verifiedTree : verifiedTree,
             checkpoints: point ? [...(latest.execution.checkpoints ?? []), point] : undefined
           } });
         }
@@ -280,14 +333,20 @@ export function createNodeExecution({
                 .join(", ")})`
             : evaluation?.summary || "Exit criteria evaluation failed";
 
-          if (attempt <= input.node.exit.maxRetries) {
+          const diagnostic = verifyPassed ? JSON.stringify(evaluation) : verifyResults.filter(r => !r.passed)
+            .map(r => "exit " + r.exitCode + " " + r.command + "\n" + r.stderr + "\n" + r.stdout).join("\n");
+          const repair = await repairDecision(diagnostic, verifyPassed);
+          if (!repair.reason) {
             retryContext = buildRetryContextBlock({
               attempt: attempt + 1,
               evaluation,
               maxRetries: input.node.exit.maxRetries,
-              retryInstruction: input.node.exit.retryInstruction,
+              retryInstruction: repair.instruction,
               verifyResults
             });
+            if (direct && input.node.id === "execute" && latestSessionId && executor.executorType === "local-cli") {
+              repairSession = { executor, id: latestSessionId };
+            }
             currentNodeRun = await workflowRuns.updateNodeRunStatus({
               errorMessage: failureSummary,
               id: currentNodeRun.id,
@@ -307,7 +366,7 @@ export function createNodeExecution({
 
           await failTaskWorkflowRun({
             blocked: true,
-            errorMessage: `${failureSummary} (exhausted ${input.node.exit.maxRetries} retries)`,
+            errorMessage: `${failureSummary} (${repair.reason})`,
             node: input.node,
             nodeRun: currentNodeRun,
             task: input.task,

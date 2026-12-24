@@ -7,7 +7,7 @@ import {
   type Task,
   type WorkflowRunWithNodes
 } from "@forge/sdk";
-import { useCallback, useEffect, useReducer, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { taskStateReducer } from "./task-state";
 
 export function useTaskWorkspace({
@@ -36,11 +36,16 @@ export function useTaskWorkspace({
   useEffect(() => { latestTasks.current = { tasks, deletedIds }; }, [tasks, deletedIds]);
 
   const request = useRef(0);
+  const [loadingTasks, setLoadingTasks] = useState(initialTasks.length === 0 && typeof window !== "undefined");
   const refreshTasks = useCallback(async () => {
     const id = ++request.current;
     const { tasks: baseline, deletedIds: deletedAtStart } = latestTasks.current;
-    const snapshot = await listTasks();
-    if (id === request.current) dispatchTasks({ type: "merge", tasks: snapshot, baseline, deletedAtStart });
+    try {
+      const snapshot = await listTasks();
+      if (id === request.current) dispatchTasks({ type: "merge", tasks: snapshot, baseline, deletedAtStart });
+    } finally {
+      if (id === request.current) setLoadingTasks(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -160,6 +165,7 @@ export function useTaskWorkspace({
     return () => { cancelled = true; };
   }, [detailTaskId, reconnectVersion]);
   return {
+    loadingTasks,
     workspaceVersion,
     automationVersion,
     tasks, workflowRunsByTaskId, dispatchTasks, mergeExecution,

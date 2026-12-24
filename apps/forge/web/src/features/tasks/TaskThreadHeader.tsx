@@ -2,7 +2,7 @@ import { getMessages } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { Task } from "@forge/sdk";
 import { ExecutorBadge, ForgeButton, IconButton, MoreHorizontalIcon, StatusBadge } from "@forge/ui";
-import { getStatusTone, getStatusText, getTaskProtocolKind, renderTaskModelSummary } from "./task-presentation";
+import { getStatusTone, getTaskProtocolKind, renderTaskModelSummary } from "./task-presentation";
 
 type TaskThreadHeaderProps = {
   selectedTask: Task;
@@ -17,7 +17,7 @@ type TaskThreadHeaderProps = {
 export function TaskThreadHeader({
   selectedTask, busy, isZh, openTaskModelDialog, handleAcceptTask, handleRunTask, handleDeleteTask
 }: TaskThreadHeaderProps) {
-  const { taskHints } = getMessages(isZh ? "zh" : "en");
+  const { taskHints, taskStatus, taskViews } = getMessages(isZh ? "zh" : "en");
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -67,7 +67,7 @@ export function TaskThreadHeader({
         <h3>{selectedTask.title}</h3>
         <div className="codex-thread-header-pills">
           <StatusBadge tone={getStatusTone(selectedTask.status)}>
-            {getStatusText(selectedTask.status, isZh)}
+            {selectedTask.status === "init" ? taskViews.summary.init : taskStatus[selectedTask.status]}
           </StatusBadge>
           <ExecutorBadge
             appearance="chip"

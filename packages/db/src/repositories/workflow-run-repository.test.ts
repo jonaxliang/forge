@@ -53,6 +53,23 @@ describe("WorkflowRunRepository", () => {
     ]);
   });
 
+  it("measures retries, reviews and reruns without treating unknown costs as zero", async () => {
+    const repo = createInMemoryWorkflowRunRepository();
+    const usage = (id: string) => ({ id, title: "Tokens", kind: "status" as const,
+      status: "succeeded" as const, usage: { total: 30, costUsd: 0.125 } });
+    const first = await repo.createWorkflowRunWithNodes(input);
+    await repo.updateNodeRunStatus({ id: first.nodeRuns[0]!.id, status: "failed", attemptCount: 2,
+      trace: [usage("attempt:1:usage"), usage("attempt:1:usage"), usage("review:1"), usage("attempt:2:usage")] });
+    const read = async () => (await repo.listDeliveryMetrics([input.taskId])).get(input.taskId);
+    expect(await read()).toMatchObject({ runs: 1, retries: 1, tokens: 90, costUsd: 0.375 });
+    const next = await repo.createWorkflowRunWithNodes(input);
+    await repo.updateNodeRunStatus({ id: next.nodeRuns[0]!.id, status: "succeeded", attemptCount: 1,
+      trace: [{ ...usage("attempt:1:usage"), usage: { total: 10 } }] });
+    expect(await read()).toMatchObject({ runs: 2, retries: 1, tokens: 100, costUsd: null });
+    await repo.updateNodeRunStatus({ id: next.nodeRuns[1]!.id, status: "failed", attemptCount: 1 });
+    expect(await read()).toMatchObject({ tokens: null, costUsd: null });
+  });
+
   it("creates the Workflow Run and all Node Runs together", async () => {
     const repository = createInMemoryWorkflowRunRepository();
     const result = await repository.createWorkflowRunWithNodes(input);

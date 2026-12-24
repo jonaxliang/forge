@@ -14,12 +14,12 @@ type ModelConfigCardProps = {
   handleSetDefault: (config: ModelConfig) => Promise<void>;
   handleTestSavedConfig: (config: ModelConfig) => Promise<void>;
   openEditEditor: (config: ModelConfig) => void;
-  handleDeleteConfig: (config: ModelConfig) => Promise<void>;
+  onDelete: (config: ModelConfig) => void;
 };
 
 export function ModelConfigCard({
   config, effectiveLocalClis, cliInfo, busyAction, cardAlert, isDefault, isZh,
-  handleSetDefault, handleTestSavedConfig, openEditEditor, handleDeleteConfig
+  handleSetDefault, handleTestSavedConfig, openEditEditor, onDelete
 }: ModelConfigCardProps) {
   let statusTone: "success" | "muted" | "danger" | "info" = "success";
   let statusText = isZh ? "已就绪" : "Ready";
@@ -181,7 +181,7 @@ export function ModelConfigCard({
           <ForgeButton size="sm"
             variant="danger"
             disabled={Boolean(busyAction)}
-            onClick={() => void handleDeleteConfig(config)}
+            onClick={() => onDelete(config)}
             type="button"
           >
             {busyAction === "deleting"

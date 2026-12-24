@@ -22,6 +22,7 @@ export function formatNodeRoleLabel(
   index: number,
   isZh: boolean
 ): string {
+  if (nodeId === "plan") return isZh ? "只读规划" : "Plan (read only)";
   if (nodeId === "execute") {
     return isZh ? "任务执行" : "Execute";
   }
@@ -114,6 +115,12 @@ function getTraceKindLabel(kind: NodeRunTraceItem["kind"], isZh: boolean): strin
 }
 
 export function traceTitle(item: NodeRunTraceItem, isZh: boolean) {
+  if (item.id.startsWith("checks:")) return (isZh ? "验证通过 " : "Checks passed ") + item.title;
+  if (isZh && item.id.startsWith("review:")) return item.title.replace(/^Review failed/, "评审失败").replace(/^Review/, "只读评审");
+  if (isZh && item.id.startsWith("routing:") && (item.title.includes(" · Handoff · ") || item.title.startsWith("Plan · "))) {
+    return item.title.replace(/^Plan · /, "规划 · ").replace(/^Execute task with /, "实现 · ")
+      .replace(" · Handoff · ", " · ").replace(" · Read only", " · 只读");
+  }
   if (!isZh || !item.id.startsWith("routing:")) return item.title;
   const categories: Record<string, string> = { simple: "简单任务", standard: "常规任务", complex: "复杂任务" };
   const goals: Record<string, string> = { balanced: "均衡", cost: "节省用量", quality: "质量优先", speed: "速度优先" };
@@ -138,6 +145,7 @@ export function ExecutionTraceSection({
   }
   const activeStep = [...trace].reverse().find((item) => item.status === "running");
   const failedCount = trace.filter((item) => item.status === "failed").length;
+  const executed = trace.length === 1 ? "1 step executed" : `${trace.length} steps executed`;
 
   const summaryText = activeStep
     ? isZh
@@ -146,10 +154,10 @@ export function ExecutionTraceSection({
     : failedCount > 0
       ? isZh
         ? `已执行 ${trace.length} 个步骤（${failedCount} 项失败）`
-        : `${trace.length} steps executed (${failedCount} failed)`
+        : `${executed} (${failedCount} failed)`
       : isZh
         ? `已执行 ${trace.length} 个步骤`
-        : `${trace.length} steps executed`;
+        : executed;
 
   return (
     <ForgeDetails

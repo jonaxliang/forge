@@ -24,7 +24,7 @@ export function modelKey(value: unknown) {
   return JSON.stringify([executorType, localCliPreset, modelConfigId, model, effort, role?.trim() || null]);
 }
 
-type RecordSummary = { samples: number; firstPass: number; passed: number; tokens: number | null };
+type RecordSummary = { samples: number; firstPass: number; passed: number; accepted?: number; tokens: number | null; elapsedMs?: number | null };
 export type RoutingHistory = Map<string, RecordSummary>;
 
 export function reportedRunTokens(nodes: Pick<NodeRun, "attemptCount" | "trace">[]) {
@@ -55,10 +55,12 @@ export async function loadRoutingHistory(
 ): Promise<RoutingHistory> {
   const history: RoutingHistory = new Map();
   if (!task.projectId || !commands.length) return history;
-  const ids = (await tasks.listTasks(task.projectId))
+  const recent = (await tasks.listTasks(task.projectId))
     .filter(other => other.mode === "direct" && other.id !== task.id &&
       other.execution?.strategy === task.execution?.strategy && similar(other.body))
-    .slice(-60).map(other => other.id);
+    .slice(-60);
+  const ids = recent.map(other => other.id);
+  const accepted = new Set(recent.filter(other => other.status === "completed").map(other => other.id));
   // The repository may also return an earlier successful run for a failed rerun.
   const latest = new Map((await runs.listLatestWorkflowRuns(ids)).map(run => [run.workflowRun.taskId, run]));
   for (const { workflowRun, nodeRuns } of latest.values()) {
@@ -74,11 +76,14 @@ export async function loadRoutingHistory(
     const { verifyCommands, evaluation } = parsed.data;
     if (commands.length !== verifyCommands.length ||
         commands.some((command, i) => command !== verifyCommands[i]?.command)) continue;
-    const stats = history.get(key) ?? { samples: 0, firstPass: 0, passed: 0, tokens: 0 };
+    const stats = history.get(key) ?? { samples: 0, firstPass: 0, passed: 0, tokens: 0, elapsedMs: 0 };
+    const elapsed = Date.parse(workflowRun.updatedAt) - Date.parse(workflowRun.createdAt);
+    stats.elapsedMs = stats.elapsedMs != null && elapsed > 0 ? stats.elapsedMs + elapsed : null;
     stats.samples++;
     if (node.status === "succeeded" && workflowRun.status === "succeeded" &&
         verifyCommands.every(check => check.passed) && evaluation?.passed !== false) {
       stats.passed++;
+      if (accepted.has(workflowRun.taskId)) stats.accepted = (stats.accepted ?? 0) + 1;
       if (node.attemptCount === 1) stats.firstPass++;
     }
     // Attribute the whole run, including repairs, to the initial routing decision.
@@ -91,28 +96,35 @@ export async function loadRoutingHistory(
 }
 
 export function chooseFromHistory<T extends { executor: ExecutorAssignment }>(
-  history: RoutingHistory, objective: "balanced" | "quality" | "cost", baseline: T, candidates: T[]
+  history: RoutingHistory, objective: "balanced" | "quality" | "cost" | "speed", baseline: T, candidates: T[]
 ) {
   function score(member: T) {
     const key = modelKey(member.executor);
     const stats = key && history.get(key);
     if (!stats || stats.samples < 3) return;
     const { samples, firstPass, passed, tokens } = stats;
-    const cost = tokens !== null && passed ? tokens / passed : undefined;
+    const speed = objective === "speed";
+    const total = speed ? stats.elapsedMs : tokens;
+    if (speed && (!total || total <= 0 || !passed)) return;
+    const cost = total != null && passed ? total / passed : undefined;
     const reason = `first pass ${firstPass}/${samples}` +
-      (cost === undefined ? "" : `, ${Math.round(cost)} tokens/verified run`);
-    return { member, rate: firstPass / samples, success: passed / samples, cost, reason };
+      (cost === undefined ? "" : `, ${Math.round(cost)} ${speed ? "ms" : "tokens"}/verified run`);
+    const accepted = stats.accepted ?? 0;
+    return { member, rate: firstPass / samples, success: passed / samples, cost, accepted,
+      reason: reason + (accepted ? ", accepted " + accepted : "") };
   }
   const original = score(baseline);
   if (!original) return;
   const alternatives = candidates.filter(member => member !== baseline).map(score)
     .filter(next => next !== undefined)
-    .filter(next => next.rate >= 0.8 && next.rate >= original.rate && next.success >= original.success);
-  const comparable = original.cost !== undefined && alternatives.every(next => next.cost !== undefined);
-  const prioritizeCost = objective === "cost" && original.rate >= 0.8;
+    .filter(next => next.rate >= 0.8 && next.rate >= original.rate && next.success >= original.success)
+    .filter(next => original.accepted < 3 || next.accepted >= 3)
+    .filter(next => next.rate > original.rate || next.success > original.success ||
+      (next.cost !== undefined && original.cost !== undefined && next.cost <= original.cost * 0.9));
+  const prioritizeCost = objective === "speed" || (objective === "cost" && original.rate >= 0.8);
   const best = alternatives.reduce((current, next) => {
     const qualityGain = next.rate - current.rate || next.success - current.success;
-    const savings = comparable ? current.cost! - next.cost! : 0;
+    const savings = current.cost !== undefined && next.cost !== undefined ? current.cost - next.cost : 0;
     const gain = prioritizeCost ? savings || qualityGain : qualityGain || savings;
     return gain > 0 ? next : current;
   }, original);

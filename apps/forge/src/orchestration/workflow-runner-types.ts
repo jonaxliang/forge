@@ -17,6 +17,7 @@ export type ExecutorAssignment = Omit<TaskCollaborator, "id" | "label"> & {
   imageIds?: string[];
   resumeSessionId?: string | null;
   resumePrompt?: string | null;
+  repairSessionId?: string;
 };
 
 export type NodeExecutionProgress = {
@@ -78,7 +79,7 @@ export type TaskWorkflowExitEvaluatorInput = {
 
 export type TaskWorkflowExitEvaluator = (
   input: TaskWorkflowExitEvaluatorInput
-) => Promise<ExitEvaluationResult & { usage?: { totalTokens?: number; model?: string } }>;
+) => Promise<ExitEvaluationResult & { usage?: { totalTokens?: number; model?: string; costUsd?: number } }>;
 
 export type TaskWorkflowRunnerEvent =
   | {

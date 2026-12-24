@@ -41,6 +41,7 @@ export type DecompositionResultItem = {
   body: string;
   sortOrder: number;
   dependsOn: string[];
+  orderOnly?: string[];
   executorType: ExecutorType;
   executorLabel: string;
 };
@@ -77,6 +78,7 @@ export type UpdateDecompositionResultRequest = {
     title: string;
     body: string;
     dependsOn?: string[];
+    orderOnly?: string[];
     executorType?: ExecutorType;
     executorLabel?: string;
   }>;

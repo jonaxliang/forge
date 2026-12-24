@@ -217,6 +217,7 @@ export function createExecutorResolver({ projects, detectLocalClis }: Services) 
 
     return {
       autonomyMode: project.autonomyMode,
+      taskDefaults: project.taskDefaults,
       defaultExecutorType: project.defaultExecutorType,
       defaultLocalCliPreset: project.defaultLocalCliPreset,
       workspacePath: project.workspacePath

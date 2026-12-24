@@ -1,4 +1,4 @@
-import { getLocalCliPreset, planWorkflowDag, parseTaskImages, taskImageLimit } from "@forge/core";
+import { classifyRequest, getLocalCliPreset, isCheckedAdjustment, planWorkflowDag, parseTaskImages, taskImageLimit } from "@forge/core";
 import { type TaskCollaborationMode, type WorkflowFileMetadata } from "@forge/db";
 import { type Hono } from "hono";
 import { existsSync, readFileSync } from "node:fs";
@@ -25,7 +25,7 @@ import { readOnlyArgs } from "../execution/workflow-executor.js";
 import { runDirectTaskSchema } from "./task-inputs.js";
 import { type ExecutorResolver } from "../orchestration/executors.js";
 import { type Services } from "../server/services.js";
-import { classifyRequest, resolveTeamMode, routeSmartTeam } from "../orchestration/collaboration.js";
+import { fixedHandoff, resolveTeamMode, routeSmartTeam } from "../orchestration/collaboration.js";
 import { loadRoutingHistory } from "../orchestration/routing-history.js";
 
 export function registerDirectTaskRoutes(api: Hono, {
@@ -40,6 +40,7 @@ export function registerDirectTaskRoutes(api: Hono, {
     getProjectDefaults
   }: Services & ExecutorResolver) {
   const startingDirectories = new Set<string>();
+  const startingTasks = new Set<string>();
   function releaseDirectory(root: string) {
     startingDirectories.delete(root);
     coordinator?.release("directory:" + root);
@@ -178,10 +179,48 @@ export function registerDirectTaskRoutes(api: Hono, {
     }
 
     let reservedRoot: string | undefined;
+    let starting: string | undefined;
     try {
       let task = await tasks.getTask(c.req.param("id"));
       if (!task) return c.json({ error: "Task not found" }, 404);
-      const execution = task.execution ?? { strategy: "quick", isolated: false, pending: [] };
+      const originalExecution = task.execution;
+      const execution = structuredClone(originalExecution ?? { strategy: "quick" as const, isolated: false, pending: [] });
+      const { phase } = payload.data;
+      if (phase && (task.mode !== "direct" || task.status === "running" ||
+          execution.pending.length || payload.data.consumePending || !payload.data.feedback)) {
+        return c.json({ error: "Send a separate follow-up after pending instructions finish." }, 409);
+      }
+      if (task.status !== "running") {
+        if (startingTasks.has(task.id)) return c.json({ error: "Task already starting." }, 409);
+        startingTasks.add(task.id);
+        starting = task.id;
+      }
+      if (phase) {
+        const last = (await workflowRuns.listWorkflowRuns(task.id)).at(-1);
+        if (!last || last.id !== phase.runId || last.status !== "succeeded" ||
+            !["pending_acceptance", "completed"].includes(task.status) || execution.workspace?.applied ||
+            !["analysis", "plan", "quick"].includes(execution.strategy)) {
+          return c.json({ error: "Review the latest successful run before changing phase." }, 409);
+        }
+        const ids = [...new Set(phase.ids ?? [])];
+        if (phase.action === "implement") {
+          const open = execution.findings?.filter(item => item.status === "open") ?? [];
+          if ((execution.findings?.length && !ids.length) || ids.some(id => !open.some(item => item.id === id))) {
+            throw new Error("Choose open findings from this task.");
+          }
+          execution.strategy = "quick";
+          execution.isolated = execution.implementation?.isolated ?? execution.isolated;
+          execution.selectedFindings = ids;
+        } else {
+          if (execution.strategy === "quick") {
+            execution.implementation = { isolated: execution.isolated, commands: task.verifyCommands ?? [] };
+          }
+          execution.strategy = "analysis";
+          execution.selectedFindings = [];
+        }
+      }
+      task = { ...task, execution };
+      const previousDirectory = execution.workspace?.path ?? execution.directory;
       if (parseTaskImages(payload.data.feedback ?? "").ids.length > taskImageLimit) {
         return c.json({ error: "Too many images in one message" }, 400);
       }
@@ -245,38 +284,44 @@ export function registerDirectTaskRoutes(api: Hono, {
       }
 
       const collaborationMode: TaskCollaborationMode = resolveTeamMode(
-        payload.data.collaborationMode ?? task.collaborationMode, resolvedCollaborators);
+        payload.data.collaborationMode ?? task.collaborationMode, resolvedCollaborators, execution.strategy);
       if (collaborationMode === "development") {
         if (execution.strategy !== "quick") throw new Error("Parallel development requires quick execution.");
         execution.isolated = true;
       }
       const readOnly = execution.strategy === "analysis" || execution.strategy === "plan";
-      const verifyCommands = readOnly ? [] : payload.data.verifyCommands ?? task.verifyCommands ?? [];
+      const verifyCommands = readOnly ? [] : payload.data.verifyCommands ??
+        (phase ? execution.implementation?.commands : undefined) ?? task.verifyCommands ?? [];
       const request = [task.body, payload.data.feedback].join("\n");
       const { category } = classifyRequest(request);
-      const history = collaborationMode === "smart" && resolvedCollaborators.length > 1 &&
-        category !== "complex" && resolvedCollaborators[0]?.collaborator.objective !== "speed" &&
+      const history = settings.dynamicStrategy && collaborationMode === "smart" && resolvedCollaborators.length > 1 &&
+        category !== "complex" && !readOnly &&
         !resolvedCollaborators.some(({ collaborator }) => collaborator.duty === "execute")
         ? await loadRoutingHistory(tasks, workflowRuns, task, verifyCommands,
             body => classifyRequest(body).category === category)
         : undefined;
       const smart = collaborationMode === "smart"
         ? routeSmartTeam(resolvedCollaborators, request, readOnly, history)
-        : undefined;
+        : collaborationMode === "sequential" ? fixedHandoff(resolvedCollaborators) : undefined;
       if (smart && execution.strategy === "pair") throw new Error("Paired review requires a fixed team.");
-      const review = execution.strategy === "loop" || execution.strategy === "pair" || Boolean(smart?.reviewer);
+      const progressive = execution.reviewAfterRepair && execution.strategy === "quick";
+      const review = execution.strategy === "loop" || execution.strategy === "pair" || Boolean(smart?.reviewer) ||
+        Boolean(progressive && (payload.data.feedback?.trim() || !["single", "smart"].includes(collaborationMode) ||
+          smart?.planner || smart?.primary.collaborator.objective === "quality" ||
+          !isCheckedAdjustment(task.body, verifyCommands.join("\n"))));
+      const reviewOnRepair = progressive && !review && !smart?.onFailure;
       for (const member of [smart?.planner, smart?.reviewer, smart?.onFailure]) {
         if (member?.executor.executorType === "local-cli") readOnlyArgs(member.executor.localCliPreset);
       }
       if (execution.strategy === "pair" && resolvedCollaborators.length !== 2) {
         throw new Error("Select exactly two models for paired review.");
       }
-      if ((review || smart?.onFailure) && !resolvedExitEvaluator) throw new Error("Review evaluator unavailable.");
+      if ((review || smart?.onFailure || reviewOnRepair) && !resolvedExitEvaluator) throw new Error("Review evaluator unavailable.");
       const local = resolvedCollaborators.some(entry => entry.executor.executorType === "local-cli");
       for (const [index, { executor }] of resolvedCollaborators.entries()) {
         if (executor.executorType === "local-cli" &&
           (readOnly || executor.access === "read" || collaborationMode === "parallel" ||
-            (execution.strategy === "loop" && !smart?.reviewer) || (execution.strategy === "pair" && index === 1))) {
+            ((execution.strategy === "loop" || progressive) && !smart?.reviewer) || (execution.strategy === "pair" && index === 1))) {
           readOnlyArgs(executor.localCliPreset);
         }
       }
@@ -295,7 +340,9 @@ export function registerDirectTaskRoutes(api: Hono, {
           }
         } else if (execution.isolated) {
           execution.workspace = await createTaskWorkspace(root, execution.snapshot ? "snapshot" : undefined);
-          task = await tasks.updateTask({ id: task.id, execution });
+          if (phase && originalExecution) {
+            await tasks.updateTask({ id: task.id, execution: { ...originalExecution, workspace: execution.workspace } });
+          } else task = await tasks.updateTask({ id: task.id, execution });
         }
       }
       const maxRetries = payload.data.maxRetries ?? Math.max(
@@ -314,9 +361,10 @@ export function registerDirectTaskRoutes(api: Hono, {
       execution.preview = await capturePreview(execution, "before");
       const conversationHistory: DirectChatHistoryTurn[] = [...(execution.context ?? [])];
       let matchedResumeSessionId: string | null = null;
-      const primaryExecutor = collaborationMode === "single" || (smart && resolvedCollaborators.length === 1)
-        ? resolvedCollaborators[0]?.executor : null;
+      const primaryExecutor = smart && !smart.planner ? smart.primary.executor
+        : collaborationMode === "single" ? resolvedCollaborators[0]?.executor : null;
       const canResumePrimaryCli =
+        !phase && previousDirectory === (execution.workspace?.path ?? execution.directory) &&
         primaryExecutor?.executorType === "local-cli" &&
         getLocalCliPreset(primaryExecutor.localCliPreset)?.supportsSessionResume;
 
@@ -346,7 +394,7 @@ export function registerDirectTaskRoutes(api: Hono, {
             existingRun.executorAssignments as Record<string, ExecutorAssignment | undefined>
           )?.execute;
           if (
-            executeNode?.sessionId &&
+            existingRun.status === "succeeded" && executeNode?.sessionId &&
             existingNodeRuns.length === 1 && executeNode.attemptCount === 1 &&
             prevAssignment?.executorType === "local-cli" &&
             prevAssignment.localCliPreset === primaryExecutor.localCliPreset &&
@@ -383,7 +431,8 @@ export function registerDirectTaskRoutes(api: Hono, {
       });
       if (smart?.onFailure) executorAssignments.failureReviewer = { ...smart.onFailure.executor, access: "read" };
       if (smart?.reviewer) executorAssignments.reviewer = { ...smart.reviewer.executor, access: "read" };
-      if (review || smart?.onFailure) {
+      if (reviewOnRepair) executorAssignments.failureReviewer = { ...executorAssignments.execute!, access: "read" };
+      if (review || smart?.onFailure || reviewOnRepair) {
         const exit = directWorkflow.nodes.at(-1)!.exit;
         if (review) exit.review = "model";
         exit.criteria = [
@@ -430,8 +479,9 @@ export function registerDirectTaskRoutes(api: Hono, {
         });
       }
 
-      task = await tasks.updateTask({ id: task.id, execution: {
-        ...execution, pending: execution.pending.slice(consumed), checks: undefined, verifiedTree: undefined
+      task = await tasks.updateTask({ id: task.id, ...(phase && !readOnly ? { verifyCommands } : {}), execution: {
+        ...execution, pending: execution.pending.slice(consumed),
+        ...(!readOnly ? { checks: undefined, verifiedTree: undefined } : {})
       } });
       task = await tasks.updateTaskStatus({ id: task.id, status: "running" });
       const advancedNodeRuns = await taskWorkflowRunner.advanceTaskWorkflowRun({
@@ -457,6 +507,7 @@ export function registerDirectTaskRoutes(api: Hono, {
       return c.json({ error: getErrorMessage(error) }, 400);
     } finally {
       if (reservedRoot) releaseDirectory(reservedRoot);
+      if (starting) startingTasks.delete(starting);
     }
   });
 }

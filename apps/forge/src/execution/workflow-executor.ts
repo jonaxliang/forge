@@ -8,6 +8,7 @@ import {
 } from "@forge/core";
 import { type NodeRun, type Task, type WorkflowFileMetadata } from "@forge/db";
 import { getErrorMessage } from "../shared/errors.js";
+import { allocateContext } from "./context-budget.js";
 import { type TaskWorkflowExitEvaluator, type TaskWorkflowNodeExecutor, type TaskDependencyOutput } from "../orchestration/task-workflow-runner.js";
 import { taskPatch } from "../workspace/task-workspace.js";
 import {
@@ -43,6 +44,8 @@ type TaskWorkflowNodeExecutionRequestInput = {
   workflowFile: Pick<WorkflowFileMetadata, "name"> & { id?: string };
 };
 
+const planningTypes = new Set(["planning", "planning-agent", "plan", "analyze", "analysis"]);
+
 export function readOnlyArgs(preset?: string | null) {
   const args = getLocalCliPreset(preset)?.readOnlyArgs;
   if (!args) throw new Error("Select a Local CLI with read-only support or a Model API.");
@@ -74,6 +77,22 @@ export function buildTaskWorkflowNodeExecutionRequest({
     };
   }
 
+  const inputArtifacts = resolveWorkflowNodeInputArtifacts({ node, nodeRuns, workflowFile, workflow });
+  const sources = new Map<string, string>();
+  inputArtifacts.forEach(({ content }, index) => sources.set(content, "workflowNode.inputArtifacts[" + index + "].content"));
+  const excerpts = allocateContext(taskDependencyOutputs.flatMap(task =>
+    task.outputs.map(entry => entry.output).filter(value => !sources.has(value))));
+  const dependencies = taskDependencyOutputs.map((task, i) => ({
+    ...task,
+    outputs: task.outputs.map((entry, j) => {
+      const { output, ...source } = entry;
+      const outputRef = sources.get(output);
+      if (outputRef) return { ...source, outputRef };
+      sources.set(output, `taskDependencyOutputs[${i}].outputs[${j}].output`);
+      const content = excerpts.get(output)!;
+      return content === output ? entry : { ...source, output: content, originalChars: output.length, truncated: true };
+    })
+  }));
   return {
     prompt: JSON.stringify({
       task: {
@@ -88,12 +107,7 @@ export function buildTaskWorkflowNodeExecutionRequest({
         dependsOn: node.dependsOn,
         exitCriteria: node.exit.criteria,
         id: node.id,
-        inputArtifacts: resolveWorkflowNodeInputArtifacts({
-          node,
-          nodeRuns,
-          workflowFile,
-          workflow
-        }),
+        inputArtifacts,
         inputs: node.inputs,
         instruction: node.instruction ?? null,
         outputs: node.outputs,
@@ -101,7 +115,7 @@ export function buildTaskWorkflowNodeExecutionRequest({
         uses: node.uses
       },
       ...(retryContext ? { retryContext } : {}),
-      taskDependencyOutputs
+      taskDependencyOutputs: dependencies
     }),
     system:
       "You execute one Forge Workflow Node. Produce concise, usable work output for this node only. Use provided inputArtifacts as the source material for artifact inputs. If retryContext is provided, resolve all reported failures or review feedback. Default textual deliverables to Markdown. If you need to explain before the deliverable, end with a section titled 以下是最终版Markdown文档 and put only the final Markdown document after it."
@@ -159,22 +173,22 @@ export async function executeTaskWorkflowNodeWithExecutor(
     const presetId = (executor.localCliPreset ||
       effectiveSettings.defaultLocalCliPreset ||
       "custom") as LocalCliPresetId;
-    const readOnly = executor.access === "read" || workflowFile.id === "direct-task" && (
+    const readOnly = executor.access === "read" || planningTypes.has(node.type) ||
+      workflowFile.id === "direct-task" && (
       task.execution?.strategy === "analysis" || task.execution?.strategy === "plan" || node.type === "parallel-agent"
     );
     const preset = getLocalCliPreset(presetId);
     const isRetryAttempt = nodeRun.attemptCount > 1;
-    const resumeSessionId =
-      preset?.supportsSessionResume && executor.resumeSessionId?.trim() && !isRetryAttempt
-        ? executor.resumeSessionId.trim()
-        : null;
+    const session = isRetryAttempt ? executor.repairSessionId : executor.resumeSessionId;
+    const resumeSessionId = preset?.supportsSessionResume && session?.trim() || null;
 
     const runOnce = async (useSessionId: string | null) => {
-      const prompt = useSessionId && executor.resumePrompt?.trim() || executionRequest.prompt;
+      const delta = isRetryAttempt ? retryContext : executor.resumePrompt;
+      const prompt = useSessionId && delta?.trim() || executionRequest.prompt;
       const ids = parseTaskImages(prompt).ids;
       const attached = useSessionId ? images.filter(image => ids.includes(image.id)) : images;
       return runLocalCli({
-        commandOverride: effectiveSettings.localCliCommandOverride || undefined,
+        commandOverride: readOnly ? undefined : effectiveSettings.localCliCommandOverride || undefined,
         cwd: workspacePath ?? undefined,
         extraArgs: cliArgs(presetId, readOnly ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined, executor.effort),
         model: effectiveSettings.localCliModel || undefined,
@@ -292,14 +306,16 @@ export async function evaluateTaskWorkflowNodeExit(
     const presetId = (input.executor.localCliPreset ||
       effectiveSettings.defaultLocalCliPreset ||
       "custom") as LocalCliPresetId;
+    const readOnly = input.task.mode === "direct" || input.executor.access === "read" ||
+      planningTypes.has(input.node.type);
     const result = await runLocalCli({
-      commandOverride: effectiveSettings.localCliCommandOverride || undefined,
+      commandOverride: readOnly ? undefined : effectiveSettings.localCliCommandOverride || undefined,
       cwd: input.workspacePath ?? undefined,
-      extraArgs: cliArgs(presetId, input.task.mode === "direct" || input.executor.access === "read"
+      extraArgs: cliArgs(presetId, readOnly
         ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined, input.executor.effort),
       streamJson: Boolean(getLocalCliPreset(presetId)?.streamProtocol),
       model: effectiveSettings.localCliModel || undefined,
-      permissionMode: input.task.mode === "direct" || input.executor.access === "read" ? "default" : effectiveSettings.localCliPermissionMode,
+      permissionMode: readOnly ? "default" : effectiveSettings.localCliPermissionMode,
       presetId,
       prompt: labelImages(evalPrompt.prompt, images),
       images,
@@ -311,7 +327,7 @@ export async function evaluateTaskWorkflowNodeExit(
     const usage = result.trace?.find(item => item.usage)?.usage;
     return {
       ...parseExitEvaluationResponse(result.stdout),
-      usage: { totalTokens: usage?.total, model: usage?.model || effectiveSettings.localCliModel || undefined }
+      usage: { totalTokens: usage?.total, costUsd: usage?.costUsd, model: usage?.model || effectiveSettings.localCliModel || undefined }
     };
   }
 

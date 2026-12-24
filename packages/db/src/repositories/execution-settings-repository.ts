@@ -47,6 +47,7 @@ async function ensureExecutionSettings(
     modelName: modelProviderDefaults["openai-compatible"].modelName,
     modelProvider: "openai-compatible",
     nodeTimeoutSeconds: 600,
+    dynamicStrategy: false,
     updatedAt: now
   };
 
@@ -69,6 +70,7 @@ async function ensureExecutionSettings(
       modelName: settings.modelName,
       modelProvider: settings.modelProvider,
       nodeTimeoutSeconds: settings.nodeTimeoutSeconds,
+      dynamicStrategy: settings.dynamicStrategy,
       updatedAt: settings.updatedAt
     })
     .run();
@@ -128,6 +130,7 @@ async function persistExecutionSettings(
       modelName: updated.modelName,
       modelProvider: updated.modelProvider,
       nodeTimeoutSeconds: updated.nodeTimeoutSeconds,
+      dynamicStrategy: updated.dynamicStrategy,
       updatedAt: updated.updatedAt
     })
     .where(eq(executionSettings.id, updated.id))
@@ -322,6 +325,7 @@ export function createExecutionSettingsRepository(
         modelProvider,
         nodeTimeoutSeconds:
           input.nodeTimeoutSeconds ?? current.nodeTimeoutSeconds,
+        dynamicStrategy: input.dynamicStrategy ?? current.dynamicStrategy,
         updatedAt
       };
 

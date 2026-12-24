@@ -43,7 +43,7 @@ export type LocalCliPreset = {
   supportsModelFlag: boolean;
   supportsAutoApprove: boolean;
   readOnlyArgs?: string;
-  streamProtocol?: "claude" | "codex";
+  streamProtocol?: "claude" | "codex" | "agy" | "dsh";
   supportsSessionResume?: boolean;
   docsHint: string;
 };
@@ -120,6 +120,9 @@ export const localCliPresets: readonly LocalCliPreset[] = [
   },
   {
     id: "agy",
+    streamProtocol: "agy",
+    supportsSessionResume: true,
+    effortArgPrefix: "--effort ",
     imageTransport: "prompt-path",
     name: "Antigravity CLI",
     description: "Google Antigravity CLI (agy -p)",
@@ -133,7 +136,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     promptTransport: "arg",
     supportsModelFlag: true,
     supportsAutoApprove: true,
-    docsHint: "agy --output-format text -p='<prompt>'"
+    docsHint: "agy --output-format stream-json -p='<prompt>'"
   },
   {
     id: "gemini",
@@ -171,6 +174,8 @@ export const localCliPresets: readonly LocalCliPreset[] = [
   },
   {
     id: "dsh",
+    streamProtocol: "dsh",
+    supportsSessionResume: true,
     imageTransport: "prompt-path",
     readOnlyArgs: "--permission-mode read-only --approval-policy never",
     name: "DeepSeek Harness (dsh)",
@@ -199,6 +204,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
   },
   {
     id: "trae",
+    effortArgPrefix: "-c model_reasoning_effort=",
     imageTransport: "--image",
     readOnlyArgs: "--sandbox read-only",
     name: "TRAE CLI",
@@ -358,6 +364,10 @@ export function buildLocalCliInvocation(
     case "pi":
     case "dsh": {
       const args = preset.id === "pi" ? ["--print", "--no-session"] : ["headless"];
+      if (preset.id === "dsh") {
+        if (streamJson && !extraArgs.includes("--json")) args.push("--json");
+        if (sessionId) args.push("--session-id", sessionId);
+      }
       if (preset.id === "pi" && model) {
         args.push("--model", model);
       }
@@ -462,7 +472,8 @@ export function buildLocalCliInvocation(
     }
 
     case "agy": {
-      const args = ["--output-format", "text"];
+      const args = ["--output-format", streamJson ? "stream-json" : "text"];
+      if (sessionId) args.push("--conversation", sessionId);
 
       if (permissionMode === "auto-approve") {
         args.push("--dangerously-skip-permissions");

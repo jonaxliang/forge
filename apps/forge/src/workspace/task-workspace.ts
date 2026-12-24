@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
@@ -36,6 +36,43 @@ export async function gitTreeIfAvailable(path: string) {
     await git(path, ["rev-parse", "--verify", "HEAD"]);
   } catch { return undefined; }
   return workspaceTree(path);
+}
+
+async function singleFile(path: string, name: string) {
+  const entries = await readdir(path);
+  if (entries.length !== 1 || entries[0] !== name) return;
+  const file = join(path, name);
+  const info = await lstat(file);
+  if (!info.isFile() || info.size > 200_000) return;
+  return { text: await readFile(file, "utf8"), mode: info.mode };
+}
+
+function onlyRequestedNumber(before: string, after: string, goal: string) {
+  if (before === after || /[\0\uFFFD]/.test(before + after)) return false;
+  const values = after.match(/\d+/g) ?? [];
+  const old = before.match(/\d+/g) ?? [];
+  const changed = values.filter((value, i) => value !== old[i]);
+  return changed.length === 1 && old.length === values.length &&
+    before.replace(/\d+/g, "\0") === after.replace(/\d+/g, "\0") &&
+    (goal.match(/\d+/g) ?? []).some(n => n === changed[0]);
+}
+
+export async function adjustmentEvidence(path: string, name: string, goal: string) {
+  const tree = await gitTreeIfAvailable(path);
+  const file = tree ? undefined : await singleFile(path, name);
+  return async (current?: string) => {
+    if (tree && current) {
+      const { files, diff, truncated } = await acceptanceChanges(path, tree, current);
+      if (truncated || files.length !== 1 || files[0] !== name || /^(old mode|new mode|Binary files)/m.test(diff)) return false;
+      const lines = diff.split("\n");
+      const old = lines.filter(line => /^-(?!-- )/.test(line));
+      const next = lines.filter(line => /^\+(?!\+\+ )/.test(line));
+      return old.length === 1 && next.length === 1 && onlyRequestedNumber(old[0]!.slice(1), next[0]!.slice(1), goal);
+    }
+    if (!file || current) return false;
+    const next = await singleFile(path, name);
+    return Boolean(next && file.mode === next.mode && onlyRequestedNumber(file.text, next.text, goal));
+  };
 }
 
 export async function workspaceTree(path: string) {

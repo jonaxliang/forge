@@ -53,6 +53,13 @@ describe("Requirements", () => {
     expect(pageMarkup).toContain("All Requirements");
     expect(pageMarkup).toContain("<h3>Requirements page</h3>");
     expect(pageMarkup).toContain("Build the requirements page.");
+    const ordered = renderToStaticMarkup(
+      <App initialPage="requirements" initialProjects={projects} initialRequirements={[
+        { ...requirements[0]!, updatedAt: "2026-06-16T00:00:00.000Z" },
+        { ...requirements[0]!, id: "new", title: "Newest goal", createdAt: "2026-06-15T00:00:00.000Z" }
+      ]} />
+    );
+    expect(ordered).toMatch(/<h3>Newest goal<\/h3>[\s\S]*<h3>Requirements page<\/h3>/);
     expect(pageMarkup).toContain("Edit");
     expect(pageMarkup).toContain("Delete");
     expect(pageMarkup).not.toContain(

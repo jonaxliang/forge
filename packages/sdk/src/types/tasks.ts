@@ -40,6 +40,14 @@ export type TaskMode = "workflow" | "direct";
 
 export type TaskStrategy = "quick" | "plan" | "loop" | "pair" | "analysis";
 export type TaskExecution = TaskEnvironment & {
+  reviewAfterRepair?: boolean;
+  implementation?: { isolated: boolean; commands: string[] };
+  decisions?: string[];
+  findings?: {
+    id: string; priority: "P0" | "P1" | "P2"; title: string;
+    sourceRun: string; status: "open" | "reported" | "resolved"; evidence?: string; lastRun?: string;
+  }[];
+  selectedFindings?: string[];
   parentId?: string;
   context?: { user: string; assistant: string }[];
   verifiedTree?: string;
@@ -62,6 +70,7 @@ export type Task = {
   title: string;
   body: string;
   dependsOn: string[];
+  orderOnly?: string[];
   executorType: ExecutorType;
   localCliPreset?: string | null;
   executorLabel: string;
@@ -79,6 +88,8 @@ export type Task = {
 type CollaboratorInput = Omit<TaskCollaborator, "id" | "label"> & { id?: string; label?: string };
 
 export type CreateDirectTaskRequest = TaskEnvironment & {
+  automatic?: boolean;
+  baselineTaskId?: string;
   strategy?: TaskStrategy;
   isolated?: boolean;
   projectId?: string | null;
@@ -92,6 +103,7 @@ export type CreateDirectTaskRequest = TaskEnvironment & {
 };
 
 export type UpdateDirectTaskRequest = Partial<{
+  decisions: string[];
   title: string;
   body: string;
   executorType: ExecutorType;
@@ -102,6 +114,7 @@ export type UpdateDirectTaskRequest = Partial<{
 }>;
 
 export type RunDirectTaskRequest = {
+  phase?: { action: "implement" | "inspect"; runId: string; ids?: string[] };
   executorType?: ExecutorType;
   localCliPreset?: string | null;
   collaborationMode?: TaskCollaborationMode;

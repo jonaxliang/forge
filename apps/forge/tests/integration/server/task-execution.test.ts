@@ -30,6 +30,161 @@ async function setup(app: ReturnType<typeof createApp>, options = {}, workspaceP
 }
 
 describe("Direct task execution", () => {
+  it.for(["exact", "extra", "retry", "manual", "unknown", "wrong", "no-check"])(
+    "reviews a checked numeric edit only with insufficient first-pass evidence or an explicit gate (%s)",
+    async (scenario, { onTestFinished }) => {
+      const root = await mkdtemp(join(tmpdir(), "forge-evidence-"));
+      onTestFinished(() => rm(root, { recursive: true, force: true }));
+      const file = join(root, "options.ts");
+      if (scenario !== "unknown") await writeFile(file, "const limit = 4;");
+      const review = vi.fn(async () => ({ passed: true, summary: "ok", failedCriteria: [], feedback: "" }));
+      const execute = vi.fn(async () => {
+        await writeFile(file, scenario === "wrong" ? "const limit = 7;" : "const limit = 6;");
+        if (scenario === "extra") await writeFile(join(root, "other.ts"), "unexpected");
+        return "done";
+      });
+      const app = createApp({ exitEvaluator: review, taskWorkflowNodeExecutor: execute,
+        verifyCommandRunner: async () => {
+          const passed = scenario !== "retry" || execute.mock.calls.length > 1;
+          return [{ command: "npm test", exitCode: passed ? 0 : 1, durationMs: 1, passed, stdout: "", stderr: "" }];
+        }
+      });
+      await app.request("/api/execution-settings", { method: "PATCH", body: JSON.stringify({ dynamicStrategy: true }) });
+      const task = await setup(app, { body: "Set the count limit to 6 in options.ts", verifyCommands: ["npm test"],
+        ...(scenario === "manual" ? { strategy: "loop" } : {}) }, root);
+      expect((await task.run(scenario === "no-check" ? { verifyCommands: [] } : {})).status).toBe(201);
+      await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"), { timeout: 5000 });
+      expect(review).toHaveBeenCalledTimes(scenario === "exact" ? 0 : 1);
+      expect(execute).toHaveBeenCalledTimes(scenario === "retry" ? 2 : 1);
+    }
+  );
+
+  it("resumes dsh for the same task without sending the previous conversation again", async ({ onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), "forge-resume-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const invoke = vi.fn(async () => ({
+      command: "dsh", args: [], sessionId: "s", stdout: "Result", stderr: "", durationMs: 1, exitCode: 0
+    }));
+    const task = await setup(createApp({ localCliExecutor: invoke }), { localCliPreset: "dsh", strategy: "quick" }, root);
+    for (const feedback of [undefined, "Continue"]) {
+      expect((await task.run({ feedback })).status).toBe(201);
+      await vi.waitFor(async () => expect((await task.runs()).at(-1)?.workflowRun.status).toBe("succeeded"));
+    }
+    expect(invoke).toHaveBeenLastCalledWith(expect.objectContaining({
+      presetId: "dsh", sessionId: "s", streamJson: true, prompt: "Continue"
+    }));
+  });
+  it("streams and resumes agy only within a writable session and does not use plan mode as a sandbox", async ({ onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), "forge-agy-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const invoke = vi.fn(async () => ({
+      command: "agy", args: [], sessionId: "conversation-1", stdout: "result", stderr: "", durationMs: 2, exitCode: 0
+    }));
+    const task = await setup(createApp({ localCliExecutor: invoke }), { localCliPreset: "agy", strategy: "quick" }, root);
+    for (const feedback of [undefined, "More"]) {
+      expect((await task.run({ feedback })).status).toBe(201);
+      await vi.waitFor(async () => expect((await task.runs()).at(-1)?.workflowRun.status).toBe("succeeded"));
+    }
+    expect(invoke).toHaveBeenLastCalledWith(expect.objectContaining({
+      presetId: "agy", sessionId: "conversation-1", streamJson: true, prompt: "More"
+    }));
+    const runId = (await task.runs()).at(-1).workflowRun.id;
+    expect((await task.run({ feedback: "Inspect", phase: { action: "inspect", runId } })).status).toBe(400);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it("takes selected findings from inspection to implementation and recheck without accepting them", async ({ onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), "forge-inspect-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const prompts: string[] = [];
+    const replies = ["- [P0] Empty list crashes\n- [P1] Filter loses focus", "- [DONE F1] Added guard\n- [DONE F2] ignored",
+      "- [RESOLVED F1] Guard present\n- [P1] Filter loses focus"];
+    const verify = vi.fn(async () => [{ command: "check", durationMs: 1, passed: true, exitCode: 0, stdout: "", stderr: "" }]);
+    const app = createApp({ verifyCommandRunner: verify, taskWorkflowNodeExecutor: async ({ node }) => {
+      prompts.push(node.instruction!.text);
+      return replies.shift()!;
+    } });
+    const task = await setup(app, { strategy: "analysis", verifyCommands: ["check"] }, root);
+    const read = async () => (await (await app.request("/api/tasks")).json()).tasks[0];
+    const complete = async (input = {}) => {
+      const response = await task.run(input);
+      expect(response.status).toBe(201);
+      await vi.waitFor(async () => expect((await read()).status).toBe("pending_acceptance"), { timeout: 5000 });
+      return (await response.json()).workflowRun.id;
+    };
+    const runId = await complete();
+    expect(verify).not.toHaveBeenCalled();
+    expect((await app.request(task.path, { method: "PATCH", body: JSON.stringify({ decisions: ["Keep keyboard navigation"] }) })).status).toBe(200);
+    const phase = { action: "implement", runId, ids: ["F1"] };
+    expect((await task.run({ feedback: "go", phase: { ...phase, ids: ["F9"] } })).status).toBe(400);
+    const next = await complete({ feedback: "go", phase, localCliPreset: "agy", executorType: "local-cli" });
+    expect(prompts[1]).toContain("ONLY these finding IDs: F1");
+    expect(prompts[1]).toContain("Keep keyboard navigation");
+    expect(prompts[1]).not.toContain("Analyze only");
+    expect((await read()).execution.findings).toMatchObject([{ status: "reported" }, { status: "open" }]);
+    expect((await read()).execution.selectedFindings).toBeUndefined();
+    expect((await task.run({ feedback: "go", phase })).status).toBe(409);
+    await complete({ feedback: "inspect", phase: { action: "inspect", runId: next } });
+    expect(prompts[2]).toContain("Analyze only");
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect((await read()).execution.findings).toMatchObject([{ status: "resolved", sourceRun: runId }, { status: "open" }]);
+    const source = await read();
+    const compare = (projectId: string) => app.request("/api/tasks", {
+      method: "POST", body: JSON.stringify({ projectId, strategy: "analysis", title: "Compare",
+        body: "Inspect", baselineTaskId: source.id, executorType: "local-cli", localCliPreset: "codex" })
+    });
+    const comparison = await compare(source.projectId);
+    expect(comparison.status).toBe(201);
+    const { task: fresh } = await comparison.json();
+    expect(fresh.execution.findings).toEqual(source.execution.findings);
+    expect(fresh.execution.decisions).toBeUndefined();
+    expect(fresh.execution.selectedFindings).toBeUndefined();
+    expect((await compare("another-project")).status).toBe(400);
+  });
+  it.for([["permission denied", 1], ["spawn tool ENOENT", 1], ["TS2322 mismatch", 2]] as const)(
+    "limits automatic repairs for %s", async ([message, count], { onTestFinished }) => {
+      const directory = await mkdtemp(join(tmpdir(), "forge-repair-check-"));
+      onTestFinished(() => rm(directory, { recursive: true, force: true }));
+      const attempts: Array<string | null | undefined> = [];
+      const task = await setup(createApp({
+        taskWorkflowNodeExecutor: async ({ retryContext }) => {
+          attempts.push(retryContext);
+          return { output: "result" };
+        },
+        verifyCommandRunner: async () => [{ command: "check", durationMs: 1, passed: false, exitCode: 1,
+          stdout: "", stderr: message + " in " + attempts.length + "ms" }]
+      }), { verifyCommands: ["check"] }, directory);
+      expect((await task.run({ maxRetries: 4 })).status).toBe(201);
+      await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("failed"), { timeout: 5000 });
+      expect(attempts).toHaveLength(count);
+      const [{ nodeRuns }] = await task.runs();
+      expect(nodeRuns[0].status).toBe("blocked");
+      if (count === 2) {
+        expect(attempts[1]).toContain("type mismatch");
+        expect(nodeRuns[0].errorMessage).toContain("repeated failure");
+      }
+    }
+  );
+
+  it("keeps the goal and latest feedback while bounding repeated assistant history", async () => {
+    const prompts: string[] = [];
+    const app = createApp({ taskWorkflowNodeExecutor: async ({ node }) => {
+      prompts.push(node.instruction!.text);
+      return "START" + "x".repeat(5000) + "END";
+    } });
+    const task = await setup(app, { body: "Original goal" });
+    for (const feedback of [undefined, "Keep constraints", "Final request"]) {
+      expect((await task.run({ feedback })).status).toBe(201);
+      await vi.waitFor(async () => expect((await task.runs()).at(-1)?.workflowRun.status).toBe("succeeded"));
+    }
+    const last = prompts.at(-1)!;
+    expect(last.match(/START/g)).toHaveLength(1);
+    expect(last).toContain("END");
+    expect(last).toContain("Original goal");
+    expect(last).toContain("Keep constraints");
+    expect(last).toContain("Final request");
+    expect(last.length).toBeLessThan(4300);
+  });
+
   it("restores a deleted task with its original run history", async () => {
     const app = createApp({ taskWorkflowNodeExecutor: async () => ({ output: "done" }) });
     const { path, run, runs } = await setup(app);
@@ -69,7 +224,7 @@ describe("Direct task execution", () => {
     const task = await setup(app, { body: "修改按钮文案", collaborationMode: "smart",
       collaborators: team, verifyCommands: ["check"] }, directory);
     expect((await task.run()).status).toBe(201);
-    await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"));
+    await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"), { timeout: 5000 });
     expect(calls).toEqual(["test-fast", "test-standard"]);
     const [{ nodeRuns }] = await task.runs();
     expect(nodeRuns).toHaveLength(1);
@@ -77,6 +232,37 @@ describe("Direct task execution", () => {
     expect(nodeRuns[0].trace).toContainEqual(expect.objectContaining({
       id: "routing:2", detail: expect.stringContaining("verification failed")
     }));
+  });
+
+  it("resumes only the same executor for repair, falls back on session loss and accounts for review", async ({ onTestFinished }) => {
+    const directory = await mkdtemp(join(tmpdir(), "forge-repair-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const prompts: string[] = [];
+    let checks = 0;
+    const app = createApp({
+      localCliExecutor: async ({ prompt, sessionId, systemPrompt }) => {
+        prompts.push(prompt);
+        if (sessionId) throw new Error("session not found");
+        const review = systemPrompt?.includes("Workflow Evaluator");
+        return { args: [], command: "codex", durationMs: 1, exitCode: 0, stderr: "", sessionId: "same",
+          stdout: review ? '{"passed":true,"summary":"ok"}' : "done",
+          trace: [{ id: "usage", kind: "status", status: "succeeded", title: "Tokens",
+            usage: { total: review ? 3 : 10, costUsd: 0.125 } }] };
+      },
+      verifyCommandRunner: async () => [{ command: "check", durationMs: 1, passed: ++checks > 1,
+        stdout: "", stderr: "missed assertion", exitCode: checks > 1 ? 0 : 1 }]
+    });
+    const task = await setup(app, { body: "Fix the sidebar", strategy: "loop", verifyCommands: ["check"] }, directory);
+    expect((await task.run()).status).toBe(201);
+    await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"));
+    expect(prompts).toHaveLength(4);
+    expect(prompts[1]).toContain("missed assertion");
+    expect(prompts[1]).not.toContain("Fix the sidebar");
+    expect(prompts[2]).toContain("Fix the sidebar");
+    expect(prompts[2]).toContain("missed assertion");
+    expect(await (await app.request("/api/analytics")).json()).toMatchObject({
+      tasks: [{ status: "pending_acceptance", delivery: { tokens: 23, costUsd: 0.375, retries: 1 } }]
+    });
   });
 
   it("retries missing verification evidence and blocks on a mismatched command", async ({ onTestFinished }) => {

@@ -10,7 +10,7 @@ import {
   getRequirementClarificationPrompt
 } from "../features/requirements/planning";
 import { RequirementDetails } from "../features/requirements/RequirementDetails";
-import { getRequirementUnfinishedTaskCount } from "../features/tasks";
+import { getRequirementUnfinishedTaskCount, groupTasksByRequirement } from "../features/tasks";
 import type { Workbench } from "./useWorkbench";
 import { requirementControls } from "./requirementControls";
 
@@ -72,6 +72,9 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
     sync: { handleNavigatePage }
   } = workbench;
   const { renderRequirementActions, renderDecompositionResultEditor } = requirementControls(workbench);
+  const tasksByRequirement = groupTasksByRequirement(projectTasks);
+  const newestFirst = [...projectRequirements].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const snapshots = new Map(workbench.templates.snapshots.map(file => [file.id, file]));
   const editableRequirementList =
     projectRequirements.length === 0 ? (
       <MascotEmptyState
@@ -81,11 +84,10 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
       />
     ) : (
       <div className="requirements-management-list">
-        {projectRequirements.map((requirement) => {
+        {newestFirst.map((requirement) => {
           const isEditingRequirement = editingRequirementId === requirement.id;
-          const linkedTasks = projectTasks.filter(
-            (task) => task.requirementId === requirement.id
-          );
+          const linkedTasks = tasksByRequirement.get(requirement.id) ?? [];
+          const snapshot = snapshots.get(requirement.workflowFileId ?? "");
           const loopActive = (requirement.workflowMode || requirement.autoLoop) &&
             (requirement.loopStatus === "running" || requirement.loopStatus === "waiting_human");
           const canStart = !loopActive && canPlanRequirementStatus(requirement.status) && !linkedTasks.length;
@@ -259,9 +261,8 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                 <>
                   <div className="requirement-heading">
                     <h3>{requirement.title}</h3>
-                    {requirement.workflowMode && <p>{t.workbench[requirement.workflowMode]} {workbench.templates.snapshots
-                      .filter(file => file.id === requirement.workflowFileId)
-                      .map(file => parseWorkflowDefinition(file.definition)?.nodes.map(node => node.id).join(" → "))}</p>}
+                    {requirement.workflowMode && <p>{t.workbench[requirement.workflowMode]} {snapshot &&
+                      parseWorkflowDefinition(snapshot.definition)?.nodes.map(node => node.id).join(" → ")}</p>}
                     {statusBadge}
                     {(requirement.errorMessage || requirement.body !== requirement.title) &&
                       <p>{requirement.errorMessage ?? requirement.body}</p>}

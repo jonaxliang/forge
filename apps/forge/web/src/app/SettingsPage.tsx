@@ -1,9 +1,11 @@
+import { useState } from "react";
+import { userError } from "../shared/user-error";
 import { RequirementTrash, TaskTrash } from "../features/settings/TaskTrash";
 import { ModelConfigSettingsPanel } from "../features/settings/ModelConfigSettingsPanel";
 import { ProjectIntegrationsPanel } from "../features/integrations/ProjectIntegrationsPanel";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
 import { useTabIndicator } from "../shared/components/Motion";
-import { ForgeButton, ForgeForm, ForgeInput, ForgeSelect } from "@forge/ui";
+import { ForgeAlert, ForgeButton, ForgeForm, ForgeInput, ForgeSelect } from "@forge/ui";
 import { AnalyticsPanel } from "../features/settings/AnalyticsPanel";
 import { SkillLibrary } from "../features/settings/SkillLibrary";
 import { supportedLocales, type Locale } from "../i18n";
@@ -18,7 +20,7 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
       localClis, isDetectingLocalClis, settingsStatus, setSettingsStatus
     },
     navigation: {
-      activeSettingsSection, setActiveSettingsSection, settingsRef, setActiveWorkbenchAction, locale,
+      activeSettingsSection, settingsRef, setActiveWorkbenchAction, locale,
       t
     },
     projects: {
@@ -27,11 +29,15 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
     },
     templates: { workflowFiles },
     sync: {
-      refreshLocalClis, refreshWorkspaceAfterIntegration, handleChangeLocale,
+      refreshLocalClis, refreshWorkspaceAfterIntegration, handleChangeLocale, handleNavigatePage,
       handleExecutionSettingsUpdated
     },
-    projectActions: { handleSaveProjectName }
+    projectActions: { handleRenameProjectById }
   } = workbench;
+  const [rename, setRename] = useState<{ id: string; busy: boolean; error?: string }>();
+  const feedback = rename?.id === selectedProjectId ? rename : undefined;
+  const name = editedProjectName.trim();
+  const canSave = selectedProject && name && name !== selectedProject.name && !feedback?.busy;
 
   return (
     <section className="settings-page" aria-labelledby="settings-heading">
@@ -50,7 +56,7 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
               <ForgeButton key={section} variant="ghost" className="settings-nav-item"
                 aria-controls={`settings-${section}`} aria-pressed={activeSettingsSection === section}
                 leadingIcon={<WorkspaceIcon name={icon} />}
-                onClick={() => setActiveSettingsSection(section)}>
+                onClick={() => handleNavigatePage("settings", undefined, section)}>
                 {label}
                 {activeSettingsSection === section && indicator}
               </ForgeButton>
@@ -73,7 +79,18 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
               </div>
               <ForgeForm
                 className="preference-row"
-                onSubmit={handleSaveProjectName}
+                onSubmit={async event => {
+                  event.preventDefault();
+                  if (!canSave) return;
+                  const id = selectedProjectId;
+                  setRename({ id, busy: true });
+                  try {
+                    await handleRenameProjectById(id, name);
+                    setRename({ id, busy: false });
+                  } catch (error) {
+                    setRename({ id, busy: false, error: userError(error, locale, t.status.settingsSaveFailed) });
+                  }
+                }}
               >
                 <div className="preference-copy">
                   <WorkspaceIcon name="folder" />
@@ -86,10 +103,11 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
                   <ForgeInput
                     id="settings-project-name"
                     aria-describedby="project-name-help"
-                    disabled={!selectedProjectId}
-                    onChange={(event) =>
-                      setEditedProjectName(event.target.value)
-                    }
+                    disabled={!selectedProject || feedback?.busy}
+                    onChange={event => {
+                      setRename(undefined);
+                      setEditedProjectName(event.target.value);
+                    }}
                     required
                     type="text"
                     value={editedProjectName}
@@ -98,10 +116,13 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
                     <ForgeButton onClick={() => setActiveWorkbenchAction("projects")}>
                       {t.workbench.manageAllProjects}
                     </ForgeButton>
-                    <ForgeButton variant="ember" disabled={!selectedProjectId} type="submit">
-                      {t.settings.saveProjectName}
+                    <ForgeButton variant="ember" disabled={!canSave} type="submit">
+                      {feedback?.busy ? t.status.savingSettings : t.settings.saveProjectName}
                     </ForgeButton>
                   </div>
+                  {feedback && !feedback.busy && <ForgeAlert tone={feedback.error ? "danger" : "success"}>
+                    {feedback.error ?? t.status.settingsSaved}
+                  </ForgeAlert>}
                 </div>
               </ForgeForm>
               <div className="preference-row">

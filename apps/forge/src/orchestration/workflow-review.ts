@@ -1,6 +1,17 @@
 import type { NodeRun } from "@forge/db";
 import type { TaskWorkflowRunnerInput, RetryFailedNodeRunInput, ReviewNodeRunInput } from "./workflow-runner-types.js";
 
+function retainedAttempts(node: NodeRun) {
+  const trace = [...(node.trace ?? [])];
+  const seen = new Set(trace.map(item => /^attempt:(\d+):/.exec(item.id)?.[1]));
+  for (let attempt = 1; attempt <= node.attemptCount; attempt++) {
+    if (!seen.has(String(attempt))) trace.push({
+      id: "attempt:" + attempt + ":unknown", kind: "status", status: "failed", title: "Usage unavailable"
+    });
+  }
+  return trace;
+}
+
 export function createReviewActions({ tasks, workflowRuns }: Pick<TaskWorkflowRunnerInput, "tasks" | "workflowRuns">) {
   async function prepareRetry(input: RetryFailedNodeRunInput) {
     const currentNodeRuns = await workflowRuns.listNodeRuns(input.workflowRun.id);
@@ -39,6 +50,7 @@ export function createReviewActions({ tasks, workflowRuns }: Pick<TaskWorkflowRu
       if (retryNodeIds.has(nodeRun.nodeId)) {
         await workflowRuns.updateNodeRunStatus({
           attemptCount: 0,
+          trace: retainedAttempts(nodeRun),
           errorMessage: null,
           finishedAt: null,
           id: nodeRun.id,
@@ -102,6 +114,7 @@ export function createReviewActions({ tasks, workflowRuns }: Pick<TaskWorkflowRu
 
       await workflowRuns.updateNodeRunStatus({
         attemptCount: 0,
+        trace: retainedAttempts(nodeRun),
         errorMessage: null,
         finishedAt: null,
         id: nodeRun.id,

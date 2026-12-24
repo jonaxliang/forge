@@ -211,6 +211,48 @@ export type SkillRepository = {
   updateSkill(id: string, input: UpdateSkillInput): Promise<Skill>;
 };
 
+export type ExtensionRegistrationKind = "mcp" | "plugin";
+
+export type ExtensionRegistration = {
+  id: string;
+  projectId: string;
+  kind: ExtensionRegistrationKind;
+  name: string;
+  url: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateExtensionRegistrationInput = {
+  projectId: string;
+  kind: ExtensionRegistrationKind;
+  name: string;
+  url: string;
+  description?: string;
+};
+
+export type UpdateExtensionRegistrationInput = {
+  name?: string;
+  url?: string;
+  description?: string;
+};
+
+export type ExtensionRegistrationRepository = {
+  createRegistration(
+    input: CreateExtensionRegistrationInput
+  ): Promise<ExtensionRegistration>;
+  deleteRegistration(id: string): Promise<void>;
+  listRegistrations(
+    projectId: string,
+    kind?: ExtensionRegistrationKind
+  ): Promise<ExtensionRegistration[]>;
+  updateRegistration(
+    id: string,
+    input: UpdateExtensionRegistrationInput
+  ): Promise<ExtensionRegistration>;
+};
+
 export type ModelConfig = {
   id: string;
   name: string;
@@ -269,6 +311,7 @@ export type ExecutionSettings = {
   localCliModel: string;
   localCliPermissionMode: LocalCliPermissionMode;
   nodeTimeoutSeconds: number;
+  dynamicStrategy: boolean;
   maxWorkflowDurationSeconds: number;
   modelProvider: ModelProviderKind;
   modelBaseUrl: string;
@@ -294,6 +337,7 @@ export type UpdateExecutionSettingsInput = Partial<
     | "modelName"
     | "modelProvider"
     | "nodeTimeoutSeconds"
+    | "dynamicStrategy"
   >
 >;
 
@@ -380,6 +424,7 @@ export type DecompositionResultItem = {
   body: string;
   sortOrder: number;
   dependsOn: string[];
+  orderOnly?: string[];
   executorType: ExecutorType;
   executorLabel: string;
 };
@@ -458,6 +503,14 @@ export type TaskCollaborator = {
 
 export type TaskStrategy = "quick" | "plan" | "loop" | "pair" | "analysis";
 export type TaskExecution = TaskEnvironment & {
+  reviewAfterRepair?: boolean;
+  implementation?: { isolated: boolean; commands: string[] };
+  decisions?: string[];
+  findings?: {
+    id: string; priority: "P0" | "P1" | "P2"; title: string;
+    sourceRun: string; status: "open" | "reported" | "resolved"; evidence?: string; lastRun?: string;
+  }[];
+  selectedFindings?: string[];
   parentId?: string;
   context?: { user: string; assistant: string }[];
   verifiedTree?: string;
@@ -480,6 +533,7 @@ export type Task = {
   title: string;
   body: string;
   dependsOn: string[];
+  orderOnly?: string[];
   executorType: ExecutorType;
   localCliPreset?: string | null;
   executorLabel: string;
@@ -564,7 +618,7 @@ export type WorkflowRun = {
 };
 
 export type NodeRunTraceItem = {
-  usage?: { total: number; model?: string };
+  usage?: { total: number; model?: string; costUsd?: number };
   id: string;
   kind: "tool_call" | "command" | "file_change" | "reasoning" | "status";
   title: string;
@@ -636,6 +690,10 @@ export type WorkflowRunRepository = {
   >;
   getWorkflowRun(id: string): Promise<WorkflowRun | null>;
   listLatestWorkflowRuns(taskIds: string[]): Promise<WorkflowRunWithNodes[]>;
+  listDeliveryMetrics(taskIds: string[]): Promise<Map<string, {
+    runs: number; attempts: number; retries: number; lastFinishedAt: string | null;
+    tokens: number | null; costUsd: number | null;
+  }>>;
   listNodeUsage(since: string): Promise<Array<{
     taskId: string; at: string; total: number; model?: string;
   }>>;

@@ -441,6 +441,25 @@ test("navigation, task and dialog controls stay in place on hover", async t => {
   await assertStableHover(page.getByRole("button", { name: "New Requirement", exact: true }));
 });
 
+test("primary actions highlight once on keyboard focus or hover and respect reduced motion", async t => {
+  const { open } = await setupWorkspace(t);
+  const page = await open("/tasks", 1400);
+  const action = page.getByTestId("new-task-button");
+  const sheen = () => action.evaluate(el => {
+    const style = getComputedStyle(el, "::after");
+    return style.content !== "none" && style.animationName !== "none" && style.animationIterationCount === "1";
+  });
+  assert.equal(await sheen(), false);
+  await action.focus();
+  assert.equal(await sheen(), true);
+  await page.keyboard.press("Tab");
+  assert.equal(await sheen(), false);
+  await action.hover();
+  assert.equal(await sheen(), true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await sheen(), false);
+});
+
 test("saved smart workflows offer preview or execution with human acceptance", async t => {
   const { context, open, project, errors } = await setupWorkspace(t);
   const response = await context.request.post("/api/requirements", {
@@ -643,6 +662,116 @@ test("an explicit CLI path stays selectable when automatic discovery misses the 
   assert.ok(await pills.getByRole("button", { name: /Missing CLI/ }).isDisabled());
 });
 
+test("task composer respects the project executor and reveals new threads outside the current search", async t => {
+  const { context, open, errors } = await setupWorkspace(t, ["codex"]);
+  await context.request.patch("/api/execution-settings", { data: { modelApiKey: "test-key" } });
+  await context.route("**/api/execution-settings", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    Object.assign(body.executionSettings, {
+      defaultModelConfigId: "cli", defaultExecutorType: "local-cli",
+      modelName: "Project API",
+      modelConfigs: [{ id: "cli", name: "CLI choice", kind: "local-cli", localCliPreset: "codex" }]
+    });
+    await route.fulfill({ response, json: body });
+  });
+  const page = await open("/tasks", 320);
+  const picker = page.getByTestId("agent-picker");
+  await picker.getByText(/Project API/).waitFor();
+  const search = page.getByLabel("Search tasks");
+  await search.fill("Something else");
+  await page.getByLabel("Task prompt").fill("Library hours");
+  const queued = page.waitForResponse(response => response.url().endsWith("/api/tasks") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Queue", exact: true }).click();
+  assert.equal((await queued).status(), 201);
+  const row = page.locator(".thread-row").filter({ hasText: "Library hours" });
+  await row.waitFor();
+  assert.equal(await search.inputValue(), "");
+  await page.getByText(/Select Run to start/).waitFor();
+  const requests = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/git/status")) requests.push(request.method());
+  });
+  await page.getByTestId("new-task-button").click();
+  await picker.getByText(/Project API/).waitFor();
+  await row.locator(".codex-thread-item").click();
+  await page.getByTestId("task-chat-composer").waitFor();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.ok(await page.getByLabel("Send message").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  assert.deepEqual(requests, []);
+  await page.getByTestId("new-task-button").click();
+  await page.getByLabel("Task prompt").fill("Review opening hours");
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/tasks/*/run", async route => {
+    await pending;
+    await route.fulfill({ status: 409, json: { error: "Direct task run failed" } });
+  });
+  const start = page.waitForRequest("**/api/tasks/*/run");
+  const run = page.getByRole("button", { name: "Run", exact: true });
+  await run.click();
+  await start;
+  try {
+    assert.ok(await page.locator(".codex-thread-header").getByRole("button", { name: "Run" }).isDisabled());
+    assert.ok(await page.locator(".codex-batch-run-btn").isDisabled());
+  } finally { release(); }
+  await page.getByText(/Task created, but execution failed/).waitFor();
+  assert.ok(await run.isEnabled());
+  assert.deepEqual(errors, []);
+});
+
+test("project inspection carries selected findings and decisions through implementation and recheck", async t => {
+  const calls = [];
+  const replies = ["- [P0] Missing guard\n- [P1] Focus lost", "- [DONE F1] Added guard", "- [RESOLVED F1] Guard present"];
+  const { open, context, project, errors } = await setupWorkspace(t, ["codex"], undefined, async input => {
+    calls.push(input);
+    return { stdout: replies.shift() };
+  });
+  const workspacePath = await mkdtemp(join(tmpdir(), "forge-test-workspace-"));
+  t.after(() => rm(workspacePath, { recursive: true, force: true }));
+  assert.ok((await context.request.patch("/api/projects/" + project.id, {
+    data: { workspacePath, defaultExecutorType: "local-cli", defaultLocalCliPreset: "codex" }
+  })).ok());
+  const page = await open("/tasks", 1400);
+  await page.getByTestId("agent-picker").click();
+  const dialog = page.getByRole("dialog", { name: "Models and collaboration" });
+  await dialog.getByRole("button", { name: "Solo", exact: true }).click();
+  await dialog.getByRole("group", { name: "Select Models" }).getByRole("button", { name: /codex/i }).first().click();
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await page.getByRole("button", { name: "Inspect project" }).click();
+  await page.getByLabel("Task prompt").press("Control+Enter");
+  const list = page.locator(".task-worklist");
+  await list.getByText("Pinned decisions").click();
+  await list.getByLabel("Task decisions").fill("Keep the public API");
+  await list.getByRole("button", { name: "Save decisions" }).click();
+  await list.getByText(/1 decisions/).waitFor();
+  const chat = page.getByLabel("Send message");
+  await chat.fill("Implement all");
+  await chat.press("Enter");
+  const confirm = page.getByRole("dialog", { name: "Choose implementation scope" });
+  await confirm.getByText("Implement selected (2)").waitFor();
+  await page.keyboard.press("Escape");
+  await confirm.waitFor({ state: "detached" });
+  assert.equal(calls.length, 1);
+  assert.equal(await chat.inputValue(), "Implement all");
+  await chat.fill("");
+  await list.getByText("Select P0").click();
+  await list.getByText("Implement selected (1)").click();
+  await list.getByText(/Needs recheck/).waitFor();
+  await page.setViewportSize({ width: 320, height: 850 });
+  await list.getByRole("button", { name: "Recheck" }).click();
+  await list.getByText(/Rechecked/).waitFor();
+  await page.reload();
+  await list.getByText(/Guard present/).waitFor();
+  assert.ok(await list.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  assert.match(calls[0].extraArgs, /read-only/);
+  assert.match(calls[1].prompt, /Keep the public API/);
+  assert.match(calls[1].prompt, /ONLY these finding IDs: F1\./);
+  assert.match(calls[2].extraArgs, /read-only/);
+  assert.deepEqual(errors, []);
+});
+
 test("pasted task images reach the executor and survive follow-up and reload", async t => {
   const calls = [];
   const { open, context, project, errors } = await setupWorkspace(t, ["trae"], undefined, async input => {
@@ -685,6 +814,7 @@ test("pasted task images reach the executor and survive follow-up and reload", a
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await chat.press("Enter");
   await page.getByText(/resend the saved image/).first().waitFor();
+  assert.ok(await chat.evaluate(el => el === document.activeElement));
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await page.getByText("Image received 3", { exact: true }).first().waitFor();
   assert.equal(calls[2].presetId, "trae");
@@ -693,6 +823,38 @@ test("pasted task images reach the executor and survive follow-up and reload", a
   await page.reload();
   await page.locator(".task-sent-image").nth(1).waitFor();
   await page.locator(".task-sent-image").evaluateAll(images => Promise.all(images.map(img => img.decode())));
+  assert.deepEqual(errors, []);
+});
+
+test("model defaults follow the selected CLI at both widths", async t => {
+  const { open, context, errors } = await setupWorkspace(t, ["codex", "claude"]);
+  const model = "example-" + "long".repeat(20);
+  await context.route("**/api/execution-settings", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    Object.assign(body.executionSettings, { defaultLocalCliPreset: "codex", localCliModel: model });
+    await route.fulfill({ response, json: body });
+  });
+  for (const width of [1400, 320]) {
+    const page = await open("/tasks", width);
+    const picker = page.getByTestId("agent-picker");
+    await picker.click();
+    const dialog = page.getByRole("dialog", { name: "Models and collaboration" });
+    await dialog.getByRole("button", { name: "Solo", exact: true }).click();
+    const choices = dialog.getByRole("group", { name: "Select Models" });
+    await choices.getByRole("button", { name: "codex", exact: true }).click();
+    const input = dialog.getByLabel("Model", { exact: true });
+    assert.equal(await input.inputValue(), "");
+    await dialog.getByText("Leave blank to use " + model).waitFor();
+    assert.ok(await dialog.locator(".agent-model").evaluate(el => el.scrollWidth <= el.clientWidth));
+    await choices.getByRole("button", { name: "claude", exact: true }).click();
+    await dialog.getByText(/Leave blank to let Claude Code choose/).waitFor();
+    assert.ok(!(await dialog.innerText()).includes(model));
+    await input.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await picker.evaluate(el => el === document.activeElement));
+    await page.close();
+  }
   assert.deepEqual(errors, []);
 });
 
@@ -752,20 +914,57 @@ test("smart collaboration reuses a CLI across tiers and restores the personal pr
 test("parallel development requires non-overlapping paths on a narrow screen", async t => {
   const { open, errors } = await setupWorkspace(t, ["codex", "claude"]);
   const page = await open("/tasks", 320);
+  await page.getByLabel("Task prompt").fill("Edit apps/web\nUpdate apps/server");
   await page.getByTestId("agent-picker").click();
   const dialog = page.getByRole("dialog", { name: "Models and collaboration" });
   await dialog.getByRole("button", { name: "Parallel", exact: true }).click();
   await dialog.getByLabel("Parallel method").selectOption("development");
   const paths = dialog.getByLabel(/Files or directories/);
   const apply = dialog.getByRole("button", { name: "Apply" });
+  assert.equal(await paths.first().inputValue(), "apps/web");
+  assert.equal(await paths.last().inputValue(), "apps/server");
+  assert.ok(await apply.isEnabled());
+  await paths.last().fill("");
   assert.ok(await apply.isDisabled());
   await paths.first().fill("web");
+  await paths.last().fill("WEB/src");
+  assert.ok(await apply.isDisabled());
   await paths.last().fill("web/src");
   assert.ok(await apply.isDisabled());
   await paths.last().fill("server");
   assert.ok(await apply.isEnabled());
   assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
   assert.ok(await dialog.locator(".codex-model-section").evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.deepEqual(errors, []);
+});
+
+test("TRAE recommendations preview the same roles and efforts that are queued", async t => {
+  const { open, context, project, errors } = await setupWorkspace(t, ["trae"]);
+  const workspacePath = await mkdtemp(join(tmpdir(), "forge-handoff-"));
+  t.after(() => rm(workspacePath, { recursive: true, force: true }));
+  await context.request.patch("/api/projects/" + project.id, { data: { workspacePath } });
+  for (const width of [1400, 320]) {
+    const page = await open("/tasks", width);
+    await page.getByLabel("Task prompt").fill("Add site-wide motion " + width);
+    await page.getByTestId("agent-picker").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText(/Plan \(read only\).*high.*Implement.*medium/).waitFor();
+    await dialog.getByRole("button", { name: "Thorough" }).click();
+    await dialog.getByRole("button", { name: "Use recommendation" }).click();
+    const preset = dialog.getByLabel("Handoff preset");
+    assert.equal(await preset.inputValue(), "full");
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await preset.selectOption("review");
+    assert.equal(await dialog.locator(".agent-member").count(), 2);
+    await preset.selectOption("full");
+    await dialog.getByRole("button", { name: "Apply" }).click();
+    const created = page.waitForResponse(r => r.url().endsWith("/api/tasks") && r.request().method() === "POST");
+    await page.getByRole("button", { name: "Queue", exact: true }).click();
+    const { task } = await (await created).json();
+    assert.deepEqual(task.collaborators.map(m => [m.duty, m.effort]), [["plan", "high"], ["execute", "medium"], ["review", "high"]]);
+    await context.request.delete("/api/tasks/" + task.id);
+    await page.close();
+  }
   assert.deepEqual(errors, []);
 });
 
@@ -810,7 +1009,11 @@ test("acceptance shows the latest document diff and requires renewed confirmatio
   });
   const { task } = await response.json();
   task.status = "pending_acceptance";
-  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks: [task] } }));
+  const snapshot = Promise.withResolvers();
+  await context.route("**/api/tasks", async route => {
+    await snapshot.promise;
+    await route.fulfill({ json: { tasks: [task] } });
+  });
   const revisions = [];
   await context.route("**/api/tasks/*/acceptance", route => {
     const revision = route.request().postDataJSON()?.reviewedRevision;
@@ -822,6 +1025,10 @@ test("acceptance shows the latest document diff and requires renewed confirmatio
     } } });
   });
   const page = await open("/tasks", 1400);
+  await page.getByText("Loading tasks…").waitFor();
+  snapshot.resolve();
+  await page.locator(".codex-thread-list").getByText("Update docs").waitFor();
+  assert.notEqual(new URL(page.url()).searchParams.get("task"), "new");
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Files changed after verification" });
   await dialog.getByText("docs/guide.md").waitFor();
@@ -907,19 +1114,211 @@ test("threads group by status and agent results can be inspected without losing 
   assert.deepEqual(errors, []);
 });
 
+test("settings keeps rename errors local and restores sections from history", async t => {
+  const { open, errors } = await setupWorkspace(t);
+  const page = await open("/settings", 320);
+  const name = page.locator("#settings-project-name");
+  const save = page.locator(".preference-actions button[type=submit]");
+  assert.ok(await save.isDisabled());
+  await name.fill("   ");
+  assert.ok(await save.isDisabled());
+  await page.route("**/api/projects/*", route => route.request().method() === "PATCH"
+    ? route.fulfill({ status: 409, json: { error: "Rename failed" } })
+    : route.continue());
+  await name.fill("TEST-测试项目-草稿");
+  await save.click();
+  await page.locator("#settings-basic").getByText("Rename failed").waitFor();
+  await page.locator('[aria-controls="settings-skills"]').click();
+  assert.equal(new URL(page.url()).search, "?section=skills");
+  assert.equal(await page.getByText("Rename failed").count(), 0);
+  await page.reload();
+  await page.locator("#settings-skills").waitFor();
+  await page.goBack();
+  await name.waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("settings imports, refreshes and confirms removal of a linked Skill", async t => {
+  const skillStorageRoot = await mkdtemp(join(tmpdir(), "forge-linked-skill-"));
+  t.after(() => rm(skillStorageRoot, { recursive: true, force: true }));
+  let version = 0;
+  const { open, errors } = await setupWorkspace(t, [], undefined, undefined, {
+    skillStorageRoot,
+    fetchSkillSource: async () => new Response(
+      `---\nname: linked-review\ndescription: Revision ${++version}\n---\n# Review`
+    )
+  });
+  const page = await open("/settings?section=skills", 320);
+  const dialog = page.getByRole("dialog");
+  const toolbar = page.locator(".skill-library-actions button");
+  await toolbar.last().click();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await toolbar.first().click();
+  await dialog.locator("input[type=url]").fill("https://raw.githubusercontent.com/acme/demo/main/SKILL.md");
+  await dialog.locator("button[type=submit]").click();
+  const row = page.locator(".skill-record").filter({ hasText: "linked-review" });
+  await row.getByText("Revision 1").waitFor();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await row.getByText("Copy URL").click();
+  await row.getByText("Copied", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+    "https://raw.githubusercontent.com/acme/demo/main/SKILL.md");
+  await row.getByText("Update from source").click();
+  await row.getByText("Revision 2").waitFor();
+  await row.getByText("View Skill").click();
+  await dialog.getByText("SKILL.md").click();
+  await dialog.locator("pre").waitFor();
+  await page.keyboard.press("Escape");
+  await row.getByText("Delete Skill").click();
+  await dialog.getByText("Cancel").click();
+  await row.getByText("Delete Skill").click();
+  await dialog.getByRole("button", { name: "Delete Skill" }).click();
+  await row.waitFor({ state: "detached" });
+  assert.equal(version, 2);
+  assert.deepEqual(errors, []);
+});
+
+test("extension registrations survive reload and stay in their category", async t => {
+  const { open, errors } = await setupWorkspace(t);
+  for (const [kind, width] of [["MCP", 320], ["Plugin", 1280]]) {
+    const page = await open("/settings?section=skills", width);
+    const panel = page.locator("#settings-skills");
+    const tab = panel.getByText(kind, { exact: true });
+    await tab.click();
+    const add = panel.getByRole("button", { name: "Add " + kind });
+    await add.click();
+    const dialog = page.getByRole("dialog");
+    const name = dialog.getByLabel("Name", { exact: true });
+    await name.fill("Example " + kind);
+    await dialog.locator("input[type=url]").fill("https://example.org/" + "long-path-".repeat(10));
+    await dialog.locator("button[type=submit]").click();
+    await panel.getByText("Example " + kind, { exact: true }).waitFor();
+    await page.reload();
+    await tab.click();
+    await panel.getByText("Example " + kind, { exact: true }).waitFor();
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await panel.getByRole("button", { name: "Edit", exact: true }).click();
+    await name.fill("Renamed " + kind);
+    await dialog.locator("button[type=submit]").click();
+    await panel.getByText("Renamed " + kind, { exact: true }).waitFor();
+    await panel.getByText(kind === "Plugin" ? "MCP" : "Plugin", { exact: true }).click();
+    await panel.getByText("Renamed " + kind).waitFor({ state: "detached" });
+    await tab.click();
+    const remove = panel.getByRole("button", { name: "Delete", exact: true });
+    await remove.click();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await remove.click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await panel.getByText("Renamed " + kind).waitFor({ state: "detached" });
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("settings isolates workflow failures and recovers from unavailable model settings", async t => {
+  const { open, context, errors } = await setupWorkspace(t);
+  const fail = route => route.fulfill({ status: 503, json: { error: "Unavailable" } });
+  await context.route("**/api/workflow-files*", fail);
+  await context.route("**/api/execution-settings", fail);
+  const page = await open("/settings?section=model", 320);
+  await page.locator("#settings-model [role=alert]").waitFor();
+  assert.equal(await page.locator(".model-config-guardrails").count(), 0);
+  await context.unroute("**/api/execution-settings", fail);
+  await page.getByText("Reload page").click();
+  await page.locator(".model-config-guardrails summary").click();
+  await page.locator(".model-config-guardrails input:enabled").first().waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("dynamic strategy is opt-in, persists and respects manual choices", async t => {
+  const { open, errors } = await setupWorkspace(t, ["dsh"]);
+  const page = await open("/settings?section=model", 320);
+  const panel = page.locator(".model-config-guardrails");
+  const toggle = panel.getByRole("checkbox", { name: /Dynamic execution strategy/ });
+  await panel.locator("summary").click();
+  assert.equal(await toggle.isChecked(), false);
+  await toggle.check();
+  await panel.locator("button[type=submit]").click();
+  await panel.getByRole("status").waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.reload();
+  await panel.locator("summary").click();
+  assert.equal(await toggle.isChecked(), true);
+  const tasks = await open("/tasks", 1400);
+  await tasks.locator(".codex-prompt-textarea").fill("Read-only. Inspect target.ts");
+  await tasks.getByRole("button", { name: "Strategy, Analysis" }).click();
+  await tasks.getByRole("dialog", { name: "Strategy" }).getByText("Plan only", { exact: true }).click();
+  await tasks.locator(".codex-prompt-textarea").fill("Fix the code");
+  await tasks.getByRole("button", { name: "Strategy, Plan only" }).waitFor();
+  await toggle.uncheck();
+  await panel.locator("button[type=submit]").click();
+  await panel.getByRole("status").waitFor();
+  await tasks.reload();
+  await tasks.getByRole("button", { name: "Strategy, Quick" }).click();
+  assert.equal(await tasks.getByText("Auto by goal").count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test("settings loads saved timeouts, preserves empty drafts and confirms model deletion", async t => {
+  const { open, context, errors } = await setupWorkspace(t);
+  const response = await context.request.patch("/api/execution-settings", {
+    data: { nodeTimeoutSeconds: 123, maxWorkflowDurationSeconds: 789 }
+  });
+  assert.ok(response.ok());
+  let deletes = 0;
+  await context.route("**/api/execution-settings", async route => {
+    const result = await route.fetch();
+    const body = await result.json();
+    body.executionSettings.modelConfigs = [{
+      id: "api", name: "My model", kind: "model-api", modelProvider: "deepseek", configured: true
+    }];
+    await route.fulfill({ response: result, json: body });
+  });
+  const page = await open("/settings?section=model", 1400);
+  page.on("request", request => { if (request.method() === "DELETE") deletes++; });
+  await page.locator(".model-config-card-actions").getByText("Delete", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Cancel").click();
+  assert.equal(deletes, 0);
+  const panel = page.locator(".model-config-guardrails");
+  const inputs = panel.locator('input:not([type="checkbox"])');
+  const save = panel.locator("button[type=submit]");
+  await panel.locator("summary").click();
+  assert.equal(await inputs.first().inputValue(), "123");
+  assert.equal(await inputs.last().inputValue(), "789");
+  await inputs.first().fill("");
+  assert.equal(await inputs.first().inputValue(), "");
+  assert.ok(await save.isDisabled());
+  await inputs.first().fill("234");
+  const patch = page.waitForRequest(request =>
+    request.method() === "PATCH" && request.url().endsWith("/api/execution-settings"));
+  await save.click();
+  assert.deepEqual((await patch).postDataJSON(), { nodeTimeoutSeconds: 234 });
+  await panel.getByRole("status").waitFor();
+  await page.reload();
+  await panel.locator("summary").filter({ hasText: "234s" }).click();
+  assert.equal(await inputs.first().inputValue(), "234");
+  assert.equal(await inputs.last().inputValue(), "789");
+  assert.deepEqual(errors, []);
+});
+
 test("analytics shows project completion and usage shares at both widths", async t => {
   const { open, context, project } = await setupWorkspace(t);
   const at = new Date().toISOString();
   const projectId = project.id;
   await context.route("**/api/analytics", route => route.fulfill({ json: {
     requirements: [{ projectId: null, createdAt: at }],
-    tasks: ["completed", "running"].map(status => ({ projectId, createdAt: at, status })),
+    tasks: ["completed", "running"].map(status => ({ projectId, createdAt: at, status,
+      delivery: { runs: 1, attempts: 1, retries: 0, tokens: 400, costUsd: 0.12, lastFinishedAt: at } })),
     usage: [{ projectId, at, model: "Alpha", total: 300 }, { projectId, at, model: "Beta", total: 100 }]
   } }));
   const page = await open("/settings", 1400);
   await page.getByRole("button", { name: "Data & analytics" }).click();
   const panel = page.locator("#settings-analytics");
   await panel.locator(".analytics-completion").first().waitFor();
+  assert.deepEqual(await panel.locator("section .analytics-metrics strong").allTextContents()
+    .then(values => values.slice(-4)), ["400", "$0.1200", "0 s", "100%"]);
   assert.deepEqual(await panel.locator(".analytics-completion").allTextContents(), ["50%", "—"]);
   assert.equal(await panel.locator(".analytics-completion i").evaluate(el => el.style.width), "50%");
   assert.equal(await panel.locator(".analytics-row").filter({ hasText: "Alpha" }).locator("small").innerText(), "75%");
@@ -1202,7 +1601,10 @@ test("requirement rows keep secondary details collapsed and open the matching ne
     await first.getByRole("button", { name: "Accept", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText("Review proposal", { exact: true }).first().waitFor();
-    await dialog.getByRole("button", { name: /Close/ }).first().click();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await first.getByRole("button", { name: "Accept", exact: true })
+      .evaluate(el => el === document.activeElement));
     await rows.last().getByRole("button", { name: "Track generated Tasks" }).click();
     await page.waitForURL("**/main");
     await page.locator(".workflow-focus").getByText("Task for Publish report").waitFor();
@@ -1491,8 +1893,21 @@ test("confirm saves plan edits before execution and exposes each delivery at rev
   await button("验收").click();
   await button("预览产物").click();
   await page.locator(".artifact-preview-body").getByText("Saturday notice output", { exact: true }).first().waitFor();
-  await page.locator(".artifact-preview-modal").getByRole("button", { name: "关闭" }).click();
+  await page.keyboard.press("Escape");
+  await page.locator(".artifact-preview-modal").waitFor({ state: "hidden" });
+  assert.ok(await button("预览产物").evaluate(el => el === document.activeElement));
   assert.equal(await page.locator(".task-acceptance-output").innerText(), "Check output");
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/requirements/*/acceptance", async route => {
+    await pending;
+    await route.fulfill({ status: 409, json: { error: "Review the latest version" } });
+  }, { times: 1 });
+  await button("验收通过").click();
+  try {
+    assert.ok(await button("正在验收需求").isDisabled());
+  } finally { release(); }
+  await page.getByRole("dialog").getByText("Review the latest version").waitFor();
   await button("验收通过").click();
   await row.getByText("需求已完成", { exact: true }).waitFor();
   assert.deepEqual(errors, []);

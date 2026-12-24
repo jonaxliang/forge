@@ -118,6 +118,57 @@ export function createWorkflowRunRepository(
         .orderBy(asc(workflowRuns.createdAt), sql`rowid`).all()))();
     },
 
+    async listDeliveryMetrics(taskIds) {
+      const result: Awaited<ReturnType<WorkflowRunRepository["listDeliveryMetrics"]>> = new Map();
+      if (!taskIds.length) return result;
+      const rows = db.select({
+        taskId: workflowRuns.taskId, runId: workflowRuns.id, finished: workflowRuns.updatedAt,
+        runStatus: workflowRuns.status, file: workflowRuns.workflowFileId,
+        node: nodeRuns.nodeId, attempts: nodeRuns.attemptCount, trace: nodeRuns.traceJson
+      }).from(workflowRuns).leftJoin(nodeRuns, eq(workflowRuns.id, nodeRuns.workflowRunId))
+        .where(sql`${workflowRuns.taskId} IN (SELECT value FROM json_each(${JSON.stringify(taskIds)}))`)
+        .orderBy(asc(workflowRuns.createdAt), sql`workflow_runs.rowid`).all();
+      let previousRun: string | undefined;
+      for (const row of rows) {
+        const metrics = result.get(row.taskId) ?? {
+          runs: 0, attempts: 0, retries: 0, lastFinishedAt: null, tokens: 0, costUsd: 0
+        };
+        result.set(row.taskId, metrics);
+        if (previousRun !== row.runId) {
+          previousRun = row.runId;
+          metrics.runs++;
+          metrics.lastFinishedAt = row.runStatus === "succeeded" ? row.finished : null;
+        }
+        if (!row.attempts || (row.file === "direct-task" && row.node === "merge")) continue;
+        metrics.attempts += row.attempts;
+        metrics.retries += row.attempts - 1;
+        const seen = new Set<string>();
+        const attempts = new Set<number>();
+        try {
+          const trace = JSON.parse(row.trace ?? "[]") as NodeRun["trace"];
+          for (const item of trace ?? []) {
+            if (item.kind !== "status" || seen.has(item.id)) continue;
+            seen.add(item.id);
+            const attempt = /^attempt:(\d+):/.exec(item.id);
+            if (!attempt && !item.id.startsWith("review:")) continue;
+            if (attempt) attempts.add(Number(attempt[1]));
+            const { total, costUsd } = item.usage ?? {};
+            metrics.tokens = metrics.tokens !== null && total !== undefined && Number.isSafeInteger(total) && total >= 0
+              ? metrics.tokens + total : null;
+            metrics.costUsd = metrics.costUsd !== null && costUsd !== undefined && Number.isFinite(costUsd) && costUsd >= 0
+              ? metrics.costUsd + costUsd : null;
+          }
+        } catch {
+          metrics.tokens = metrics.costUsd = null;
+        }
+        if (attempts.size < row.attempts) metrics.tokens = metrics.costUsd = null;
+        // Manual retry resets the node retry budget but retains prior usage.
+        const earlier = Math.max(0, attempts.size - row.attempts);
+        metrics.attempts += earlier;
+        metrics.retries += earlier;
+      }
+      return result;
+    },
     async listNodeUsage(since) {
       const rows = db.select({
         taskId: workflowRuns.taskId, at: nodeRuns.finishedAt, trace: nodeRuns.traceJson

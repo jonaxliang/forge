@@ -64,6 +64,19 @@ export const skills = sqliteTable("skills", {
 
 export type SkillRow = typeof skills.$inferSelect;
 
+export const extensionRegistrations = sqliteTable("extension_registrations", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  kind: text("kind").notNull(),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  description: text("description").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull()
+});
+
+export type ExtensionRegistrationRow = typeof extensionRegistrations.$inferSelect;
+
 export const executionSettings = sqliteTable("execution_settings", {
   id: text("id").primaryKey(),
   defaultExecutorType: text("default_executor_type").notNull(),
@@ -75,6 +88,7 @@ export const executionSettings = sqliteTable("execution_settings", {
   localCliModel: text("local_cli_model").notNull(),
   localCliPermissionMode: text("local_cli_permission_mode").notNull(),
   nodeTimeoutSeconds: integer("node_timeout_seconds").notNull(),
+  dynamicStrategy: integer("dynamic_strategy", { mode: "boolean" }).notNull().default(false),
   maxWorkflowDurationSeconds: integer("max_workflow_duration_seconds").notNull(),
   modelProvider: text("model_provider").notNull(),
   modelBaseUrl: text("model_base_url").notNull(),
@@ -134,6 +148,7 @@ export const tasks = sqliteTable("tasks", {
   title: text("title").notNull(),
   body: text("body").notNull(),
   dependsOn: text("depends_on").notNull(),
+  orderOnly: text("order_only").notNull().default("[]"),
   executorType: text("executor_type").notNull(),
   localCliPreset: text("local_cli_preset"),
   executorLabel: text("executor_label").notNull(),

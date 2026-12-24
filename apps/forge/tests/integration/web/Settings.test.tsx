@@ -43,7 +43,7 @@ describe("Settings", () => {
     expect(markup.match(/\+ Add model/g)).toHaveLength(1);
   });
 
-  it("shows a Skill library in settings", () => {
+  it("shows the extension library with Skill metadata in settings", () => {
     const markup = renderToStaticMarkup(
       <App
         initialPage="settings"
@@ -58,24 +58,63 @@ describe("Settings", () => {
             name: "Code Review",
             projectId: "proj_test",
             ref: "skill:code-review",
+            sourceConfigured: true,
             sourceUrl: "https://github.com/acme/forge-skills/tree/main/code-review",
-            storagePath: "/tmp/forge-skills/proj_test/code-review",
             updatedAt: "2026-06-14T00:00:00.000Z"
           }
         ]}
       />
     );
 
-    expect(markup).toContain("Skill library");
+    expect(markup).toContain("Extension library");
+    expect(markup).toContain("MCP");
+    expect(markup).toContain("Plugin");
     expect(markup).toContain("Upload zip");
     expect(markup).toContain("Import from link");
     expect(markup).toContain("View Skill");
     expect(markup).toContain("Update from source");
     expect(markup).toContain("Linked source");
+    expect(markup).toContain("https://github.com/acme/forge-skills/tree/main/code-review");
+    expect(markup).toContain("Copy URL");
+    expect(markup).toContain("Project");
+    expect(markup).toContain("1 file");
+    expect(markup).toContain("Updated");
     expect(markup).toContain("Delete Skill");
     expect(markup).toContain("Code Review");
     expect(markup).toContain("skill:code-review");
     expect(markup).not.toContain("Skill body");
+  });
+
+  it("shows an explicit no-source label for ZIP uploaded Skills", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialPage="settings"
+        initialSettingsSection="skills"
+        initialSkills={[
+          {
+            body: "# Zip Skill",
+            createdAt: "2026-06-14T00:00:00.000Z",
+            description: "Uploaded archive.",
+            files: [
+              { content: "# Zip Skill", path: "SKILL.md" },
+              { content: "notes", path: "references/notes.md" }
+            ],
+            id: "skl_zip",
+            name: "Zip Skill",
+            projectId: null,
+            ref: "skill:zip-skill",
+            sourceConfigured: false,
+            sourceUrl: null,
+            updatedAt: "2026-06-14T00:00:00.000Z"
+          }
+        ]}
+      />
+    );
+
+    expect(markup).toContain("ZIP upload — no source URL");
+    expect(markup).toContain("Global");
+    expect(markup).toContain("2 files");
+    expect(markup).not.toContain("Copy URL");
   });
 
   it("shows a zip-only Skill upload modal from the upload zip action", () => {
@@ -141,8 +180,7 @@ describe("Settings", () => {
             name: "Code Review",
             projectId: "proj_test",
             ref: "skill:code-review",
-            sourceUrl: null,
-            storagePath: "/tmp/forge-skills/proj_test/code-review",
+            sourceConfigured: false,
             updatedAt: "2026-06-14T00:00:00.000Z"
           }
         ]}

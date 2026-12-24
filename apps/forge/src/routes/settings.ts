@@ -13,6 +13,7 @@ import { applyModelConfigOverride, isModelConfigured } from "../execution/provid
 import { type Services } from "../server/services.js";
 
 const updateExecutionSettingsSchema = z.object({
+  dynamicStrategy: z.boolean().optional(),
   defaultExecutorType: z.enum(executorTypes).optional(),
   defaultLocalCliPreset: z.string().trim().optional(),
   defaultModelConfigId: z.string().trim().optional(),
@@ -131,6 +132,7 @@ function serializeExecutionSettings(settings: ExecutionSettings) {
     modelName: settings.modelName,
     modelProvider: settings.modelProvider,
     nodeTimeoutSeconds: settings.nodeTimeoutSeconds,
+    dynamicStrategy: settings.dynamicStrategy,
     updatedAt: settings.updatedAt
   };
 }

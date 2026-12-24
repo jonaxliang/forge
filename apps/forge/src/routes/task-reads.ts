@@ -15,11 +15,14 @@ export function registerTaskReadRoutes(
       tasks.listTasks(), requirements.listRequirements(), workflowRuns.listNodeUsage(since)
     ]);
     const projects = new Map(allTasks.map(task => [task.id, task.projectId]));
+    const recent = allTasks.filter(task => task.createdAt >= since);
+    const metrics = await workflowRuns.listDeliveryMetrics(recent.map(task => task.id));
     return c.json({
       requirements: allRequirements.filter(item => item.createdAt >= since)
         .map(({ projectId, createdAt }) => ({ projectId, createdAt })),
-      tasks: allTasks.filter(item => item.createdAt >= since)
-        .map(({ projectId, createdAt, status }) => ({ projectId, createdAt, status })),
+      tasks: recent.map(({ id, projectId, createdAt, status }) => ({
+        projectId, createdAt, status, delivery: metrics.get(id)
+      })),
       usage: usage.filter(item => projects.has(item.taskId))
         .map(({ taskId, at, model, total }) => ({ projectId: projects.get(taskId), at, model, total }))
     });

@@ -92,6 +92,7 @@ export function toTask(row: TaskRow): Task {
     title: row.title,
     body: row.body,
     dependsOn: parseStringList(row.dependsOn),
+    orderOnly: parseStringList(row.orderOnly),
     localCliPreset: row.localCliPreset ?? null,
     executorLabel: row.executorLabel,
     executorType: normalizeExecutorType(row.executorType, row.localCliPreset),

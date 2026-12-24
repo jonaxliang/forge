@@ -27,7 +27,27 @@ it("reads task bodies only for nonempty searches within the selected status", ()
   expect(readBody.mock.calls).toEqual([["running"]]);
 });
 
-it("reuses the batch queue across search and filter changes and refreshes it on task updates", () => {
+it("finds a task by its number, translated state, or displayed model", () => {
+  const task: Task = {
+    id: "first", taskNumber: 1234567890, projectId: "p", requirementId: "r", sourceItemId: "first",
+    title: "Build", body: "", dependsOn: [], executorType: "model-api", executorLabel: "API",
+    collaborators: ["Alpha", "Beta"].map(label => ({
+      id: label, label, executorType: "model-api" as const, role: null
+    })),
+    status: "pending_acceptance", deletedAt: null, createdAt: "2026-01-01", updatedAt: "2026-01-01"
+  };
+  for (const [locale, query] of [["zh", "待验收"], ["en", "Review"], ["en", "Pending acceptance"],
+    ["zh", "1234567890"], ["en", "beta"]] as const) {
+    function Probe() {
+      const list = useTaskList([task], locale);
+      if (!list.search) list.setSearch(query);
+      return <span>{list.filteredTasks.length}</span>;
+    }
+    expect(renderToStaticMarkup(<Probe />)).toBe("<span>1</span>");
+  }
+});
+
+it("limits batch execution to visible queued tasks without rescanning modes", () => {
   const readMode = vi.fn(() => "direct" as const);
   const first: Task = {
     id: "first", projectId: "p", requirementId: "r", sourceItemId: "first",
@@ -51,6 +71,6 @@ it("reuses the batch queue across search and filter changes and refreshes it on 
   }
 
   expect(renderToStaticMarkup(<Probe />)).toBe("<span>second</span>");
-  expect(queues).toEqual([["second", "first"], ["second", "first"], ["second", "first"], ["first"]]);
+  expect(queues).toEqual([["second", "first"], ["second"], [], []]);
   expect(readMode).toHaveBeenCalledTimes(2);
 });

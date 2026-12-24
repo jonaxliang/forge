@@ -1,8 +1,12 @@
 import { getMessages } from "../../i18n";
 import { TaskImages, type useTaskImages } from "./TaskImages";
-import { useEffect, useRef, type KeyboardEvent } from "react";
-import type { Task, WorkflowRunWithNodes } from "@forge/sdk";
-import { ExecutorBadge, ForgeButton, ForgeForm, ForgeTextarea } from "@forge/ui";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import type { RunDirectTaskRequest, Task, WorkflowRunWithNodes } from "@forge/sdk";
+import { ExecutorBadge, ForgeButton, ForgeDialog, ForgeForm, ForgeTextarea } from "@forge/ui";
+import { TaskWorklist } from "./TaskWorklist";
+import type { ModelChoice } from "./task-models";
+import { suggestsImplementation } from "@forge/core";
 import { getTaskProtocolKind, renderTaskModelSummary } from "./task-presentation";
 
 type TaskFollowUpProps = {
@@ -15,16 +19,18 @@ type TaskFollowUpProps = {
   followUpFeedback: string;
   setFollowUpFeedback: (text: string) => void;
   openTaskModelDialog: (task: Task) => void;
-  handleRunTask: (task: Task, feedback: string) => Promise<void>;
+  models: ModelChoice[];
+  handleRunTask: (task: Task, feedback: string, transition?: RunDirectTaskRequest) => Promise<void>;
   handleCancelRun: (task: Task, runId: string) => Promise<void>;
 };
 
 export function TaskFollowUp({
-  images,
+  images, models,
   selectedTask, latestRun, busy, isZh, isEditingTaskModels, followUpFeedback,
   setFollowUpFeedback, openTaskModelDialog, handleRunTask, handleCancelRun
 }: TaskFollowUpProps) {
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [confirmRun, setConfirmRun] = useState<string>();
 
   useEffect(() => {
     const el = chatInputRef.current;
@@ -39,7 +45,12 @@ export function TaskFollowUp({
   function submitFeedback() {
     if (ready && !busy &&
         (selectedTask.status !== "running" || selectedTask.mode === "direct")) {
-      void handleRunTask(selectedTask, followUpFeedback);
+      const execution = selectedTask.execution;
+      if (execution && ["analysis", "plan"].includes(execution.strategy) && !execution.pending.length &&
+          selectedTask.status !== "running" && latestRun?.workflowRun.status === "succeeded" &&
+          suggestsImplementation(followUpFeedback)) {
+        setConfirmRun(latestRun.workflowRun.id);
+      } else void handleRunTask(selectedTask, followUpFeedback);
     }
   }
 
@@ -59,15 +70,28 @@ export function TaskFollowUp({
         submitFeedback();
       }}
     >
+      {confirmRun && latestRun?.workflowRun.id === confirmRun && createPortal(
+        <ForgeDialog open title={isZh ? "确认实施范围" : "Choose implementation scope"}
+          onClose={() => setConfirmRun(undefined)} closeLabel={isZh ? "关闭" : "Close"}
+          footer={<ForgeButton onClick={() => {
+            setConfirmRun(undefined);
+            void handleRunTask(selectedTask, followUpFeedback);
+          }}>{isZh ? "保持只读并发送" : "Send as read-only"}</ForgeButton>}>
+          <TaskWorklist task={selectedTask} runId={confirmRun} isZh={isZh} busy={busy} models={models}
+            request={followUpFeedback} onRun={(phase, text, agent) => {
+              setConfirmRun(undefined);
+              void handleRunTask(selectedTask, followUpFeedback + "\n" + text, {
+                phase, ...(agent ? { collaborators: [agent], collaborationMode: "single" } : {})
+              });
+            }} />
+        </ForgeDialog>, document.body)}
       <div className="codex-chat-composer-box">
         <ForgeTextarea
-          onPaste={images.paste}
+          onPaste={busy ? event => event.preventDefault() : images.paste}
           aria-label={isZh ? "发送消息" : "Send message"}
           className="codex-chat-input"
-          disabled={
-            (selectedTask.status === "running" && selectedTask.mode !== "direct") ||
-            busy
-          }
+          disabled={selectedTask.status === "running" && selectedTask.mode !== "direct"}
+          readOnly={busy}
           onChange={(event) => setFollowUpFeedback(event.target.value)}
           onKeyDown={handleChatInputKeyDown}
           placeholder={

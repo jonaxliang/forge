@@ -20,6 +20,33 @@ async function waitFor<T>(
 }
 
 describe("P0 & P2 end-to-end API flows", () => {
+  it("only adapts new tasks when enabled and retains explicit strategies", async () => {
+    const app = createApp();
+    const set = (dynamicStrategy: unknown) => app.request("/api/execution-settings", {
+      method: "PATCH", body: JSON.stringify({ dynamicStrategy })
+    });
+    const create = async (strategy?: string) => {
+      const result = await app.request("/api/tasks", {
+        method: "POST", body: JSON.stringify({
+          title: "Inspect", body: "Read-only. Inspect target.ts", strategy, executorType: "local-cli",
+          localCliPreset: "dsh", verifyCommands: ["check"]
+        })
+      });
+      expect(result.status).toBe(201);
+      return (await result.json()).task;
+    };
+    expect((await create()).execution.strategy).toBe("quick");
+    expect((await set("true")).status).toBe(400);
+    expect(await (await set(true)).json()).toMatchObject({ executionSettings: { dynamicStrategy: true } });
+    const task = await create();
+    expect(task).toMatchObject({ execution: { strategy: "analysis" }, verifyCommands: [] });
+    expect((await create("plan")).execution.strategy).toBe("plan");
+    await set(false);
+    expect((await create()).execution.strategy).toBe("quick");
+    const tasks = (await (await app.request("/api/tasks")).json()).tasks;
+    expect(tasks).toContainEqual(expect.objectContaining({ id: task.id, execution: expect.objectContaining({ strategy: "analysis" }) }));
+  });
+
   it("keeps the default CLI's overrides out of other presets", async () => {
     const settings = await createInMemoryExecutionSettingsRepository().getExecutionSettings();
     const effective = resolveSettingsForExecutor({

@@ -1,13 +1,15 @@
+import { inferTaskDependencies } from "@forge/core";
 import {
   TaskGenerationConflictError,
   type ExecutionSettings,
+  type Task,
   type DecompositionResult,
   type WorkflowFileMetadata
 } from "@forge/db";
 import { buildDynamicWorkflow } from "./dynamic-workflow.js";
 import { parseRunnableWorkflowDefinition } from "./workflow-definition.js";
 import { getErrorMessage } from "../shared/errors.js";
-import { type ExecutorAssignment } from "./task-workflow-runner.js";
+import { readExecutorAssignments, type ExecutorAssignment } from "./task-workflow-runner.js";
 import { isModelConfigured } from "../execution/providers.js";
 import {
   type PlannedRequirementTasks,
@@ -17,6 +19,27 @@ import {
 import { type ExecutorResolver } from "./executors.js";
 import { type Services } from "../server/services.js";
 import { type WorkflowStarter } from "./workflow-start.js";
+
+function prioritizeCriticalPaths(ready: Task[], tasks: Task[]) {
+  const pending = tasks.filter(task => task.status === "init");
+  const remaining = new Map(pending.map(task => [task.id, 0]));
+  const depth = new Map(pending.map(task => [task.id, 1]));
+  for (const task of pending) {
+    for (const id of task.dependsOn) if (remaining.has(id)) remaining.set(id, remaining.get(id)! + 1);
+  }
+  const byId = new Map(pending.map(task => [task.id, task]));
+  const queue = pending.filter(task => !remaining.get(task.id));
+  for (const task of queue) {
+    for (const id of task.dependsOn) {
+      const parent = byId.get(id);
+      if (!parent) continue;
+      depth.set(id, Math.max(depth.get(id)!, depth.get(task.id)! + 1));
+      remaining.set(id, remaining.get(id)! - 1);
+      if (!remaining.get(id)) queue.push(parent);
+    }
+  }
+  return ready.sort((a, b) => depth.get(b.id)! - depth.get(a.id)!);
+}
 
 export function createRequirementLoop({
     coordinator,
@@ -79,8 +102,8 @@ export function createRequirementLoop({
       ? buildDynamicWorkflow(input.plannedDecomposition.steps) : null;
     const decompositionResult =
       await decompositionResults.saveDecompositionResult({
-        items: input.plannedDecomposition.items.map((item) => ({
-          ...item,
+        items: inferTaskDependencies(input.plannedDecomposition.items).map(({ id, title, body, sortOrder, dependsOn, orderOnly }) => ({
+          id, title, body, sortOrder, dependsOn, orderOnly,
           ...input.executor
         })),
         projectId: input.requirement.projectId,
@@ -370,12 +393,26 @@ export function createRequirementLoop({
       return waiting;
     }
     const ready = refreshedTasks.filter(task => task.status === "init" && task.dependsOn.every(id => done.has(id)));
-    if (!ready.length || running.length) return accepted.requirement;
+    if (!ready.length || running.length >= 2) return accepted.requirement;
     const template = await getRequirementWorkflowFile(activeRequirement);
     const workflow = parseRunnableWorkflowDefinition(template.definition);
-    const parallel = ready.length > 1 && ready.every(task => task.executorType === "model-api") &&
-      workflow.nodes.every(node => !node.exit.verifyCommands?.length && node.exit.review !== "human");
-    for (const task of ready.slice(0, parallel ? 2 : 1)) {
+    const safeWorkflow = workflow.nodes.every(node => !node.exit.verifyCommands?.length && node.exit.review !== "human");
+    if (running.length) {
+      if (!safeWorkflow || running[0]!.executorType !== "model-api") return accepted.requirement;
+      const active = (await workflowRuns.listLatestWorkflowRuns([running[0]!.id]))
+        .find(entry => entry.workflowRun.status === "running");
+      if (!active || active.workflowRun.workflowFileId !== template.id) return accepted.requirement;
+      const assignments = readExecutorAssignments(active.workflowRun);
+      if (!workflow.nodes.every(node => assignments[node.id]?.executorType === "model-api")) return accepted.requirement;
+    }
+    const models = ready.filter(task => task.executorType === "model-api");
+    const parallel = safeWorkflow && (running.length > 0 || (ready[0]!.executorType === "model-api" && models.length > 1));
+    const slots = 2 - running.length;
+    if (parallel && models.length > slots && (await executionSettings.getExecutionSettings()).dynamicStrategy) {
+      prioritizeCriticalPaths(models, refreshedTasks);
+    }
+    const batch = parallel ? models.slice(0, slots) : ready.slice(0, 1);
+    for (const task of batch) {
       const current = await requirements.getRequirement(requirementId);
       if ((!current?.autoLoop && !current?.workflowMode) || current.loopStatus !== "running") return current;
       await startTaskWorkflowExecution({

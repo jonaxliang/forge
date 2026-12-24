@@ -1,19 +1,23 @@
+import { useId } from "react";
 import { getMessages } from "../../i18n";
 import { getLocalCliPreset } from "@forge/core";
 import { ForgeButton, ForgeDetails, ForgeInput, ForgeSelect, ForgeSummary } from "@forge/ui";
 import type { TaskCollaborationMode, TaskCollaborator } from "@forge/sdk";
+import { getProviderLabel } from "../settings";
 import { choiceId, type ModelChoice } from "./task-models";
 
-export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
+export function AgentTeam({ members, choices, mode, pair, readOnly, isZh, onChange }: {
   members: TaskCollaborator[];
   choices: ModelChoice[];
   mode: TaskCollaborationMode;
   pair: boolean;
+  readOnly?: boolean;
   isZh: boolean;
   onChange: (members: TaskCollaborator[]) => void;
 }) {
   const t = (cn: string, en: string) => isZh ? cn : en;
   const smart = mode === "smart";
+  const teamId = useId();
   const hints = getMessages(isZh ? "zh" : "en").taskHints;
   const dev = mode === "development";
   const parallel = mode === "parallel";
@@ -22,9 +26,19 @@ export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
     <div className="agent-team">
       {members.map((member, index) => {
         const choice = choices.find(item => item.id === choiceId(member));
-        const cli = member.localCliPreset;
-        const supportsRead = !cli || Boolean(getLocalCliPreset(cli)?.readOnlyArgs);
-        const read = pair && index === 1 || smart && (member.duty === "plan" || member.duty === "review");
+        const cli = choice?.localCliPreset ?? member.localCliPreset;
+        const preset = getLocalCliPreset(cli);
+        const supportsRead = !cli || Boolean(preset?.readOnlyArgs);
+        const cliName = preset?.name ?? cli;
+        const executor = member.executorType === "local-cli" ? cliName || "CLI"
+          : choice?.modelProvider ? `${getProviderLabel(choice.modelProvider)} API` : "Model API";
+        const modelHintId = `${teamId}-model-${index}`;
+        const modelHint = !choice ? t("该配置不可用", "Configuration unavailable")
+          : cliName && !choice.supportsModel ? t(`模型由 ${cliName} 决定`, `Model controlled by ${cliName}`)
+          : choice.defaultModel ? hints.modelDefault(choice.defaultModel)
+          : cliName ? hints.cliModel(cliName) : t("未配置默认模型", "No default model configured");
+        const duty = smart || mode === "sequential" && !pair ? member.duty : undefined;
+        const read = pair && index === 1 || duty === "plan" || duty === "review";
         const patch = (update: Partial<TaskCollaborator>) =>
           onChange(members.map(item => item === member ? { ...item, ...update } : item));
         const move = (direction: number) => {
@@ -46,22 +60,25 @@ export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
             </ForgeSelect>
           </label>;
         }
-        const focus = !pair && !solo && <ForgeInput className="agent-focus"
+        const focus = !pair && !solo && <label className="agent-focus">{t("分工（可选）", "Focus (optional)")}
+          <ForgeInput
           aria-label={t(`${member.label} 的分工`, `Focus for ${member.label}`)}
-          placeholder={t("关注点（可选），如检查边界条件", "Optional focus, e.g. check edge cases")}
+          placeholder={t("例如，检查边界条件", "e.g. check edge cases")}
           value={member.role ?? ""}
-          onChange={event => patch({ role: event.target.value })} />;
-        const access = cli && supportsRead && !dev && !parallel && !read;
-        const duty = smart ? member.duty : undefined;
+          onChange={event => patch({ role: event.target.value })} />
+        </label>;
+        const access = cli && supportsRead && !dev && !parallel && !read && !readOnly;
         const role = pair ? (index ? t("评审", "Review") : t("执行", "Execute"))
           : parallel ? (index ? t("提案", "Propose") : t("提案并汇总", "Propose & synthesize"))
-          : mode === "sequential" ? (index === 0 ? t("执行", "Execute") : index === members.length - 1 ? t("交付", "Deliver") : t("完善", "Refine"))
+          : mode === "sequential" && !duty ? (index === 0 ? t("执行", "Execute") : index === members.length - 1 ? t("交付", "Deliver") : t("完善", "Refine"))
           : duty === "plan" ? t("规划", "Plan") : duty === "review" ? t("评审", "Review")
           : duty === "execute" ? t("执行", "Execute") : "";
         return (
           <section className="agent-member" key={member.id}>
             <strong>{members.length > 1 && `${index + 1}. `}{member.label}
+              {member.label !== executor && <small> · {executor}</small>}
               {role && <small> · {role}</small>}
+              {(readOnly || read) && cli && <small> · {t("只读", "Read only")}</small>}
             </strong>
             {!solo && members.length > 1 && <div className="agent-actions">
               {([-1, 1] as const).map(direction => (
@@ -78,13 +95,16 @@ export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
             </div>}
             {!smart && focus}
             <div className="agent-fields agent-primary">
-              <label>{t("模型", "Model")}
-                <ForgeInput disabled={!!cli && !choice?.supportsModel}
-                  placeholder={choice?.defaultModel || t("跟随默认模型", "Default model")}
-                  value={member.model ?? ""} onChange={event => patch({ model: event.target.value })} />
-              </label>
-              {(getLocalCliPreset(cli)?.effortArgPrefix || choice?.modelProvider === "openai") &&
-                select("effort", t("推理强度", "Effort"), [["", t("默认", "Default")],
+              <div className="agent-model">
+                <label>{t("模型", "Model")}
+                  <ForgeInput disabled={!!cli && !choice?.supportsModel} aria-describedby={modelHintId}
+                    placeholder={cli && !choice?.supportsModel ? t("不支持指定模型", "Model selection unavailable") : hints.modelOverride}
+                    value={member.model ?? ""} onChange={event => patch({ model: event.target.value })} />
+                </label>
+                <span id={modelHintId} className="agent-summary">{modelHint}</span>
+              </div>
+              {(preset?.effortArgPrefix || choice?.modelProvider === "openai") &&
+                select("effort", t("推理强度", "Effort"), [["", cli ? t("CLI 默认", "CLI default") : t("API 默认", "API default")],
                   ["low", t("低", "Low")], ["medium", t("中", "Medium")], ["high", t("高", "High")]])}
               {smart && members.length > 1 &&
                 select("tier", t("能力档位", "Tier"), [["standard", t("标准", "Standard")],
@@ -92,13 +112,14 @@ export function AgentTeam({ members, choices, mode, pair, isZh, onChange }: {
             </div>
             {(smart || access) && <ForgeDetails className="agent-options">
               <ForgeSummary>{smart ? t("分工与权限", "Role and access") : t("执行权限", "Access")}
-                {member.access === "read" || read ? t(" · 只读", " · Read only") : ""}
+                {!readOnly && read || access && member.access === "read" ? t(" · 只读", " · Read only")
+                  : access && member.access === "write" ? t(" · 可写", " · Write") : ""}
                 {smart && member.condition === "failure" && t(" · 失败时", " · On failure")}
               </ForgeSummary>
               <div className="agent-fields">
                 {smart && focus}
                 {access &&
-                  select("access", t("权限", "Access"), [["", t("默认", "Default")],
+                  select("access", t("权限", "Access"), [["", t("按任务要求", "Task rules")],
                     ["read", t("只读", "Read only")], ["write", t("可写", "Write")]])}
                 {smart && <>
                   {supportsRead && select("duty", t("职责", "Duty"), [["", t("自动", "Auto")],

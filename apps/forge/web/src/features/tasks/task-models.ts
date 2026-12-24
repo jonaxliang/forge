@@ -92,6 +92,8 @@ export function useTaskModels(
       if (addedCliPresets.has(cli.id)) {
         continue;
       }
+      const defaultModel = cli.id === executionSettings?.defaultLocalCliPreset
+        ? executionSettings.localCliModel : undefined;
       if (cli.id === "custom") {
         if (executionSettings?.localCliCommandOverride) {
           choices.push({
@@ -112,6 +114,7 @@ export function useTaskModels(
           id: `local-cli:${cli.id}`,
           label: cli.name,
           localCliPreset: cli.id,
+          defaultModel,
           supportsModel: cli.supportsModelFlag,
           ready: true,
           sublabel: cli.version || cli.binary

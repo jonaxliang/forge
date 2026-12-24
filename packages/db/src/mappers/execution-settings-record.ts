@@ -119,6 +119,7 @@ export function toExecutionSettings(row: ExecutionSettingsRow): ExecutionSetting
     modelName: row.modelName,
     modelProvider: row.modelProvider as ModelProviderKind,
     nodeTimeoutSeconds: row.nodeTimeoutSeconds ?? 600,
+    dynamicStrategy: row.dynamicStrategy,
     updatedAt: row.updatedAt
   };
 }

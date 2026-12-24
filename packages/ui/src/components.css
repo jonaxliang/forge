@@ -549,6 +549,36 @@ button.forge-btn--ember:hover:not(:disabled),
     0 6px 18px rgba(255, 107, 26, 0.34);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  button.forge-btn--ember {
+    position: relative;
+  }
+
+  button.forge-btn--ember:enabled:not([aria-disabled="true"])::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(ellipse 12% 100% at center top,
+      rgb(255 246 230 / 38%), transparent) 100% 0% / 400% 100% no-repeat;
+    animation: forgeEmberSheen 340ms var(--forge-ease);
+  }
+
+  button.forge-btn--ember:enabled:not([aria-disabled="true"]):focus-visible::after {
+    content: "";
+  }
+
+  @media (hover: hover) {
+    button.forge-btn--ember:enabled:not([aria-disabled="true"]):hover::after {
+      content: "";
+    }
+  }
+
+  @keyframes forgeEmberSheen {
+    to { background-position: 0% 0%; }
+  }
+}
+
 button.forge-btn--danger,
 button.forge-btn--secondary,
 .forge-btn--secondary {
@@ -635,6 +665,11 @@ button:is(.forge-btn, .forge-icon-btn):focus-visible {
 button:is(.forge-btn, .forge-icon-btn):active:not(:disabled) {
   box-shadow: inset 0 0 0 100px rgb(0 0 0 / 12%);
   transform: none;
+}
+
+button.forge-btn--ember:enabled:active {
+  border-color: var(--forge-accent-active);
+  box-shadow: inset 0 2px 5px rgb(31 15 5 / 28%);
 }
 
 .forge-btn__icon {
@@ -791,7 +826,7 @@ button.forge-icon-btn svg {
   font-size: 12px;
 }
 
-.forge-segmented button.forge-segmented__item:hover:not(:disabled):not(.is-active) {
+.forge-segmented button.forge-segmented__item:hover:enabled:not(.is-active, :active) {
   background: rgba(255, 255, 255, 0.055);
   border-color: transparent;
   color: var(--forge-ink-primary, #f5f5f7);
@@ -825,9 +860,9 @@ button.forge-icon-btn svg {
 
 @media (prefers-reduced-motion: no-preference) {
   .forge-segmented__indicator {
-    background: linear-gradient(110deg,
-      transparent 34%, var(--forge-accent-soft) 46%, var(--forge-accent-border) 50%,
-      var(--forge-accent-soft) 54%, transparent 66%) 100% 50% / 400% 100% no-repeat;
+    background: radial-gradient(ellipse 13% 95% at center bottom,
+      var(--forge-accent-border), var(--forge-accent-soft) 42%, transparent 82%)
+      100% 50% / 400% 100% no-repeat;
   }
 }
 
@@ -860,6 +895,10 @@ button.forge-icon-btn svg {
     linear-gradient(180deg, rgba(255, 107, 26, 0.20) 0%, rgba(255, 107, 26, 0.07) 100%),
     #211c1b;
   color: #ffb07d;
+}
+
+.forge-segmented button.forge-segmented__item:enabled:active {
+  border-color: var(--forge-accent-border);
 }
 
 .forge-segmented__icon {
@@ -1602,8 +1641,8 @@ section.forge-receipt.task-review {
 }
 
 .forge-list-item.is-interactive:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--forge-accent-ring, rgba(255, 107, 26, 0.34));
+  outline: 2px solid var(--forge-accent);
+  outline-offset: -2px;
 }
 
 .forge-list-item.is-selected {
@@ -1611,6 +1650,10 @@ section.forge-receipt.task-review {
   background:
     linear-gradient(90deg, rgba(255, 107, 26, 0.11) 0%, rgba(255, 255, 255, 0.05) 36%, rgba(255, 255, 255, 0.04) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.forge-list-item.is-interactive:active {
+  border-color: var(--forge-accent-border);
 }
 
 /* Signature left Ember active rail on selected list row */
@@ -1624,6 +1667,17 @@ section.forge-receipt.task-review {
   border-radius: 999px;
   background: var(--forge-accent, #ff6b1a);
   box-shadow: 0 0 8px rgba(255, 107, 26, 0.65);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .forge-list-item.is-interactive.is-selected::before {
+    animation: forgeListRailIn var(--forge-duration-base) var(--forge-ease);
+  }
+
+  @keyframes forgeListRailIn {
+    from { transform: scaleY(0.42); opacity: 0.65; }
+  }
 }
 
 .forge-list-item__top {
@@ -1745,6 +1799,11 @@ button.forge-model-option-card.is-selected {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  button.forge-btn--ember,
+  .forge-list-item.is-interactive {
+    transition: none;
+  }
+
   .forge-dialog-backdrop,
   .forge-dialog {
     animation: none;

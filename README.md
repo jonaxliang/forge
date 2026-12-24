@@ -37,7 +37,9 @@ cost per accepted result. These are design goals. The current workflow is descri
 In the manual flow, a successful run leaves the task awaiting acceptance.
 For saved requirements, choose **Start requirement** to preview a plan by default or select immediate execution.
 **Confirm and run** saves your plan edits first. If saving fails, the drafts stay open and execution waits.
+The Requirements page lists the newest goals first. Editing an older Requirement keeps its place.
 During acceptance, use **Preview output** for earlier Tasks and open the final Artifact by its filename.
+Press Escape to return from a preview to the review. If acceptance fails, the dialog shows the error and stays open.
 For legacy requirements, explicitly starting Auto-Loop allows Forge to accept finished tasks and close
 the requirement automatically. Use a human review node for mandatory sign-off.
 
@@ -211,7 +213,8 @@ all linked Tasks finish, review the Requirement together with the latest run
 and verification records for each Task. Acceptance saves the reviewed run and
 node revisions. Stopping Auto-Loop leaves in-flight results for manual review.
 Independent Model API Tasks can run in pairs without command or human gates.
-In the Task composer, **Auto by goal** previews the strategy before submission.
+Enable **Dynamic execution strategy** under **Settings → Model settings → Execution guardrails and dynamic strategy**
+to preview **Auto by goal** and allow history-based model selection in smart teams. It is off by default.
 
 GitHub PR rules require the **Direct Task accepted** event. Recreate older
 rules to opt in. Use an isolated worktree without a local snapshot, based on
@@ -230,6 +233,23 @@ Select an existing Git
 repository for Git features. The picker remembers the last five saved paths in
 this browser. Clearing history or unlinking a folder leaves files intact.
 API clients can request a new folder with `createWorkspace: true` on create or update.
+
+## Task Mode
+
+New Tasks use saved task model choices first, then a ready model matching the Project executor.
+Search by task number, title, message, model or status. Batch runs include only queued Tasks
+in the current results. Creating a Task clears the search and filter so the new thread is visible.
+
+Choose **Inspect project** in an empty composer, edit the scope and run with a read-only capable CLI.
+The task checklist tracks priority bullets such as `- [P0] Missing guard` across runs in this thread.
+To compare with an earlier checklist in this project, choose **Compare with**. This copies findings only.
+Select findings or type “Implement all” to review the scope before enabling edits. A simple solo task
+can use another agent for that implementation run. Pin decisions in the checklist to carry them across
+models. Use **Recheck** to compare findings with the current workspace. Model reports do not constitute
+acceptance. Check the evidence before accepting.
+
+Antigravity CLI (agy) supports streamed results and named session resumption on eligible quick follow-ups.
+Its plan mode can write files, so use a read-only capable CLI such as Codex for inspections.
 
 ## Task images
 
@@ -254,6 +274,18 @@ Check the workspace before resuming.
 For Feishu alerts, subscribe to Automation notification under Settings →
 Project automation. Reports may include project content. Deleting an automation
 also deletes its history.
+
+## Settings
+
+Open `/settings?section=model` to manage models and execution timeouts.
+Open the Extension library at `/settings?section=skills` to import a Skill from
+a link or ZIP archive. Copying a source URL omits credentials, query parameters
+and fragments. Refresh uses the original link. The MCP and Plugin tabs let you
+save, edit and remove addresses and descriptions per Project. These entries
+do not install software, connect to services or change CLI settings.
+Forge asks for confirmation
+before deleting a Skill or model configuration. Refresh and browser history
+preserve the selected section.
 
 ## Connect agents
 

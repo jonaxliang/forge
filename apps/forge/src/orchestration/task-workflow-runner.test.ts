@@ -156,6 +156,34 @@ nodes:
     }
   });
 
+  it("continues when diagnostics change and verifies the corrected result", async () => {
+    const fixture = await setupSingleNodeFixture(timedWorkflow.replace("maxRetries: 1", "maxRetries: 3"));
+    const prompts: Array<string | null | undefined> = [];
+    const runner = createTaskWorkflowRunner({
+      ...fixture, taskNodeExecutor: async ({ retryContext }) => {
+        prompts.push(retryContext);
+        if (prompts.length < 3) throw new Error("Assertion failed on case " + prompts.length);
+        return "fixed";
+      }
+    });
+    await runner.advanceTaskWorkflowRun(fixture);
+    expect(prompts[1]).toContain("case 1");
+    expect(prompts[2]).toContain("case 2");
+    expect(await fixture.workflowRuns.listNodeRuns(fixture.workflowRun.id))
+      .toMatchObject([{ output: "fixed", status: "succeeded", attemptCount: 3 }]);
+  });
+
+  it("waits without loading outputs for order-only dependencies", async () => {
+    const fixture = await setupSingleNodeFixture(timedWorkflow);
+    const runner = createTaskWorkflowRunner({ ...fixture, taskNodeExecutor: async () => "done" });
+    await runner.advanceTaskWorkflowRun(fixture);
+    const task = { ...fixture.task, id: "consumer", dependsOn: [fixture.task.id] };
+    const read = vi.spyOn(fixture.workflowRuns, "listLatestWorkflowRuns");
+    expect(await runner.collectTaskDependencyOutputs({ ...task, orderOnly: task.dependsOn })).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+    expect(await runner.collectTaskDependencyOutputs(task)).toMatchObject([{ outputs: [{ output: "done" }] }]);
+  });
+
   it("preserves a completed task on late cancellation", async () => {
     const fixture = await setupSingleNodeFixture(timedWorkflow);
     const runner = createTaskWorkflowRunner({ ...fixture, taskNodeExecutor: async () => "done" });
@@ -285,13 +313,15 @@ nodes:
       exitEvaluator: async () => ({
         failedCriteria: ["Must include summary"],
         feedback: "Summary section missing",
+        usage: { totalTokens: 5 },
         passed: false,
         summary: "Missing summary"
       }),
       onWorkflowEvent: (event) => {
         events.push(event);
       },
-      taskNodeExecutor: async () => "incomplete output",
+      taskNodeExecutor: async () => ({ output: "incomplete output",
+        trace: [{ kind: "status", status: "succeeded", title: "Tokens", id: "usage", usage: { total: 10 } }] }),
       tasks: fixture.tasks,
       workflowRuns: fixture.workflowRuns
     });
@@ -309,6 +339,7 @@ nodes:
     expect(nodeRuns[0].status).toBe("blocked");
     expect(nodeRuns[0].attemptCount).toBe(2);
     expect(nodeRuns[0].errorMessage).toContain("exhausted 1 retries");
+    expect(nodeRuns[0].trace?.filter(entry => entry.usage).map(entry => entry.usage?.total)).toEqual([10, 5, 10, 5]);
     expect(events.some((event) => event.type === "node.blocked")).toBe(true);
   });
 
@@ -340,7 +371,8 @@ nodes:
       },
       taskNodeExecutor: async ({ node, retryContext }) => {
         promptsReceived.push(retryContext);
-        return `${node.id}-output-${promptsReceived.length}`;
+        return { output: `${node.id}-output-${promptsReceived.length}`,
+          trace: [{ kind: "status", status: "succeeded", title: "Tokens", id: "usage", usage: { total: 10 } }] };
       },
       tasks: fixture.tasks,
       workflowRuns: fixture.workflowRuns
@@ -375,6 +407,7 @@ nodes:
     });
 
     expect(reReviewedRuns[0].status).toBe("reviewing");
+    expect(reReviewedRuns[0].trace?.map(entry => entry.id)).toEqual(["attempt:1:usage", "attempt:2:usage"]);
     expect(promptsReceived[1]).toBe("Add cost table");
 
     // Approve and watch downstream node complete

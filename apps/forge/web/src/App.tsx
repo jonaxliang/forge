@@ -23,7 +23,7 @@ export function App(props: AppProps = {}) {
   const workbench = useWorkbench(props);
   const {
     navigation: {
-      activePage, setActiveSettingsSection, pageRef, setActiveWorkbenchAction, locale, t,
+      activePage, pageRef, setActiveWorkbenchAction, locale, t,
       showControlRoomPanels, showModelConfigurationStatus
     },
     projects: { selectedProjectId, projects, setProjects, setEditedProjectName, selectedProject },
@@ -108,10 +108,7 @@ export function App(props: AppProps = {}) {
         onNavigate={handleNavigatePage}
         onSelectProject={handleSelectProject}
         onProjectAction={setActiveWorkbenchAction}
-        onModelSettings={() => {
-          handleNavigatePage("settings");
-          setActiveSettingsSection("model");
-        }}
+        onModelSettings={() => handleNavigatePage("settings", undefined, "model")}
       />
 
       <header className="studio-hero" ref={pageRef}>
@@ -119,10 +116,7 @@ export function App(props: AppProps = {}) {
           <ForgeButton variant="custom"
             aria-live="polite"
             className="persistent-status-bar persistent-status-bar-danger"
-            onClick={() => {
-              handleNavigatePage("settings");
-              setActiveSettingsSection("model");
-            }}
+            onClick={() => handleNavigatePage("settings", undefined, "model")}
             type="button"
           >
             <MascotCue className="mascot-cue-alert" variant="blocked" />
@@ -131,7 +125,9 @@ export function App(props: AppProps = {}) {
           </ForgeButton>
         ) : null}
 
-        {activePage === "tasks" ? (
+        {activePage === "tasks" && workbench.board.loadingTasks ? (
+          <p role="status">{t.taskViews.loadingTasks}</p>
+        ) : activePage === "tasks" ? (
           <TaskModeWorkspace
             automationVersion={workbench.board.automationVersion}
             templates={workflowFiles}
@@ -140,10 +136,7 @@ export function App(props: AppProps = {}) {
             localClis={localClis}
             locale={locale}
             onCreateProject={() => setActiveWorkbenchAction("project")}
-            onOpenSettings={() => {
-              handleNavigatePage("settings");
-              setActiveSettingsSection("model");
-            }}
+            onOpenSettings={() => handleNavigatePage("settings", undefined, "model")}
             onProjectUpdated={(updatedProject) => {
               setProjects((currentProjects) =>
                 currentProjects.map((project) =>

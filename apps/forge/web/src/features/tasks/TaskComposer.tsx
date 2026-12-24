@@ -1,7 +1,6 @@
 import { TaskImages, useTaskImages } from "./TaskImages";
-import { goalStrategy } from "./goal-strategy";
 import {
-  createDirectTask, runDirectTask, updateProject,
+  createDirectTask, goalStrategy, runDirectTask, updateProject,
   type TaskStrategy, type TaskCollaborationMode, type Project, type ProjectGitStatus,
   type ProjectTaskDefaults, type ExecutionSettings, type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
@@ -9,13 +8,16 @@ import {
   ForgeAlert,
   ForgeButton,
   ForgeForm,
+  ForgeSelect,
   ForgeTextarea
 } from "@forge/ui";
 import { TaskSettingsDialog } from "./TaskSettingsDialog";
 import { AnchoredPanel } from "../../shared/components/AnchoredPanel";
 import { ComposerModelsDialog } from "./ComposerModelsDialog";
+import { handoffOf, handoffSummary } from "./handoff";
+import { classifyRequest, getLocalCliPreset } from "@forge/core";
 import { ModelLogo } from "../../shared/components/ModelLogo";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { getMessages } from "../../i18n";
 import { userError } from "../../shared/user-error";
 import { ForgeCatCompanion } from "../../shared/components/ForgeCatCompanion";
@@ -112,43 +114,27 @@ export function useTaskComposerDraft(
     if (validCurrent.length > 0) {
       return validCurrent;
     }
-    if (executionSettings?.defaultModelConfigId) {
-      const preferredConfig = `model-config:${executionSettings.defaultModelConfigId}`;
-      if (modelChoices.some((choice) => choice.id === preferredConfig)) {
-        return [preferredConfig];
-      }
-    }
-    if (
-      project?.defaultExecutorType === "local-cli" &&
-      project.defaultLocalCliPreset
-    ) {
-      const preferred = `local-cli:${project.defaultLocalCliPreset}`;
-      if (modelChoices.some((choice) => choice.id === preferred)) {
-        return [preferred];
-      }
-    }
-    const firstReady = modelChoices.find((choice) => choice.ready);
+    const ready = modelChoices.filter(choice => choice.ready);
+    const preferred = ready.find(choice => choice.modelConfigId &&
+      choice.modelConfigId === executionSettings?.defaultModelConfigId);
+    const matchesProject = (choice: ModelChoice) => choice.executorType === project?.defaultExecutorType &&
+      (choice.executorType !== "local-cli" || !project.defaultLocalCliPreset ||
+        choice.localCliPreset === project.defaultLocalCliPreset);
+    const firstReady = preferred && matchesProject(preferred) ? preferred :
+      ready.find(matchesProject) ?? preferred ?? ready[0];
     if (firstReady) {
       return [firstReady.id];
     }
     return modelChoices[0] ? [modelChoices[0].id] : ["model-api"];
   }
 
-  const [selectedModelIds, setSelectedModelIds] = useState(() => resolveModelSelection(defaults.models));
-  useEffect(() => {
-    setSelectedModelIds(resolveModelSelection);
-  }, [
-    executionSettings,
-    localCliCount,
-    selectedModelIds.length,
-    modelChoices,
-    project?.defaultExecutorType,
-    project?.defaultLocalCliPreset
-  ]);
+  const [modelIds, setSelectedModelIds] = useState(defaults.models);
+  const selectedModelIds = resolveModelSelection(modelIds);
 
   return {
     images,
     title: deriveTaskTitle(prompt, customTitle),
+    dynamicStrategy: executionSettings?.dynamicStrategy ?? false,
     members, setMembers,
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
     strategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
@@ -159,10 +145,11 @@ export function useTaskComposerDraft(
 }
 
 export function TaskComposer({
-  draft, models, project, locale, gitStatus, notice, setNotice, onOpenSettings,
-  onEditWorkspacePath, onProjectUpdated, onCreated, onStarted
+  draft, models, project, locale, gitStatus, notice, setNotice, onOpenSettings, baselines,
+  onEditWorkspacePath, onProjectUpdated, onCreated, onStarted, setTaskBusy
 }: {
   draft: ReturnType<typeof useTaskComposerDraft>;
+  baselines: Task[];
   models: ReturnType<typeof useTaskModels>;
   project: Project;
   locale: "zh" | "en";
@@ -173,6 +160,7 @@ export function TaskComposer({
   onEditWorkspacePath: () => void;
   onProjectUpdated?: (project: Project) => void;
   onCreated: (task: Task) => void;
+  setTaskBusy: (taskId: string, busy: boolean) => void;
   onStarted: (task: Task, run: WorkflowRunWithNodes) => void;
 }) {
   const isZh = locale === "zh";
@@ -181,7 +169,8 @@ export function TaskComposer({
   const { images } = draft;
   const { strategyHints } = getMessages(locale).workspace;
   const { taskViews: views, taskHints } = getMessages(locale);
-  const [automatic, setAutomatic] = useState(false);
+  const [automaticOverride, setAutomatic] = useState<boolean>();
+  const [baselineTaskId, setBaseline] = useState("");
   const {
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
     strategy: selectedStrategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
@@ -189,6 +178,10 @@ export function TaskComposer({
     prompt, setPrompt, customTitle, setCustomTitle, verifyCommandInput, setVerifyCommandInput,
     collaborationMode, setCollaborationMode, selectedModelIds, setSelectedModelIds
   } = draft;
+  const collaborators = members ?? buildCollaboratorsPayload(selectedModelIds);
+  const fixed = collaborationMode === "sequential" && handoffOf(collaborators);
+  const canAuto = draft.dynamicStrategy && collaborationMode !== "development" && selectedStrategy !== "pair" && !fixed;
+  const automatic = canAuto && (automaticOverride ?? !project.taskDefaults);
   const strategy = automatic ? goalStrategy(prompt || customTitle, verifyCommandInput) : selectedStrategy;
   const [isPromptFocused, setIsPromptFocused] = useState(false);
   const [panel, setPanel] = useState<"strategy" | "models" | "pair" | null>(null);
@@ -199,7 +192,6 @@ export function TaskComposer({
   const selectedModels = selectedModelIds
     .map((id) => modelChoices.find((choice) => choice.id === id))
     .filter((choice): choice is ModelChoice => Boolean(choice));
-  const collaborators = members ?? buildCollaboratorsPayload(selectedModelIds);
   const modeLabel = {
     single: views.solo,
     smart: views.smart,
@@ -215,9 +207,12 @@ export function TaskComposer({
   const usesCli = selectedModels.some(model => model.executorType === "local-cli");
   const readOnly = strategy === "plan" || strategy === "analysis";
   const needsDirectory = usesCli || (!readOnly && Boolean(verifyCommandInput.trim()));
-  const useWorktree = needsDirectory && !readOnly && (isolated || collaborationMode === "development") && Boolean(gitStatus?.isGitRepo);
+  const useWorktree = needsDirectory && (isolated || collaborationMode === "development") && Boolean(gitStatus?.isGitRepo);
   const invalidPair = strategy === "pair" && selectedModels.length !== 2;
-  const teamError = collaborationMode === "development" && !useWorktree
+  const teamError = readOnly && selectedModels.some(model => model.executorType === "local-cli" &&
+    !getLocalCliPreset(model.localCliPreset)?.readOnlyArgs)
+    ? isZh ? "请选择支持只读的执行器，例如 Codex。实施前可切换模型。" : "Select a read-only capable agent such as Codex. Switch agents before implementation."
+    : collaborationMode === "development" && !useWorktree
     ? isZh ? "并行开发需要 Git 工作树和快速执行策略" : "Parallel development requires a Git worktree and Quick strategy"
     : members && (members.length !== selectedModels.length ||
         members.some((item, index) => choiceId(item) !== selectedModels[index]?.id))
@@ -251,15 +246,18 @@ export function TaskComposer({
     }
     setIsSubmitting(true);
     setNotice(null);
+    let startingId: string | undefined;
 
     try {
-      const verifyCommands = readOnly ? [] : verifyCommandInput
+      const verifyCommands = verifyCommandInput
         .split(/\r?\n/)
         .map((cmd) => cmd.trim())
         .filter(Boolean);
       const primary = selectedModels[0]!;
 
       const created = await createDirectTask({
+        ...(automatic ? { automatic: true } : {}),
+        ...(strategy === "analysis" && baselineTaskId ? { baselineTaskId } : {}),
         strategy,
         isolated: useWorktree, snapshot, setupCommand: useWorktree ? setupCommand : "",
         previewUrl, previewSelector,
@@ -279,7 +277,7 @@ export function TaskComposer({
       setMembers(defaults.collaborators);
       setCustomTitle("");
       setVerifyCommandInput(defaults.commands);
-      setAutomatic(false);
+      setAutomatic(undefined);
       setStrategy(defaults.strategy);
       setIsolated(defaults.isolated);
       setSnapshot(project.taskDefaults?.snapshot ?? true);
@@ -291,6 +289,8 @@ export function TaskComposer({
       setPanel(null);
 
       if (runImmediately) {
+        startingId = created.id;
+        setTaskBusy(startingId, true);
         const started = await runDirectTask(created.id, {
           collaborationMode,
           collaborators,
@@ -310,9 +310,10 @@ export function TaskComposer({
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: userError(error, locale, isZh ? "创建任务失败" : "Failed to create task")
+        text: userError(error, locale, startingId ? views.startFailed : isZh ? "创建任务失败" : "Failed to create task")
       });
     } finally {
+      if (startingId) setTaskBusy(startingId, false);
       setIsSubmitting(false);
     }
   }
@@ -337,6 +338,14 @@ export function TaskComposer({
       <div className="codex-composer-intro">
         <CodeWave hasPrompt={prompt.length > 0} />
         <h2>{getMessages(locale).workspace.taskComposerHeading}</h2>
+        {!hasInput && !fixed && collaborationMode !== "development" && (
+          <ForgeButton type="button" size="sm" disabled={isSubmitting} onClick={() => {
+            setPrompt(getMessages(locale).workspace.inspectionGoal);
+            setAutomatic(false);
+            setStrategy("analysis");
+            promptInputRef.current?.focus();
+          }}>{getMessages(locale).workspace.inspectProject}</ForgeButton>
+        )}
       </div>
 
       <div className="codex-composer-dock">
@@ -442,10 +451,19 @@ export function TaskComposer({
             </div>
           </div>
 
+          {strategy === "analysis" && baselines.length > 0 && <label className="task-baseline">
+            {isZh ? "对比清单" : "Compare with"}
+            <ForgeSelect value={baselineTaskId} onChange={event => setBaseline(event.target.value)}>
+              <option value="">{isZh ? "不对比" : "No comparison"}</option>
+              {baselines.map(task => <option key={task.id} value={task.id}>
+                #{task.taskNumber} · {task.title}
+              </option>)}
+            </ForgeSelect>
+          </label>}
           {teamError && <div className="agent-warning">{teamError}</div>}
         </ForgeForm>
         {(panel === "models" || panel === "pair") && (
-          <ComposerModelsDialog locale={locale} modelChoices={modelChoices}
+          <ComposerModelsDialog locale={locale} modelChoices={modelChoices} goal={prompt || customTitle} checks={verifyCommandInput}
             initial={{ members: collaborators, strategy: panel === "pair" ? "pair" : strategy,
               collaborationMode: panel === "pair" ? "sequential" : collaborationMode }}
             onClose={() => setPanel(null)}
@@ -454,8 +472,11 @@ export function TaskComposer({
               setMembers(next.members);
               setSelectedModelIds(next.members.map(choiceId));
               if (next.collaborationMode === "development") setIsolated(true);
-              setAutomatic(false);
-              setStrategy(next.strategy);
+              if (next.strategy !== strategy || next.collaborationMode === "development" ||
+                  (next.collaborationMode === "sequential" && handoffOf(next.members))) {
+                setAutomatic(false);
+                setStrategy(next.strategy);
+              }
               setCollaborationMode(next.collaborationMode);
               setPanel(null);
             }} />
@@ -463,16 +484,16 @@ export function TaskComposer({
         {panel === "strategy" && (
           <AnchoredPanel anchor={strategyRef} label={isZh ? "执行策略" : "Strategy"} onClose={() => setPanel(null)}>
             <div className="task-strategy-menu">
-              <ForgeButton variant={automatic ? "secondary" : "ghost"} active={automatic}
+              {draft.dynamicStrategy && <ForgeButton variant={automatic ? "secondary" : "ghost"} active={automatic}
                 data-forge-hint={strategyHints.auto}
-                disabled={collaborationMode === "development" || selectedStrategy === "pair"}
+                disabled={!canAuto}
                 aria-pressed={automatic} onClick={() => {
                   setAutomatic(true);
                   setPanel(null);
                   strategyRef.current?.focus();
                 }}>
                 {isZh ? "按目标自动选择" : "Auto by goal"}
-              </ForgeButton>
+              </ForgeButton>}
               {strategies.map(([value, cn, en]) => (
                 <ForgeButton key={value} variant={!automatic && strategy === value ? "secondary" : "ghost"}
                   data-forge-hint={strategyHints[value]}
@@ -486,10 +507,11 @@ export function TaskComposer({
                     }
                     setPanel(null);
                     setStrategy(value);
-                    if (strategy === "pair" || collaborationMode === "development" && value !== "quick") {
+                    if (strategy === "pair" || collaborationMode === "development" && value !== "quick" ||
+                      fixed && (value === "plan" || value === "analysis")) {
                       setMembers(undefined);
                       setCollaborationMode("single");
-                      setSelectedModelIds(current => current.slice(0, 1));
+                      setSelectedModelIds(selectedModelIds.slice(0, 1));
                     }
                   }}>
                   <WorkspaceIcon name={value} />{isZh ? cn : en}
@@ -502,7 +524,14 @@ export function TaskComposer({
           {usesCli && !project.workspacePath && <ForgeButton variant="custom" type="button" className="choose-directory" onClick={() => onEditWorkspacePath()}>
             <WorkspaceIcon name="folder" />{isZh ? "先设置项目工作目录" : "Set the project directory"} <WorkspaceIcon name="arrow" />
           </ForgeButton>}
-          {strategy === "loop" && <small>{isZh ? "执行后自动验证和评审，未通过时最多重试两次。" : "Verify and review the result, with up to two retries."}</small>}
+          {fixed ? <small>{handoffSummary(collaborators, verifyCommandInput, strategy === "loop", isZh)}</small>
+            : strategy === "loop" && <small>{isZh ? "执行后自动验证和评审，未通过时最多重试两次。" : "Verify and review the result, with up to two retries."}</small>}
+          {!fixed && !readOnly && collaborators.length === 1 && classifyRequest(prompt || customTitle).needsPlan &&
+            goalStrategy(prompt || customTitle, "") === "loop" &&
+            <ForgeButton size="xs" variant="secondary" onClick={() => setPanel("models")}>
+              {isZh ? "建议先规划再实现 · 查看分工" : "Plan first · View recommendation"}
+            </ForgeButton>}
+          {fixed && !verifyCommandInput.trim() && <small>{taskHints.noChecks}</small>}
           {readOnly && <small>{isZh ? "只读模式不运行验证命令。请选择支持只读的本地工具或模型 API。" : "Checks are disabled. Choose a local tool with read-only support or a model API."}</small>}
           {strategy === "pair" && <small>{isZh ? "第一位实现，第二位评审" : "First implements, second reviews"}</small>}
           {needsDirectory && !readOnly && gitStatus?.isGitRepo && !isolated && collaborationMode !== "development" && <small>{isZh ? "直接修改当前目录" : "Edit current directory"}</small>}
@@ -527,6 +556,8 @@ export function TaskComposer({
               const saved = await updateProject(project.id, { taskDefaults: value });
               onProjectUpdated?.(saved);
               setDefaults(value);
+              setAutomatic(undefined);
+              setStrategy(value.strategy);
               setNotice({ tone: "success", text: isZh ? "已保存项目默认配置" : "Project defaults saved" });
             }
             setCustomTitle(customTitle);

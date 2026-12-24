@@ -18,6 +18,7 @@ import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerIntegrationRoutes } from "./routes/integrations.js";
 import { registerProjectRoutes } from "./routes/projects.js";
 import { registerSkillRoutes } from "./routes/skills.js";
+import { registerExtensionRoutes } from "./routes/extensions.js";
 import { registerRequirementRoutes } from "./routes/requirements.js";
 import { registerTaskRoutes } from "./routes/tasks.js";
 import { registerDirectTaskRoutes } from "./routes/direct-task.js";
@@ -56,7 +57,7 @@ export function createApp(options: AppDependencies = {}) {
   api.use("*", async (c, next) => {
     await next();
     if (c.res.ok && ["POST", "PATCH", "PUT", "DELETE"].includes(c.req.method) &&
-        /^\/(?:api\/)?(?:projects|execution-settings|skills|workflow-files|requirements|decomposition-results)(?:\/|$)/.test(c.req.path)) {
+        /^\/(?:api\/)?(?:projects|execution-settings|skills|extensions|workflow-files|requirements|decomposition-results)(?:\/|$)/.test(c.req.path)) {
       realtimeEvents.publish({ type: "workspace.updated" });
     }
   });
@@ -80,6 +81,7 @@ export function createApp(options: AppDependencies = {}) {
   registerWorkspaceRoutes(api, projects);
   registerWorkflowFileRoutes(api, workflowFiles);
   registerSkillRoutes(api, services);
+  registerExtensionRoutes(api, services);
   registerRequirementRoutes(api, loop);
   registerTaskReadRoutes(api, tasks, workflowRuns, requirements);
   registerTaskRoutes(api, resolved);

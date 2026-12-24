@@ -29,8 +29,7 @@ describe("Workflow Builder", () => {
           name: "Code Review",
           projectId: "proj_test",
           ref: "skill:code-review",
-          sourceUrl: null,
-          storagePath: "/tmp/forge-skills/proj_test/code-review",
+          sourceConfigured: false,
           updatedAt: "2026-06-14T00:00:00.000Z"
         }
       ]

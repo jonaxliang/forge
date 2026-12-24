@@ -65,6 +65,7 @@ export function ForgeFeedbackLayer({ messages }: { messages: Messages }) {
     function hint(event: Event) {
       if (error || !(event.target instanceof Element)) return;
       const target = event.target.closest<HTMLElement>("[data-forge-hint]");
+      if (event instanceof PointerEvent && event.relatedTarget instanceof Node && target?.contains(event.relatedTarget)) return;
       const text = target?.dataset.forgeHint;
       if (!target || !text || anchor === target || (event.type === "focusin" && !target.matches(":focus-visible"))) return;
       clearTimeout(timer);
@@ -75,6 +76,8 @@ export function ForgeFeedbackLayer({ messages }: { messages: Messages }) {
 
     function leave(event: FocusEvent | PointerEvent) {
       if (error) return;
+      if (event.target instanceof Element && event.relatedTarget instanceof Node &&
+        event.target.closest("[data-forge-hint]")?.contains(event.relatedTarget)) return;
       if (anchor && event.relatedTarget instanceof Node && anchor.contains(event.relatedTarget)) return;
       hide();
     }

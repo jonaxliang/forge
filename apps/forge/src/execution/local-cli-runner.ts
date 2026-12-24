@@ -375,7 +375,8 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
       const rawStdout = stripAnsi(stdoutChunks.join("")).trim();
       const stderr = stripAnsi(stderrChunks.join("")).trim();
       const finalSnapshot = accumulator.flush();
-      const stdout = (useStreamJson ? finalSnapshot.output : rawStdout).trim() || rawStdout;
+      const dshStream = useStreamJson && preset.id === "dsh";
+      const stdout = dshStream ? finalSnapshot.output.trim() : (useStreamJson ? finalSnapshot.output : rawStdout).trim() || rawStdout;
       const durationMs = Date.now() - startedAt;
 
       if (aborted) {
@@ -392,6 +393,20 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
         return;
       }
 
+      if (dshStream && code !== 0) {
+        reject(new Error(effectiveSessionId && /(?:session.+not found|unknown session)/i.test(stderr)
+          ? "Session not found" : "dsh execution failed (exit " + code + ")."));
+        return;
+      }
+      if (dshStream && (!accumulator.dshFinished || !stdout)) {
+        reject(new Error("dsh did not return a final response."));
+        return;
+      }
+      if (useStreamJson && preset.id === "agy" && !accumulator.agySucceeded) {
+        const missing = effectiveSessionId && accumulator.missingConversation === effectiveSessionId;
+        reject(new Error(missing ? "Conversation not found" : "Antigravity did not return a successful result."));
+        return;
+      }
       if ((code ?? 1) !== 0) {
         const detail = stderr || stdout || rawStdout || `exit code ${code ?? 1}`;
         reject(

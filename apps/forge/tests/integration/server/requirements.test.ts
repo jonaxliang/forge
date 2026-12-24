@@ -37,7 +37,11 @@ describe("Requirement API", () => {
   });
 
   it("builds task node execution prompts with upstream artifact outputs", () => {
+    const output = "shared evidence ".repeat(200);
     const request = buildTaskWorkflowNodeExecutionRequest({
+      taskDependencyOutputs: ["a", "b"].map(taskId => ({
+        taskId, taskTitle: taskId, outputs: [{ nodeId: "draft", workflowRunId: taskId, output }]
+      })),
       node: {
         dependsOn: ["draft"],
         exit: {
@@ -137,6 +141,11 @@ describe("Requirement API", () => {
       };
     };
 
+    expect(request.prompt.split(output)).toHaveLength(2);
+    expect(prompt).toMatchObject({ taskDependencyOutputs: [
+      { outputs: [{ output }] },
+      { outputs: [{ workflowRunId: "b", outputRef: "taskDependencyOutputs[0].outputs[0].output" }] }
+    ] });
     expect(prompt.workflowNode.inputArtifacts).toEqual([
       {
         content: "# LLM Wiki draft\n\nUse LLMs to maintain a personal wiki.",

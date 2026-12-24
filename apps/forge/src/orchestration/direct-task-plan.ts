@@ -2,6 +2,8 @@ import type { WorkflowFile } from "@forge/core";
 import type { Task, TaskCollaborationMode, TaskCollaborator } from "@forge/db";
 import type { ExecutorAssignment } from "./task-workflow-runner.js";
 import type { routeSmartTeam } from "./collaboration.js";
+import { contextChars, excerpt } from "../execution/context-budget.js";
+import { workContext } from "./task-findings.js";
 
 export type DirectChatHistoryTurn = {
   user: string;
@@ -31,21 +33,21 @@ export function buildDirectTaskWorkflowPlan(input: {
 
   if (trimmedFeedback && history.length > 0) {
     const recent = history.slice(input.collaborators.length > 1 ? -3 : -10);
-    const historyBlocks = recent.flatMap((turn) => {
-      const blocks: string[] = [];
-      if (turn.user.trim()) {
-        blocks.push(`User:\n${turn.user.trim()}`);
+    const historyBlocks: string[] = [];
+    const seen = new Set<string>();
+    let remaining = Math.min(8000, contextChars());
+    for (const turn of [...recent].reverse()) {
+      const answer = turn.assistant.trim();
+      if (answer && !seen.has(answer) && remaining > 0) {
+        seen.add(answer);
+        const limit = Math.min(4000, remaining);
+        const clipped = excerpt(answer, limit);
+        historyBlocks.unshift("Assistant:\n" + clipped);
+        remaining -= clipped.length;
       }
-      if (turn.assistant.trim()) {
-        const clipped =
-          turn.assistant.length > 4000
-            ? `${turn.assistant.slice(0, 4000)}\n...[truncated]`
-            : turn.assistant;
-        blocks.push(`Assistant:\n${clipped}`);
-      }
-      return blocks;
-    });
-    if (recent.length < history.length && !recent.some(turn => turn.user.includes(input.task.body))) {
+      if (turn.user.trim()) historyBlocks.unshift("User:\n" + turn.user.trim());
+    }
+    if (!recent.some(turn => turn.user.includes(input.task.body))) {
       historyBlocks.unshift("Original task:\n" + input.task.body);
     }
     basePrompt =
@@ -58,6 +60,9 @@ export function buildDirectTaskWorkflowPlan(input: {
     basePrompt = input.task.body;
   }
 
+  const context = workContext(input.task.execution);
+  if (context) basePrompt += "\n\n" + context;
+  const goal = basePrompt;
   const strategy = input.task.execution?.strategy;
   if (strategy === "plan") basePrompt += "\nReturn a plan and verification steps only. Do not modify files.";
   if (strategy === "analysis") basePrompt += "\nAnalyze only. Do not edit files or run mutating commands.";
@@ -84,7 +89,7 @@ export function buildDirectTaskWorkflowPlan(input: {
       plan.directWorkflow.artifacts.push({ id: "plan", type: "markdown", path: "plan.md" });
       plan.directWorkflow.nodes.unshift({
         ...execute, id: "plan", type: "planning-agent", description: "Plan · " + planner.collaborator.label,
-        instruction: { text: [basePrompt, planner.collaborator.role,
+        instruction: { text: [goal, planner.collaborator.role,
           "Read only. Decompose into concrete steps, affected paths, risks and acceptance checks. Keep it brief."
         ].filter(Boolean).join("\n") },
         outputs: [{ artifact: "plan" }],
@@ -132,7 +137,7 @@ export function buildDirectTaskWorkflowPlan(input: {
           ...primary.executor,
           ...(input.resumeSessionId && trimmedFeedback
             ? {
-                resumePrompt: trimmedFeedback,
+                resumePrompt: [trimmedFeedback, context].filter(Boolean).join("\n\n"),
                 resumeSessionId: input.resumeSessionId
               }
             : {})
@@ -184,7 +189,7 @@ export function buildDirectTaskWorkflowPlan(input: {
     const lead = input.collaborators[0]!;
     const finalId = development ? "merge" : "synthesize";
     executorAssignments[finalId] = development
-      ? { executorType: "local-cli", executorLabel: "Git merge" } : lead.executor;
+      ? { executorType: "local-cli", executorLabel: "Git merge" } : { ...lead.executor, tokenBudget: budget };
     const synthesizeNode: WorkflowFile["nodes"][number] = {
       dependsOn: branchNodeIds,
       description: `Compare & synthesize with ${lead.collaborator.label}`,

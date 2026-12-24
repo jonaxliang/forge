@@ -27,9 +27,51 @@
   .workspace-picker-list,
   .model-config-cli-fields,
   .model-config-api-fields,
+  .workflow-focus,
+  .requirement-rename-form,
   .workflow-run-detail-retry-panel,
   details[open] > :not(summary) {
     animation: forgeSurfaceIn var(--forge-duration-fast) var(--forge-ease);
+  }
+
+  .codex-workspace-bar .git-changes-toggle-btn[aria-pressed="true"] {
+    position: relative;
+  }
+
+  .workflow-nav a[aria-current="page"] > .tab-indicator::after,
+  .settings-sidebar .settings-nav-item[aria-pressed="true"] .tab-indicator::after,
+  .codex-workspace-bar .git-changes-toggle-btn[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(var(--forge-trail-direction, 90deg),
+      transparent 40%, #fff0dc 50%, transparent 60%) 100% 100% no-repeat;
+    background-size: var(--forge-trail-size, 300% 100%);
+    animation: forgeIndicatorSheen 340ms var(--forge-ease);
+  }
+
+  .settings-sidebar .tab-indicator {
+    --forge-trail-direction: 180deg;
+    --forge-trail-size: 100% 300%;
+  }
+
+  .codex-workspace-bar .git-changes-toggle-btn[aria-pressed="true"]::after {
+    inset: 0 5px auto;
+    height: 1px;
+  }
+
+  .template-thin-row:focus-within .template-node-count,
+  .project-artifact-file:focus-visible .artifact-file-extension {
+    animation: forgeBadgeLight 420ms var(--forge-ease);
+  }
+
+  @media (hover: hover) {
+    .template-thin-row:hover .template-node-count,
+    .project-artifact-file:hover .artifact-file-extension {
+      animation: forgeBadgeLight 420ms var(--forge-ease);
+    }
   }
 }
 
@@ -41,8 +83,23 @@
   to { filter: brightness(0.84); }
 }
 
+@keyframes forgeIndicatorSheen {
+  to { background-position: 0 0; }
+}
+
+@keyframes forgeBadgeLight {
+  35% {
+    color: var(--forge-ink-heading);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 24%), inset 0 0 12px rgb(255 255 255 / 12%);
+  }
+}
+
 .workflow-nav a, .settings-sidebar .settings-nav-item, .workspace-picker-tab {
   position: relative;
+}
+
+.workflow-nav a:active {
+  background-color: var(--forge-accent-soft);
 }
 
 .tab-indicator {

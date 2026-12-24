@@ -1,5 +1,14 @@
 import { getBrowserStorage } from "./preferences";
 
+export const settingsSections = ["basic", "model", "skills", "integrations", "analytics"] as const;
+export type SettingsSection = typeof settingsSections[number];
+
+export function readSettingsSection(): SettingsSection {
+  const search = typeof window === "undefined" ? "" : window.location?.search;
+  const section = new URLSearchParams(search).get("section");
+  return settingsSections.find(value => value === section) ?? "basic";
+}
+
 export type ActivePage =
   | "artifacts"
   | "control-room"

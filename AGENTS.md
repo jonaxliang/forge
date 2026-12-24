@@ -26,6 +26,14 @@ Keep these P0 goals in scope when changing orchestration or user flows.
 Evaluate changes by hands-on time, interventions, first-pass acceptance and
 cost per accepted result. Prefer reusing existing Harness capabilities.
 
+Treat delivery efficiency as a P0 product requirement. For the same goal,
+workspace snapshot and acceptance criteria, aim to beat the native Agent CLI
+on total tokens, reported cost and elapsed time without lowering acceptance.
+Include failed attempts, planning, review and repairs. Keep missing usage
+unknown. Prefer the smallest capable team, reuse valid context and run required
+checks. Never trade away permissions, evidence or review gates for speed.
+Use the [efficiency benchmark](docs/efficiency.md) before claiming savings.
+
 ## Find the owner
 
 Read the listed local instructions before editing the corresponding area, even

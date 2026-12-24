@@ -76,6 +76,17 @@ function isTaskExecutionFinished(task: Pick<Task, "status">) {
   return task.status === "pending_acceptance" || task.status === "completed";
 }
 
+export function groupTasksByRequirement(tasks: Task[]) {
+  const groups = new Map<string, Task[]>();
+  for (const task of tasks) {
+    const { requirementId } = task;
+    const group = groups.get(requirementId);
+    if (group) group.push(task);
+    else groups.set(requirementId, [task]);
+  }
+  return groups;
+}
+
 export function getRequirementUnfinishedTaskCount(tasks: Array<Pick<Task, "status">>) {
   return tasks.filter((task) => !isTaskExecutionFinished(task)).length;
 }

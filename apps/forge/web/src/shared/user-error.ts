@@ -1,6 +1,7 @@
 import type { Locale } from "../i18n";
 
 const guidance: [RegExp, string, string][] = [
+  [/^Invalid handoff/, "请重选接力预设。仅实现成员可写，规划在实现前，评审在实现后。", "Reselect a handoff preset. Only the implementer can write."],
   [/^Unknown Local CLI preset/, "找不到指定的本地工具，请重新选择模型。", "Select an available local CLI."],
   [/^Unsupported CLI reasoning effort/, "此工具尚未接入推理强度设置，请恢复默认值。", "Use the default reasoning effort for this CLI."],
   [/^Image input requires Codex CLI/,

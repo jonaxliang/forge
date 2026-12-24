@@ -38,9 +38,12 @@ export function WorkflowRunDetail({
   );
 
   return (
-    <MotionModalBackdrop>
+    <MotionModalBackdrop onMouseDown={event => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
       <MotionModalPanel
         aria-labelledby="workflow-run-detail-dialog-title"
+        onDismiss={onClose}
         aria-modal="true"
         className="modal-panel workflow-run-detail-modal"
         role="dialog"

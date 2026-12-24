@@ -63,8 +63,8 @@ export type Skill = {
     path: string;
     content: string;
   }>;
-  sourceUrl: string | null;
-  storagePath: string;
+  sourceConfigured: boolean;
+  sourceUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -151,4 +151,39 @@ export type UploadSkillResponse = {
 
 export type UpdateSkillFromSourceResponse = {
   skill: Skill;
+};
+
+export type ExtensionRegistrationKind = "mcp" | "plugin";
+
+export type ExtensionRegistration = {
+  id: string;
+  projectId: string;
+  kind: ExtensionRegistrationKind;
+  name: string;
+  url: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateExtensionRegistrationRequest = {
+  projectId: string;
+  kind: ExtensionRegistrationKind;
+  name: string;
+  url: string;
+  description?: string;
+};
+
+export type UpdateExtensionRegistrationRequest = {
+  name?: string;
+  url?: string;
+  description?: string;
+};
+
+export type ExtensionRegistrationResponse = {
+  extension: ExtensionRegistration;
+};
+
+export type ListExtensionsResponse = {
+  extensions: ExtensionRegistration[];
 };

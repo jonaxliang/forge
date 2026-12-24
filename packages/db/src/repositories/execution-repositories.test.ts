@@ -12,6 +12,23 @@ const items = [{
 }];
 
 describe("Execution repositories", () => {
+  it("persists wait-only task IDs and upgrades existing dependencies as result inputs", async () => {
+    const sqlite = new Database(":memory:");
+    const { id } = await createRequirementRepository(sqlite).createRequirement(input);
+    const batch = await createTaskRepository(sqlite).generateTasks({
+      requirementId: id, projectId: "p", items: [...items, {
+        ...items[0]!, id: "next", sortOrder: 2, dependsOn: ["source"], orderOnly: ["source"]
+      }]
+    });
+    const read = async () => (await createTaskRepository(sqlite).listTasksById([batch.tasks[1]!.id]))[0];
+    expect((await read())?.orderOnly).toEqual([batch.tasks[0]!.id]);
+    sqlite.exec("ALTER TABLE tasks DROP COLUMN order_only");
+    for (let i = 0; i < 2; i++) {
+      expect(await read()).toMatchObject({ dependsOn: [batch.tasks[0]!.id], orderOnly: [] });
+    }
+    sqlite.close();
+  });
+
   it("upgrades existing data and commits one decision for the exact successful run", async () => {
     const sqlite = new Database(":memory:");
     const requirements = createRequirementRepository(sqlite);

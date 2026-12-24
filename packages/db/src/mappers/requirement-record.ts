@@ -31,6 +31,7 @@ export function normalizeDecompositionItems(items: DecompositionResultItemInput[
       id,
       body: item.body.trim(),
       dependsOn,
+      orderOnly: item.orderOnly?.filter(source => dependsOn.includes(source)) ?? [],
       executorLabel:
         item.executorLabel?.trim() ||
         (item.executorType === "local-cli" ? "Local CLI" : "Model API"),

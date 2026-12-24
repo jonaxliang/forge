@@ -114,6 +114,8 @@ function getMascotVariantForStatus(status: StatusMessage): MascotVariant {
     case "startingWorkflowRun":
     case "retryingWorkflowNode":
     case "testingModelApi":
+    case "savingExtension":
+    case "deletingExtension":
       return "thinking";
     case "deletedRequirement":
     case "decompositionResultSaved":
@@ -124,6 +126,8 @@ function getMascotVariantForStatus(status: StatusMessage): MascotVariant {
     case "renamedWorkflow":
     case "ready":
     case "settingsSaved":
+    case "extensionSaved":
+    case "extensionDeleted":
       return "success";
     case "importTaskWorkflowFirst":
     case "modelNotConfigured":
@@ -140,6 +144,8 @@ function getMascotVariantForStatus(status: StatusMessage): MascotVariant {
     case "workflowImportFailed":
     case "workflowUpdateFailed":
     case "workflowRunFailed":
+    case "extensionUpdateFailed":
+    case "extensionListUnavailable":
       return "blocked";
     default:
       return "info";

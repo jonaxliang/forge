@@ -147,7 +147,7 @@ describe("Forge SDK API paths", () => {
         name: "Code Review",
         projectId: "proj_test",
         ref: "skill:code-review",
-        sourceUrl: "https://github.com/acme/forge-skills/tree/main/code-review"
+        sourceConfigured: true
       }
     });
 

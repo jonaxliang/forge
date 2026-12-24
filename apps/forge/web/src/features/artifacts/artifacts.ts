@@ -1,6 +1,6 @@
 import { normalizeArtifactOutput } from "@forge/core";
 import type { Requirement, Task, WorkflowFile, WorkflowFileMetadata, WorkflowNodeOutput, WorkflowRunWithNodes } from "@forge/sdk";
-import { getRequirementFinalTask } from "../tasks";
+import { getRequirementFinalTask, groupTasksByRequirement } from "../tasks";
 import {
   getOrderedNodeRuns,
   getOrderedWorkflowRuns,
@@ -158,13 +158,7 @@ export function getProjectArtifacts({
 
   if (!projectRequirements.length) return artifacts;
 
-  const tasksByRequirement = new Map<string, Task[]>();
-  for (const task of projectTasks) {
-    const { requirementId } = task;
-    const group = tasksByRequirement.get(requirementId);
-    if (group) group.push(task);
-    else tasksByRequirement.set(requirementId, [task]);
-  }
+  const tasksByRequirement = groupTasksByRequirement(projectTasks);
 
   for (const requirement of projectRequirements) {
     const linkedTasks = tasksByRequirement.get(requirement.id);

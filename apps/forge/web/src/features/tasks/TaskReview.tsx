@@ -23,7 +23,7 @@ import {
 } from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { getMessages } from "../../i18n";
-import { traceTitle } from "./TaskExecutionTrace";
+import { formatNodeRoleLabel, traceTitle } from "./TaskExecutionTrace";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 
 type Props = {
@@ -263,19 +263,25 @@ export function TaskReview({
   const hasFooterActions =
     showFixWithLogs || showVerifyAgain || showWorktreeActions;
 
-  const showRouting = run && (trace.some(item => item.id.startsWith("routing:") || item.usage) ||
+  const showRouting = run && (trace.some(item => /^(routing|review):/.test(item.id) || item.usage) ||
     task.collaborationMode === "smart" || task.collaborationMode === "development");
-  const routing = showRouting && run.nodeRuns.map(node => {
-    const rows = (node.trace ?? []).filter(item => item.id.startsWith("routing:") || item.usage);
+  const routing = showRouting && run.nodeRuns.map((node, index) => {
+    const rows = (node.trace ?? []).filter(item => /^(routing|review|repair|checks):/.test(item.id) || item.usage);
+    const attempts = new Set(rows.flatMap(item => item.usage && item.id.startsWith("attempt:") ? [item.id.split(":")[1]] : []));
     return <div key={node.id}>
-      <strong>{node.nodeId}</strong>
+      <strong>{formatNodeRoleLabel(node.nodeId, run.nodeRuns.length, index, isZh)}</strong>
       {node.startedAt && node.finishedAt &&
         " · " + ((Date.parse(node.finishedAt) - Date.parse(node.startedAt)) / 1000).toFixed(1) + "s"}
       {rows.map((item, index) => <p key={index}>
-        {traceTitle(item, isZh)}{item.usage?.model && " · " + item.usage.model}
+        {/^(review|checks):/.test(item.id) && (item.status === "succeeded" ? "✓ " : "✕ ")}
+        {traceTitle(item, isZh)}{item.usage?.model && !item.title.includes(item.usage.model) && " · " + item.usage.model}
+        {item.usage && !/tokens?/i.test(item.title) && " · " + item.usage.total.toLocaleString() + " tokens"}
+        {item.usage?.costUsd != null && !item.title.includes("$") && " · $" + item.usage.costUsd}
+        {item.id.startsWith("review:") && !item.usage && zh(" · 用量未知", " · Usage unknown")}
         {item.detail && " · " + item.detail}
       </p>)}
-      {!rows.some(item => item.usage) && <p>{zh("Token 用量未知", "Token usage unknown")}</p>}
+      {!rows.some(item => item.usage) ? <p>{zh("Token 用量未知", "Token usage unknown")}</p>
+        : attempts.size < (node.attemptCount ?? 0) && <p>{zh("部分执行用量未知", "Some attempts have no reported usage")}</p>}
     </div>;
   });
   const routingLabel = zh("模型分配与用量", "Model routing and usage");

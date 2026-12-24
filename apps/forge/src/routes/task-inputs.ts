@@ -30,8 +30,10 @@ export const taskCollaboratorSchema = z.object({
 });
 
 export const createDirectTaskSchema = z.object({
+  baselineTaskId: z.string().trim().min(1).optional(),
   ...taskEnvironment,
-  strategy: strategySchema.default("quick"),
+  strategy: strategySchema.optional(),
+  automatic: z.boolean().optional(),
   isolated: z.boolean().default(false),
   body: z.string().trim().min(1),
   collaborationMode: z.enum(taskCollaborationModes).optional(),
@@ -44,6 +46,7 @@ export const createDirectTaskSchema = z.object({
 });
 
 export const updateDirectTaskSchema = z.object({
+  decisions: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
   body: z.string().trim().min(1).optional(),
   collaborationMode: z.enum(taskCollaborationModes).optional(),
   collaborators: z.array(taskCollaboratorSchema).optional(),
@@ -54,6 +57,10 @@ export const updateDirectTaskSchema = z.object({
 });
 
 export const runDirectTaskSchema = z.object({
+  phase: z.object({
+    action: z.enum(["implement", "inspect"]), runId: z.string().min(1),
+    ids: z.array(z.string().regex(/^F\d+$/)).max(60).optional()
+  }).optional(),
   consumePending: z.boolean().optional(),
   collaborationMode: z.enum(taskCollaborationModes).optional(),
   collaborators: z.array(taskCollaboratorSchema).optional(),

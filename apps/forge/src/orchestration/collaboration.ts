@@ -1,12 +1,21 @@
-import { getLocalCliPreset } from "@forge/core";
-import type { TaskCollaborator, TaskCollaborationMode } from "@forge/db";
+import { classifyRequest, getLocalCliPreset } from "@forge/core";
+import type { TaskCollaborator, TaskCollaborationMode, TaskStrategy } from "@forge/db";
 import type { ExecutorAssignment } from "./workflow-runner-types.js";
 import { validateParallelScopes } from "./parallel-workspaces.js";
 import { chooseFromHistory, type RoutingHistory } from "./routing-history.js";
 
 type Member = { collaborator: TaskCollaborator; executor: ExecutorAssignment };
 
-export function resolveTeamMode(mode: TaskCollaborationMode | undefined, members: Member[]): TaskCollaborationMode {
+export function resolveTeamMode(mode: TaskCollaborationMode | undefined, members: Member[], strategy?: TaskStrategy): TaskCollaborationMode {
+  if (mode !== "smart" && members.some(m => m.collaborator.duty)) {
+    const order = members.map(m => m.collaborator.duty).join(",");
+    if (mode !== "sequential" || !["plan,execute", "execute,review", "plan,execute,review"].includes(order) ||
+      strategy === "analysis" || strategy === "plan" || strategy === "pair" ||
+      members.some(({ collaborator: c }) => c.condition || (c.duty === "execute"
+        ? c.access === "read" : c.access === "write"))) {
+      throw new Error("Invalid handoff. Use one executor with an optional read-only planner before it or reviewer after it.");
+    }
+  }
   if (mode === "development") {
     if (members.length < 2 || members.some(({ executor }) =>
       executor.executorType !== "local-cli" || executor.access === "read")) {
@@ -21,21 +30,23 @@ export function resolveTeamMode(mode: TaskCollaborationMode | undefined, members
   return members.length < 2 ? "single" : mode === "parallel" ? mode : "sequential";
 }
 
+export function fixedHandoff(members: Member[]): ReturnType<typeof routeSmartTeam> | undefined {
+  if (!members[0]?.collaborator.duty) return;
+  return {
+    planner: members.find(m => m.collaborator.duty === "plan"),
+    primary: members.find(m => m.collaborator.duty === "execute")!,
+    reviewer: members.find(m => m.collaborator.duty === "review"),
+    upgrades: [], onFailure: undefined, reason: "Handoff"
+  };
+}
+
 function rank(member: Member) {
   return member.collaborator.tier === "fast" ? 0 : member.collaborator.tier === "powerful" ? 2 : 1;
 }
 
-export function classifyRequest(request: string) {
-  const risk = /迁移|鉴权|支付|安全|架构|跨模块|重构|并发|数据库|migration|auth\b|payment|security|architect|refactor|concurren|database/i.test(request);
-  const complex = risk || request.length > 800;
-  const simple = !complex && request.length < 180 &&
-    /文案|拼写|注释|间距|颜色|重命名|翻译|typo|rename|spacing|comment|translate/i.test(request);
-  return { risk, complex, simple, category: complex ? "complex" : simple ? "simple" : "standard" };
-}
-
 export function routeSmartTeam(members: Member[], request: string, readOnly: boolean, history?: RoutingHistory) {
   const { objective = "balanced", maxUpgrades = 1 } = members[0]!.collaborator;
-  const { risk, complex, simple, category } = classifyRequest(request);
+  const { risk, needsPlan, complex, simple, category } = classifyRequest(request);
   const target = complex || objective === "quality" ? 2
     : simple || objective === "cost" || objective === "speed" ? 0 : 1;
   const eligible = members.filter(({ collaborator: c }) =>
@@ -47,14 +58,14 @@ export function routeSmartTeam(members: Member[], request: string, readOnly: boo
   const canInspect = ({ executor }: Member) => executor.executorType === "model-api" ||
     Boolean(getLocalCliPreset(executor.localCliPreset)?.readOnlyArgs);
   // Let a stronger agent plan and check the work when a standard implementer is available.
-  const delegate = complex && objective !== "speed" && objective !== "quality" &&
+  const delegate = needsPlan && !readOnly && objective !== "speed" && objective !== "quality" &&
     candidates.some(m => rank(m) === 1) && members.some(m =>
       rank(m) === 2 && canInspect(m) && !m.collaborator.duty && m.collaborator.condition !== "failure");
   const desired = delegate ? 1 : target;
   const baseline = candidates.sort((a, b) =>
     Math.abs(rank(a) - desired) - Math.abs(rank(b) - desired) || rank(b) - rank(a))[0];
   if (!baseline) throw new Error("Smart routing requires an available execution agent.");
-  const learned = history && !explicit.length && !complex && !readOnly && objective !== "speed"
+  const learned = history && !explicit.length && !complex && !readOnly
     ? chooseFromHistory(history, objective, baseline, candidates.filter(member =>
         member.executor.executorType === baseline.executor.executorType &&
         (objective !== "quality" || rank(member) >= rank(baseline))))
@@ -70,8 +81,8 @@ export function routeSmartTeam(members: Member[], request: string, readOnly: boo
     return needed ? supporters.find(m => !m.collaborator.duty && rank(m) >= 1 &&
       m.collaborator.condition !== "failure" && (m.collaborator.condition !== "risk" || complex)) : undefined;
   }
-  const planner = support("plan", complex && objective !== "speed");
-  const reviewer = support("review", risk || objective === "quality");
+  const planner = support("plan", needsPlan && !readOnly && objective !== "speed");
+  const reviewer = support("review", (risk && !readOnly) || objective === "quality");
   const onFailure = supporters.find(m => m.collaborator.duty === "review" && m.collaborator.condition === "failure");
   return { primary, planner, reviewer, onFailure, upgrades,
     reason: [category + " / " + objective, learned?.reason].filter(Boolean).join(" · ") };

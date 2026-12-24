@@ -23,7 +23,8 @@ function threadGroup(task: Task) {
   return "attention";
 }
 
-export function useTaskList(tasks: Task[]) {
+export function useTaskList(tasks: Task[], locale: "en" | "zh" = "en") {
+  const { taskStatus, taskViews } = getMessages(locale);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<TaskFilter>("all");
   const sortedTasks = useMemo(
@@ -37,15 +38,23 @@ export function useTaskList(tasks: Task[]) {
     return sortedTasks.filter((task) => {
       if (filter === "completed" && task.status !== "completed") return false;
       if (filter === "active" && task.status !== "running") return false;
-      return !query || [task.title, task.body, task.executorLabel, task.status, task.id]
-        .join(" ").toLowerCase().includes(query);
+      if (!query) return true;
+      const status = task.status;
+      return [task.title, task.executorLabel, renderTaskModelSummary(task), task.id, String(task.taskNumber ?? ""),
+        status, taskStatus[status], taskViews.summary[status], status === "running" ? (locale === "zh" ? "进行中" : "In progress") : ""]
+        .some(value => value.toLowerCase().includes(query)) || task.body.toLowerCase().includes(query);
     });
-  }, [filter, sortedTasks, query]);
+  }, [filter, sortedTasks, query, taskStatus, taskViews, locale]);
   const readyInitTasks = useMemo(
     () => sortedTasks.filter((task) => task.status === "init" && task.mode === "direct"),
     [sortedTasks]
   );
-  return { search, setSearch, filter, setFilter, sortedTasks, filteredTasks, readyInitTasks };
+  const visibleQueue = useMemo(() => {
+    if (filteredTasks === sortedTasks) return readyInitTasks;
+    const visible = new Set(filteredTasks);
+    return readyInitTasks.filter(task => visible.has(task));
+  }, [filteredTasks, sortedTasks, readyInitTasks]);
+  return { search, setSearch, filter, setFilter, sortedTasks, filteredTasks, readyInitTasks: visibleQueue };
 }
 
 export function TaskList({
@@ -66,7 +75,7 @@ export function TaskList({
 }) {
   const { search, setSearch, filter, setFilter, sortedTasks, filteredTasks, readyInitTasks } = list;
   const { taskViews: labels, taskStatus, taskHints } = getMessages(isZh ? "zh" : "en");
-  const statuses = { ...taskStatus, pending_acceptance: labels.reviewStatus };
+  const statuses = { ...taskStatus, init: labels.summary.init, pending_acceptance: labels.reviewStatus };
   const choices = new Map(modelChoices.map(choice => [choice.id, choice]));
   const groupLabels = {
     attention: labels.attention, running: isZh ? "进行中" : "In progress",
@@ -121,6 +130,7 @@ export function TaskList({
         {readyInitTasks.length > 1 ? (
           <ForgeButton variant="secondary" size="sm"
             className="codex-batch-run-btn"
+            disabled={readyInitTasks.some(task => busyTaskIds.has(task.id))}
             onClick={() => void onRunAll()}
             type="button"
           >

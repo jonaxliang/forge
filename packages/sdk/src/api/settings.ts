@@ -11,7 +11,13 @@ import type {
 
 export type AnalyticsData = {
   requirements: Array<{ projectId: string | null; createdAt: string }>;
-  tasks: Array<{ projectId: string | null; createdAt: string; status: import("../types/tasks.js").TaskStatus }>;
+  tasks: Array<{
+    projectId: string | null; createdAt: string; status: import("../types/tasks.js").TaskStatus;
+    delivery?: {
+      runs: number; attempts: number; retries: number; lastFinishedAt: string | null;
+      tokens: number | null; costUsd: number | null;
+    };
+  }>;
   usage: Array<{ projectId: string | null; at: string; model?: string; total: number }>;
 };
 

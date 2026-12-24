@@ -1,3 +1,4 @@
+import { scopesOverlap, validScope } from "@forge/core";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,11 +31,10 @@ export function validateParallelScopes(workers: WorkerScope[]) {
     if (!nodeId.trim() || !paths.length) throw new Error("Assign paths to each parallel worker.");
     for (const raw of paths) {
       const path = scopePath(raw).normalize().toLowerCase();
-      if (/[\\:*?[\]]/.test(path) || path.includes("\0") ||
-          path.split("/").some(part => ["", ".", "..", ".git"].includes(part))) {
+      if (!validScope(raw)) {
         throw new Error("Use repository-relative files or directories without globs.");
       }
-      if (scopes.some(other => contains(path, other) || contains(other, path))) {
+      if (scopes.some(other => scopesOverlap(path, other))) {
         throw new Error("Parallel worker paths must not overlap.");
       }
       scopes.push(path);

@@ -536,7 +536,7 @@ export function TaskConversation({
             )}
             <div className="codex-chat-row is-assistant">
               <div className="codex-chat-bubble is-assistant is-idle">
-                {selectedTask.status === "running" ? (
+                {selectedTask.status === "running" || (isBusy && selectedTask.status === "init") ? (
                   <div className="codex-chat-thinking">
                     <span className="codex-thinking-wave" aria-hidden="true">
                       <i />
@@ -552,7 +552,7 @@ export function TaskConversation({
                   </div>
                 ) : (
                   <p className="codex-chat-empty-reply">
-                    {isZh
+                    {selectedTask.status === "init" ? views.queuedHint : isZh
                       ? "在下方输入消息即可开始对话。"
                       : "Send a message below to start chatting."}
                   </p>

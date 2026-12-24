@@ -11,7 +11,7 @@ import {
 } from "@forge/sdk";
 import { useEffect, useRef, useState } from "react";
 import { saveStoredLocale, type Locale } from "../i18n";
-import { type ActivePage, getPathForPage, saveStoredPreferredMode, readActivePageFromLocation } from "./routes";
+import { type ActivePage, type SettingsSection, getPathForPage, saveStoredPreferredMode, readActivePageFromLocation, readSettingsSection } from "./routes";
 import { getBrowserStorage, readStoredProjectId, saveStoredProjectId } from "./preferences";
 import { isTaskWorkflowTemplate } from "../features/workflows/templates";
 import { getExecutorOptionValue } from "../features/settings/executors";
@@ -19,7 +19,7 @@ import type { WorkbenchState, WorkflowTemplateDialog } from "./useWorkbenchState
 
 export function useWorkbenchSync(
   {
-    navigation: { setActivePage, setActiveWorkbenchAction, setLocale },
+    navigation: { setActivePage, setActiveSettingsSection, setActiveWorkbenchAction, setLocale },
     templates: { setActiveWorkflowTemplateDialog, setSelectedPreviewWorkflowId, setWorkflowFiles },
     projects: {
       selectedProjectId, setSelectedProjectId, projects, setProjects, setProjectsLoaded,
@@ -67,12 +67,16 @@ export function useWorkbenchSync(
     }
   }
 
-  async function refreshAttentionInbox(projectIdOverride?: string | null) {
+  const inboxRequest = useRef(0);
+  const inboxProject = useRef(selectedProjectId);
+  const inboxTimer = useRef<number | undefined>(undefined);
+  async function refreshAttentionInbox() {
+    window.clearTimeout(inboxTimer.current);
+    inboxTimer.current = undefined;
+    const request = ++inboxRequest.current;
     try {
-      const targetProjectId =
-        projectIdOverride === undefined ? selectedProjectId || null : projectIdOverride;
-      const items = await listAttentionInbox(targetProjectId);
-      setAttentionInboxItems(items);
+      const items = await listAttentionInbox(inboxProject.current || null);
+      if (request === inboxRequest.current) setAttentionInboxItems(items);
     } catch {
       // Ignore transient inbox errors in offline tests
     }
@@ -81,7 +85,6 @@ export function useWorkbenchSync(
   async function refreshWorkspaceAfterIntegration() {
     try {
       await Promise.all([refreshPlanning(), refreshTasks()]);
-      await refreshAttentionInbox();
     } catch {
       // ignore
     }
@@ -113,16 +116,51 @@ export function useWorkbenchSync(
   }, [workspaceVersion, reconnectVersion, selectedProjectId]);
 
   useEffect(() => {
-    void refreshAttentionInbox(selectedProjectId || null);
+    inboxProject.current = selectedProjectId;
+    setAttentionInboxItems([]);
+    return () => {
+      inboxRequest.current++;
+      window.clearTimeout(inboxTimer.current);
+      inboxTimer.current = undefined;
+    };
+  }, [selectedProjectId]);
+
+  useEffect(() => {
+    if (inboxTimer.current === undefined) {
+      inboxTimer.current = window.setTimeout(() => void refreshAttentionInbox(), 100);
+    }
   }, [selectedProjectId, tasks, requirements]);
 
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([listWorkflowFiles("", selectedProjectId), getExecutionSettings()])
-      .then(([nextWorkflowFiles, nextExecutionSettings]) => {
+    listWorkflowFiles("", selectedProjectId)
+      .then((nextWorkflowFiles) => {
         if (!cancelled) {
           setWorkflowFiles(nextWorkflowFiles);
+          setSelectedRequirementWorkflowId(nextWorkflowFiles[0]?.id ?? "");
+          setSelectedPreviewWorkflowId((currentWorkflowFileId) =>
+            nextWorkflowFiles.some(
+              (workflowFile) =>
+                workflowFile.id === currentWorkflowFileId &&
+                isTaskWorkflowTemplate(workflowFile)
+            )
+              ? currentWorkflowFileId
+              : ""
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWorkflowFiles([]);
+          setSelectedRequirementWorkflowId("");
+          setSelectedPreviewWorkflowId("");
+        }
+      });
+
+    getExecutionSettings()
+      .then((nextExecutionSettings) => {
+        if (!cancelled) {
           setExecutionSettings(nextExecutionSettings);
           const nextSelectedProject =
             projects.find((project) => project.id === selectedProjectId) ??
@@ -143,16 +181,6 @@ export function useWorkbenchSync(
           if (nextExecutionSettings.defaultLocalCliPreset) {
             setDefaultLocalCliPreset(nextExecutionSettings.defaultLocalCliPreset);
           }
-          setSelectedRequirementWorkflowId(nextWorkflowFiles[0]?.id ?? "");
-          setSelectedPreviewWorkflowId((currentWorkflowFileId) =>
-            nextWorkflowFiles.some(
-              (workflowFile) =>
-                workflowFile.id === currentWorkflowFileId &&
-                isTaskWorkflowTemplate(workflowFile)
-            )
-              ? currentWorkflowFileId
-              : ""
-          );
         }
       })
       .catch(() => {
@@ -177,10 +205,13 @@ export function useWorkbenchSync(
     };
   }, [selectedProjectId]);
 
+  const projectName = projects.find(item => item.id === selectedProjectId)?.name;
+  useEffect(() => {
+    setEditedProjectName(projectName ?? "");
+  }, [selectedProjectId, projectName]);
+
   useEffect(() => {
     const project = projects.find((item) => item.id === selectedProjectId);
-
-    setEditedProjectName(project?.name ?? "");
     setDefaultExecutorType(project?.defaultExecutorType ?? "model-api");
     setSelectedDecompositionExecutorValue(
       getExecutorOptionValue(
@@ -193,6 +224,8 @@ export function useWorkbenchSync(
   useEffect(() => {
     let cancelled = false;
 
+    setSkills([]);
+    setSettingsStatus({ kind: "status", key: "settingsIdle" });
     listSkills(selectedProjectId)
       .then((nextSkills) => {
         if (!cancelled) {
@@ -251,6 +284,7 @@ export function useWorkbenchSync(
 
     function handlePopState() {
       setActivePage(readActivePageFromLocation());
+      setActiveSettingsSection(readSettingsSection());
       setActiveWorkbenchAction(null);
       setActiveWorkflowTemplateDialog(null);
     }
@@ -262,16 +296,18 @@ export function useWorkbenchSync(
     };
   }, []);
 
-  function handleNavigatePage(page: ActivePage, thread?: { project: string; task: string }) {
+  function handleNavigatePage(page: ActivePage, thread?: { project: string; task: string }, section: SettingsSection = "basic") {
     setActivePage(page);
+    if (page === "settings") setActiveSettingsSection(section);
     setActiveWorkbenchAction(null);
     setActiveWorkflowTemplateDialog(null);
     saveStoredPreferredMode(getBrowserStorage(), page);
 
     if (typeof window !== "undefined") {
-      const nextPath = getPathForPage(page) + (thread ? "?" + new URLSearchParams(thread) : "");
+      const query = page === "settings" && section !== "basic" ? { section } : thread;
+      const nextPath = getPathForPage(page) + (query ? "?" + new URLSearchParams(query) : "");
 
-      if (window.location.pathname !== nextPath) {
+      if (window.location.pathname + window.location.search !== nextPath) {
         window.history.pushState(null, "", nextPath);
       }
     }

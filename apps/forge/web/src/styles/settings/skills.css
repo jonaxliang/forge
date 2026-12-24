@@ -228,3 +228,115 @@
 .compact-record-meta-status {
   background: transparent;
 }
+
+.extension-library-tabs {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.extension-library-toolbar {
+  min-width: 0;
+}
+
+.extension-registration-panel {
+  min-width: 0;
+}
+
+.extension-registration-panel .settings-field {
+  min-width: 0;
+}
+
+.skill-metadata {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 8px 16px;
+  margin: 8px 0 0;
+  min-width: 0;
+}
+
+.skill-metadata-item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.skill-metadata-source {
+  grid-column: 1 / -1;
+}
+
+.skill-metadata dt {
+  color: var(--forge-ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.skill-metadata dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--forge-ink-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.skill-source-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skill-source-summary > span {
+  color: var(--forge-ink-muted);
+  font-size: 11px;
+}
+
+.skill-source-summary code {
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 4px;
+  background: var(--forge-surface-base);
+  color: var(--forge-ink-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.extension-registration-url {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.extension-registration-meta {
+  color: var(--forge-ink-muted);
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .extension-library-toolbar,
+  .extension-library-toolbar .skill-library-actions,
+  .extension-library-toolbar .skill-library-actions .forge-btn {
+    width: 100%;
+  }
+
+  .extension-library-toolbar .skill-library-actions .forge-btn {
+    justify-content: center;
+  }
+
+  .skill-metadata {
+    grid-template-columns: 1fr;
+  }
+
+  .skill-source-summary {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .skill-source-summary .forge-btn {
+    align-self: flex-start;
+  }
+}

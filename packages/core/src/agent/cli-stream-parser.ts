@@ -1,4 +1,26 @@
+import { z } from "zod";
 import { getLocalCliPreset, type LocalCliPreset, type LocalCliPresetId } from "./local-cli-presets.js";
+
+const dshStepUsage = z.object({
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  totalTokens: z.number().int().nonnegative()
+});
+const dshFinal = z.object({ sessionId: z.string().min(1), text: z.string() });
+const agyEvent = z.object({
+  event: z.string(),
+  conversation_id: z.string().optional(),
+  step_update: z.object({
+    step_index: z.number().int(), state: z.string(), step_type: z.string(),
+    tool_name: z.string().optional(), text_delta: z.string().optional()
+  }).optional(),
+  result: z.object({
+    num_turns: z.number().int().optional(), error: z.string().optional(),
+    status: z.string(), response: z.string().optional(), conversation_id: z.string().optional(),
+    usage: z.object({ input_tokens: z.number().nonnegative().optional(),
+      output_tokens: z.number().nonnegative().optional(), total_tokens: z.number().nonnegative().optional() }).optional()
+  }).optional()
+});
 
 export type ExecutionTraceKind =
   | "tool_call"
@@ -10,7 +32,7 @@ export type ExecutionTraceKind =
 export type ExecutionTraceStatus = "running" | "succeeded" | "failed";
 
 export type ExecutionTraceItem = {
-  usage?: { total: number; model?: string };
+  usage?: { total: number; model?: string; costUsd?: number };
   id: string;
   kind: ExecutionTraceKind;
   title: string;
@@ -125,6 +147,12 @@ function extractTextFromContent(content: unknown): string {
 }
 
 export class CliStreamAccumulator {
+  dshFinished = false;
+  private dshTotals = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+  private dshIncomplete = false;
+  agySucceeded = false;
+  missingConversation?: string;
+  private agyStarted = false;
   private readonly protocol: LocalCliPreset["streamProtocol"];
   private buffer = "";
   private sessionId: string | null = null;
@@ -280,6 +308,50 @@ export class CliStreamAccumulator {
     }
 
     this.sawStructuredEvent = true;
+
+    if (this.protocol === "dsh") {
+      if (parsed.type === "text" && typeof parsed.text === "string") this.streamedText += parsed.text;
+      if (parsed.type === "status" && parsed.phase === "step_end") {
+        const usage = dshStepUsage.safeParse(parsed.usage);
+        if (!usage.success) this.dshIncomplete = true;
+        else {
+          this.dshTotals.input_tokens += usage.data.inputTokens;
+          this.dshTotals.output_tokens += usage.data.outputTokens;
+          this.dshTotals.total_tokens += usage.data.totalTokens;
+        }
+      }
+      if (parsed.type !== "final") return false;
+      const final = dshFinal.safeParse(parsed);
+      if (!final.success) return false;
+      this.dshFinished = true;
+      this.sessionId = final.data.sessionId;
+      this.finalResultText = final.data.text;
+      return !this.dshIncomplete && this.dshTotals.total_tokens > 0 && this.recordUsage({ usage: this.dshTotals });
+    }
+    if (this.protocol === "agy") {
+      const event = agyEvent.safeParse(parsed);
+      if (!event.success) return false;
+      const { event: kind, conversation_id, result, step_update: step } = event.data;
+      if (kind === "init" || kind === "step_update") this.agyStarted = true;
+      if (kind === "init" && conversation_id) this.sessionId = conversation_id;
+      if (kind === "result" && result) {
+        this.agySucceeded = result.status === "SUCCESS";
+        if (!this.agyStarted && result.status === "ERROR" && result.num_turns === 0 &&
+            result.error === 'conversation "' + result.conversation_id + '" not found') {
+          this.missingConversation = result.conversation_id;
+        }
+        this.sessionId = result.conversation_id || this.sessionId;
+        this.finalResultText = result.response ?? null;
+        return this.recordUsage(result);
+      }
+      if (kind !== "step_update" || !step) return false;
+      if (step.step_type === "agent_response") this.streamedText += step.text_delta ?? "";
+      if (step.step_type !== "tool") return false;
+      return this.upsertTraceItem({
+        id: "tool-" + step.step_index, kind: "tool_call", title: step.tool_name || "Tool",
+        status: step.state === "ACTIVE" ? "running" : step.state === "DONE" ? "succeeded" : "failed"
+      });
+    }
 
     if (this.protocol === "claude") {
       return this.handleClaudeEvent(parsed);
@@ -460,13 +532,16 @@ export class CliStreamAccumulator {
     if (!parts.length) return false;
     const models = event.modelUsage && typeof event.modelUsage === "object" ? Object.keys(event.modelUsage) : [];
     const model = typeof event.model === "string" ? event.model : models.length === 1 ? models[0] : undefined;
-    const total = [usage?.input_tokens, usage?.output_tokens, usage?.cache_creation_input_tokens,
+    const total = typeof usage?.total_tokens === "number" ? usage.total_tokens :
+      [usage?.input_tokens, usage?.output_tokens, usage?.cache_creation_input_tokens,
       usage?.cache_read_input_tokens].reduce<number>((sum, count) =>
         sum + (typeof count === "number" ? count : 0), 0);
     return this.upsertTraceItem({
       id: "usage", kind: "status", title: "Tokens · " + parts.join(" · "), status: "succeeded",
       usage: typeof usage?.input_tokens === "number" || typeof usage?.output_tokens === "number"
-        ? { total, ...(model ? { model } : {}) } : undefined
+        ? { total, ...(model ? { model } : {}),
+          ...(typeof event.total_cost_usd === "number" && event.total_cost_usd >= 0 &&
+            Number.isFinite(event.total_cost_usd) ? { costUsd: event.total_cost_usd } : {}) } : undefined
     });
   }
 

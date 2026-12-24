@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import Database from "better-sqlite3";
+import { createExecutionSettingsRepository } from "./execution-settings-repository.js";
 import {
   createInMemoryExecutionSettingsRepository,
   createInMemoryProjectRepository,
@@ -9,6 +11,20 @@ import {
 } from "../index.js";
 
 describe("P0/P2 database repositories and fields", () => {
+  it("defaults dynamic strategy off for fresh and upgraded settings and persists either choice", async () => {
+    const sqlite = new Database(":memory:");
+    const repo = () => createExecutionSettingsRepository(sqlite);
+    expect((await repo().getExecutionSettings()).dynamicStrategy).toBe(false);
+    await repo().updateExecutionSettings({ nodeTimeoutSeconds: 450 });
+    sqlite.exec("ALTER TABLE execution_settings DROP COLUMN dynamic_strategy");
+    expect(await repo().getExecutionSettings()).toMatchObject({ dynamicStrategy: false, nodeTimeoutSeconds: 450 });
+    await repo().updateExecutionSettings({ dynamicStrategy: true });
+    expect((await repo().updateExecutionSettings({ nodeTimeoutSeconds: 300 })).dynamicStrategy).toBe(true);
+    await repo().updateExecutionSettings({ dynamicStrategy: false });
+    expect((await repo().getExecutionSettings()).dynamicStrategy).toBe(false);
+    sqlite.close();
+  });
+
   it("persists local CLI execution settings and guardrails", async () => {
     const repo = createInMemoryExecutionSettingsRepository();
     const updated = await repo.updateExecutionSettings({

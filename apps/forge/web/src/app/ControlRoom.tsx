@@ -3,7 +3,7 @@ import { userError } from "../shared/user-error";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
 import { ForgeButton, ForgeProgress, ForgeSelect, SegmentedControl, StatusBadge } from "@forge/ui";
 import { getNodeRunTone, isIdleStatus, StatusMascotMessage, MascotLaneEmpty } from "../shared/components/Feedback";
-import { getRequirementUnfinishedTaskCount } from "../features/tasks/board";
+import { getRequirementUnfinishedTaskCount, groupTasksByRequirement } from "../features/tasks";
 import {
   getRequirementStatusLabel,
   canPlanRequirementStatus,
@@ -43,12 +43,7 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
   const activeRequirements = projectRequirements.filter(requirement => requirement.status !== "completed");
   const [detailId, setDetailId] = useState(initialTaskDetailId);
   const boardView = view === "board" || (!activeRequirements.length && projectTasks.length > 0);
-  const tasksByRequirement = new Map<string, typeof projectTasks>();
-  for (const task of projectTasks) {
-    const tasks = tasksByRequirement.get(task.requirementId) ?? [];
-    tasks.push(task);
-    tasksByRequirement.set(task.requirementId, tasks);
-  }
+  const tasksByRequirement = groupTasksByRequirement(projectTasks);
   const requirement = activeRequirements.find(item => item.id === focusedRequirementId)
     ?? activeRequirements[0];
   const linkedTasks = tasksByRequirement.get(requirement?.id) ?? [];

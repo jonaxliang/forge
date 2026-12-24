@@ -77,16 +77,17 @@ export function DecompositionEditor({
               {t.workspace.decompositionItemDependenciesLabel}
               <ForgeSelect
                 multiple
-                onChange={(event) => updateItem(index, {
-                  dependsOn: Array.from(event.target.selectedOptions, (option) => option.value)
-                })}
+                onChange={(event) => {
+                  const dependsOn = Array.from(event.target.selectedOptions, option => option.value);
+                  updateItem(index, { dependsOn, orderOnly: item.orderOnly?.filter(id => dependsOn.includes(id)) });
+                }}
                 value={item.dependsOn}
               >
                 {items
                   .filter((candidate) => candidate.id !== item.id)
                   .map((candidate) => (
                     <option key={candidate.id} value={candidate.id}>
-                      {candidate.title}
+                      {candidate.title}{item.orderOnly?.includes(candidate.id) ? t.workspace.orderOnlySuffix : ""}
                     </option>
                   ))}
               </ForgeSelect>

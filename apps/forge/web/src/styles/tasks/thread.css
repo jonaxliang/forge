@@ -816,6 +816,28 @@
   font-size: 13px;
 }
 
+.task-worklist {
+  margin: 10px 0;
+  padding: 12px;
+  background: var(--forge-surface-inset);
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.task-worklist > label, .task-worklist-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-block: 10px;
+}
+.task-worklist-actions { flex-wrap: wrap; }
+.task-baseline { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 13px; }
+.task-baseline .forge-select, .task-worklist .forge-select { min-width: 0; flex: 1; }
+.task-worklist small { display: block; color: var(--forge-ink-muted); margin-top: 4px; }
+.task-worklist details { margin-top: 10px; }
+.task-worklist textarea { width: 100%; margin-block: 8px; }
+
 .codex-chat-composer {
   position: relative;
   z-index: 2;

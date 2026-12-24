@@ -12,9 +12,9 @@ export function projectActions(
     projects: {
       selectedProjectId, setSelectedProjectId, projects, setProjects, projectName, setProjectName,
       projectWorkspacePath, setProjectWorkspacePath, setShowProjectFormWorkspacePicker,
-      editedProjectName, setEditedProjectName, setProjectStatus
+      setEditedProjectName, setProjectStatus
     },
-    settings: { setSkills, setSettingsStatus },
+    settings: { setSkills },
     planning: { setRequirements, setDecompositionResults },
     board: { dispatchTasks }
   }: Pick<WorkbenchState, "navigation" | "projects" | "settings" | "planning" | "board">
@@ -51,27 +51,6 @@ export function projectActions(
       });
     } catch (error) {
       setProjectStatus(errorStatus(error, "projectCreationFailed"));
-    }
-  }
-
-  async function handleSaveProjectName(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (!selectedProjectId) {
-      return;
-    }
-
-    setSettingsStatus({ kind: "status", key: "savingSettings" });
-
-    try {
-      const updatedProject = await handleRenameProjectById(
-        selectedProjectId,
-        editedProjectName
-      );
-      setEditedProjectName(updatedProject.name);
-      setSettingsStatus({ kind: "status", key: "settingsSaved" });
-    } catch (error) {
-      setSettingsStatus(errorStatus(error, "settingsSaveFailed"));
     }
   }
 
@@ -112,10 +91,6 @@ export function projectActions(
       )
     );
 
-    if (projectId === selectedProjectId) {
-      setEditedProjectName(updatedProject.name);
-    }
-
     return updatedProject;
   }
 
@@ -143,7 +118,7 @@ export function projectActions(
   }
 
   return {
-    handleSelectProject, handleCreateProject, handleSaveProjectName, handleRenameProjectById,
+    handleSelectProject, handleCreateProject, handleRenameProjectById,
     handleCreateProjectByName, handleDeleteProjectById
   };
 }

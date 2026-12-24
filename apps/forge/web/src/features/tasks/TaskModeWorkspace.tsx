@@ -1,17 +1,18 @@
 import { userError } from "../../shared/user-error";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getMessages } from "../../i18n";
 import {
   AcceptanceReviewRequired, taskWorkspaceAction, type AcceptanceReview,
   acceptTask, cancelTaskWorkflowRun, deleteDirectTask, getProjectGitStatus,
-  listTaskWorkflowRuns, runDirectTask, submitTaskFeedback,
+  listTaskWorkflowRuns, runDirectTask, submitTaskFeedback, updateDirectTask, type RunDirectTaskRequest,
   type DetectedLocalCli, type ExecutionSettings, type Project, type ProjectGitStatus,
   type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
 import { ForgeAlert, ForgeButton, ForgeDialog } from "@forge/ui";
 import { useViewTransition } from "../../shared/components/Motion";
 import { TaskReview } from "./TaskReview";
+import { TaskWorklist } from "./TaskWorklist";
 import { GitChangesPanel, renderColorizedDiff } from "../workspace";
 import { TaskThreadHeader } from "./TaskThreadHeader";
 import { TaskModelSwitcher, useTaskModelSwitcher } from "./TaskModelSwitcher";
@@ -111,7 +112,7 @@ export function TaskModeWorkspace({
   const { modelChoices } = models;
   const draft = useTaskComposerDraft(project, scope, modelChoices, executionSettings, localClis.length);
 
-  const list = useTaskList(tasks);
+  const list = useTaskList(tasks, locale);
   const { sortedTasks, filteredTasks, readyInitTasks } = list;
 
   useEffect(() => {
@@ -173,17 +174,19 @@ export function TaskModeWorkspace({
   }, [selectedTask, workflowRunsByTaskId]);
   const latestRun = selectedRuns.at(-1) ?? null;
 
+  const gitRequest = useRef(0);
   const refreshGitStatus = (projectId: string) => {
+    const request = ++gitRequest.current;
     setIsLoadingGitStatus(true);
     void getProjectGitStatus(projectId)
       .then((status) => {
-        setGitStatus(status);
+        if (request === gitRequest.current) setGitStatus(status);
       })
       .catch(() => {
         // ignore offline / SSR test environments
       })
       .finally(() => {
-        setIsLoadingGitStatus(false);
+        if (request === gitRequest.current) setIsLoadingGitStatus(false);
       });
   };
 
@@ -193,7 +196,14 @@ export function TaskModeWorkspace({
       return;
     }
     refreshGitStatus(project.id);
-  }, [project?.id, project?.workspacePath, selectedTask?.status, latestRun?.workflowRun.status]);
+  }, [project?.id, project?.workspacePath, reconnectVersion]);
+
+  const runningTasks = useRef(new Set<string>());
+  useEffect(() => {
+    const finished = tasks.some(task => runningTasks.current.has(task.id) && task.status !== "running");
+    runningTasks.current = new Set(tasks.filter(task => task.status === "running").map(task => task.id));
+    if (finished && project?.workspacePath) refreshGitStatus(project.id);
+  }, [tasks, project?.id, project?.workspacePath]);
 
   function setTaskBusy(taskId: string, busy: boolean) {
     setBusyTaskIds((prev) => {
@@ -233,13 +243,20 @@ export function TaskModeWorkspace({
     );
   }
 
+  function revealTaskView(focusPrompt = false) {
+    window.requestAnimationFrame(() => {
+      if (focusPrompt) draft.promptInputRef.current?.focus();
+      if (window.matchMedia("(max-width: 960px)").matches) {
+        taskViewRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    });
+  }
+
   function handleOpenNewTaskCanvas() {
     setReview(null);
     setIsComposingNew(true);
     setNotice(null);
-    setTimeout(() => {
-      draft.promptInputRef.current?.focus();
-    }, 0);
+    revealTaskView(true);
   }
 
   function handleSelectTaskThread(taskId: string) {
@@ -247,16 +264,28 @@ export function TaskModeWorkspace({
     setIsComposingNew(false);
     setSelectedTaskId(taskId);
     setNotice(null);
+    revealTaskView();
   }
 
-  async function handleRunTask(task: Task, feedback?: string, consume = false, fromComposer = false) {
+  async function saveDecisions(task: Task, decisions: string[]) {
+    setTaskBusy(task.id, true);
+    try {
+      onTaskUpdated(await updateDirectTask(task.id, { decisions }));
+    } catch (error) {
+      setNotice({ tone: "danger", text: userError(error, locale, isZh ? "保存约定失败" : "Failed to save decisions") });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
+  async function handleRunTask(task: Task, feedback?: string, consume = false, fromComposer = false, transition?: RunDirectTaskRequest) {
     setTaskBusy(task.id, true);
     setNotice(null);
     try {
       if (fromComposer && project) {
         feedback = await followUpImages.attach(project.id, feedback?.trim() || (isZh ? "请分析附图" : "Analyze the attached images"));
       }
-      const started = consume
+      const started = transition ? await runDirectTask(task.id, { ...transition, feedback }) : consume
         ? await submitTaskFeedback(task.id, { consumePending: true })
         : feedback
           ? await submitTaskFeedback(task.id, { feedback: feedback.trim() })
@@ -412,6 +441,9 @@ export function TaskModeWorkspace({
           <div className="codex-stage-primary" ref={taskViewRef}>
             {isComposingNew || !selectedTask ? (
               <TaskComposer
+                baselines={sortedTasks.filter(task => task.projectId === project.id && task.status !== "running" &&
+                  task.execution?.findings?.length)}
+                setTaskBusy={setTaskBusy}
                 draft={draft}
                 models={models}
                 project={project}
@@ -424,6 +456,8 @@ export function TaskModeWorkspace({
                 onProjectUpdated={onProjectUpdated}
                 onCreated={(task) => {
                   onTaskCreated(task);
+                  list.setSearch("");
+                  list.setFilter("all");
                   handleSelectTaskThread(task.id);
                 }}
                 onStarted={(task, run) => {
@@ -504,9 +538,18 @@ export function TaskModeWorkspace({
                     onFork={fork => { onTaskCreated(fork); handleSelectTaskThread(fork.id); }}
                     onUpdate={updated => { onTaskUpdated(updated); refreshGitStatus(project.id); }} onContinue={feedback => void handleRunTask(selectedTask, feedback)}
                     onConsume={() => void handleRunTask(selectedTask, undefined, true)} />
+                  {latestRun?.workflowRun.status === "succeeded" && <TaskWorklist
+                    key={latestRun.workflowRun.id + JSON.stringify(selectedTask.execution?.decisions)}
+                    task={selectedTask} runId={latestRun.workflowRun.id} isZh={isZh} models={modelChoices}
+                    busy={busyTaskIds.has(selectedTask.id)}
+                    onSave={items => void saveDecisions(selectedTask, items)}
+                    onRun={(phase, text, agent) => void handleRunTask(selectedTask, text, false, false, {
+                      phase, ...(agent ? { collaborators: [agent], collaborationMode: "single" } : {})
+                    })} />}
                 </TaskConversation>
 
                 <TaskFollowUp
+                  models={modelChoices}
                   images={followUpImages}
                   selectedTask={selectedTask}
                   latestRun={latestRun}
@@ -516,7 +559,7 @@ export function TaskModeWorkspace({
                   followUpFeedback={followUpFeedback}
                   setFollowUpFeedback={setFollowUpFeedback}
                   openTaskModelDialog={editor.openTaskModelDialog}
-                  handleRunTask={(task, text) => handleRunTask(task, text, false, true)}
+                  handleRunTask={(task, text, transition) => handleRunTask(task, text, false, true, transition)}
                   handleCancelRun={handleCancelRun}
                 />
               </div>

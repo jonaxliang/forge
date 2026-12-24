@@ -90,6 +90,7 @@ export type ExecutionSettings = {
   localCliPermissionMode?: LocalCliPermissionMode;
   localCliConfigured?: boolean;
   nodeTimeoutSeconds?: number;
+  dynamicStrategy?: boolean;
   maxWorkflowDurationSeconds?: number;
   modelProvider: ModelProviderKind;
   modelBaseUrl: string;
@@ -107,6 +108,7 @@ export type UpdateExecutionSettingsRequest = Partial<{
   localCliModel: string;
   localCliPermissionMode: LocalCliPermissionMode;
   nodeTimeoutSeconds: number;
+  dynamicStrategy: boolean;
   maxWorkflowDurationSeconds: number;
   modelProvider: ModelProviderKind;
   modelBaseUrl: string;

@@ -15,6 +15,7 @@ import {
 import { type FormEvent } from "react";
 import { defaultWorkflowTemplates } from "../features/workflows/default-workflow-templates";
 import { errorStatus } from "../shared/components/Feedback";
+import { userError } from "../shared/user-error";
 import { createEditableDecompositionItems } from "../features/requirements/planning";
 import { getProjectDefaultExecutorValue, readExecutorOptionValue } from "../features/settings/executors";
 import type { WorkbenchState } from "./useWorkbenchState";
@@ -32,7 +33,7 @@ export function requirementActions(
       setClarificationAnswers, requirementTitle, setRequirementTitle, requirementBody,
       setRequirementBody,
       setPendingRequirementAction, setRequirementStatus, setDecompositionDialog,
-      setRequirementAcceptanceDialogRequirementId,
+      setRequirementAcceptanceDialogRequirementId, acceptance, setAcceptance,
       setSelectedDecompositionExecutorValue, setAutoLoopBusyRequirementIds,
       activeClarificationRequirement
     },
@@ -524,7 +525,8 @@ export function requirementActions(
   }
 
   async function handleAcceptRequirement(requirementId: string, versions: Array<{ taskId: string; updatedAt: string; runId: string }>) {
-    setTaskBoardStatus({ kind: "status", key: "acceptingRequirement" });
+    if (acceptance?.busy) return;
+    setAcceptance({ requirementId, busy: true });
 
     try {
       const result = await acceptRequirement(requirementId, "", versions);
@@ -536,10 +538,14 @@ export function requirementActions(
             : requirement
         )
       );
-      setRequirementAcceptanceDialogRequirementId("");
+      setRequirementAcceptanceDialogRequirementId(current => current === requirementId ? "" : current);
+      setAcceptance(null);
       setTaskBoardStatus({ kind: "status", key: "requirementAccepted" });
     } catch (error) {
-      setTaskBoardStatus(errorStatus(error, "requirementAcceptanceFailed"));
+      setAcceptance({
+        requirementId, busy: false,
+        error: userError(error, t.locale, t.status.requirementAcceptanceFailed)
+      });
     }
   }
 

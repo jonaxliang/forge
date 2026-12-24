@@ -1,2 +1,2 @@
-export { getRequirementFinalTask, getRequirementUnfinishedTaskCount } from "./board";
+export { getRequirementFinalTask, getRequirementUnfinishedTaskCount, groupTasksByRequirement } from "./board";
 export { getStatusText } from "./task-presentation";

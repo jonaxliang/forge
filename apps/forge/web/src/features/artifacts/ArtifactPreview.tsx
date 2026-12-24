@@ -10,9 +10,12 @@ export function ArtifactPreview({ artifact, t, onClose }: {
   onClose: () => void;
 }) {
   return (
-    <MotionModalBackdrop className="artifact-preview-backdrop">
+    <MotionModalBackdrop className="artifact-preview-backdrop" onMouseDown={event => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
       <MotionModalPanel
         aria-labelledby="artifact-preview-dialog-title"
+        onDismiss={onClose}
         aria-modal="true"
         className="modal-panel workflow-run-detail-modal artifact-preview-modal"
         role="dialog"

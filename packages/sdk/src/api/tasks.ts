@@ -10,6 +10,7 @@ import type {
   StartTaskWorkflowRunRequest
 } from "../types/index.js";
 
+export { goalStrategy, inferParallelScopes, scopesOverlap, validScope } from "@forge/core";
 export { parseTaskImages, taskImageRef, taskImageLimit, taskImageBytes, taskImageTypes } from "@forge/core";
 
 export function taskImageUrl(projectId: string, id: string, baseUrl = "") {

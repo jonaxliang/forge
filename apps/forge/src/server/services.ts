@@ -3,6 +3,7 @@ import { createProjectPublisher } from "../integrations/project-publisher.js";
 import {
   createSqliteAutomationRepository,
   createInMemoryDecompositionResultRepository,
+  createInMemoryExtensionRegistrationRepository,
   createInMemoryExecutionSettingsRepository,
   createInMemoryProjectRepository,
   createInMemoryPublisherRepository,
@@ -11,6 +12,7 @@ import {
   createInMemoryTriggerRepository,
   createInMemoryWorkflowFileRepository,
   type ExecutionSettings,
+  type ExtensionRegistrationRepository,
   type InstanceCoordinator,
   type ExecutionSettingsRepository,
   type DecompositionResultRepository,
@@ -47,6 +49,7 @@ export type AppDependencies = {
   automationRepository?: ReturnType<typeof createSqliteAutomationRepository>;
   apiToken?: string;
   decompositionResultRepository?: DecompositionResultRepository;
+  extensionRegistrationRepository?: ExtensionRegistrationRepository;
   enableCronScheduler?: boolean;
   executionSettingsRepository?: ExecutionSettingsRepository;
   exitEvaluator?: TaskWorkflowExitEvaluator;
@@ -79,6 +82,7 @@ export function createServices({
   coordinator,
   automationRepository,
   decompositionResultRepository,
+  extensionRegistrationRepository,
   executionSettingsRepository,
   exitEvaluator,
   fetchSkillSource,
@@ -110,6 +114,8 @@ export function createServices({
     : createInMemoryExecutionRepositories();
   const requirements = requirementRepository ?? memory!.requirements;
   const skills = skillRepository ?? createInMemorySkillRepository();
+  const extensionRegistrations =
+    extensionRegistrationRepository ?? createInMemoryExtensionRegistrationRepository();
   const triggers = triggerRepository ?? createInMemoryTriggerRepository();
   const publishers = publisherRepository ?? createInMemoryPublisherRepository();
   const resolvedSkillStorageRoot =
@@ -184,6 +190,7 @@ export function createServices({
     projects,
     requirements,
     skills,
+    extensionRegistrations,
     triggers,
     publishers,
     resolvedSkillStorageRoot,

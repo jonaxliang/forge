@@ -1,4 +1,4 @@
-import { type LocalCliPresetId } from "@forge/core";
+import { taskResources, type TaskResources, type LocalCliPresetId } from "@forge/core";
 import {
   executorTypes,
   type ExecutionSettings,
@@ -9,6 +9,7 @@ import { z } from "zod";
 import { type ExecutorAssignment } from "../orchestration/task-workflow-runner.js";
 import { resolveSettingsForExecutor, type LocalCliPromptExecutor, createPlanningLanguageModel } from "./providers.js";
 import { generateText, Output } from "ai";
+import { readOnlyArgs } from "./workflow-executor.js";
 
 export const workflowSteps = z.array(z.enum(["analyze", "research", "implement", "write", "verify", "review"])).min(1).max(6);
 
@@ -25,8 +26,9 @@ export const plannedTasksSchema = z.object({
   kind: z.literal("tasks").optional(),
   summary: z.string().trim().optional(),
   steps: workflowSteps.optional(),
-  tasks: z.array(plannedTaskSchema).min(1)
+  tasks: z.array(plannedTaskSchema.extend({ orderOnly: plannedTaskSchema.shape.dependsOn })).min(1)
 });
+const modelTasks = z.array(plannedTaskSchema.extend(taskResources.shape)).min(1);
 const plannedClarificationSchema = z.object({
   kind: z.literal("clarification"),
   questions: z.array(z.string().trim().min(1)).min(1).max(3),
@@ -37,7 +39,7 @@ const plannedRequirementOutputSchema = z.object({
   questions: z.array(z.string().trim().min(1)).min(1).max(3).optional(),
   summary: z.string().trim().optional(),
   steps: workflowSteps.optional(),
-  tasks: z.array(plannedTaskSchema).min(1).optional()
+  tasks: modelTasks.optional()
 });
 
 export type RequirementPlanner = (input: {
@@ -56,7 +58,7 @@ export type PlannedRequirementTasks = {
   kind: "tasks";
   steps?: z.infer<typeof workflowSteps>;
   items: Array<
-    Pick<DecompositionResultItemInput, "body" | "dependsOn" | "id" | "sortOrder" | "title">
+    Pick<DecompositionResultItemInput, "body" | "dependsOn" | "orderOnly" | "id" | "sortOrder" | "title"> & TaskResources
   >;
   summary: string;
 };
@@ -93,14 +95,13 @@ export async function planRequirementWithExecutor(
       "custom") as LocalCliPresetId;
     const jsonInstruction = [
       planningRequest.system,
-      `Return ONLY a valid JSON object matching either {"kind":"tasks",${workflowFile.templateType === "snapshot" && !workflowFile.id ? '"steps":["implement","verify"],' : ""}"summary":"...","tasks":[{"id":"item_1","title":"...","body":"...","dependsOn":[]}]} or {"kind":"clarification","summary":"...","questions":["..."]}. Do not wrap with extra commentary.`
+      `Return ONLY a valid JSON object matching either {"kind":"tasks",${workflowFile.templateType === "snapshot" && !workflowFile.id ? '"steps":["implement","verify"],' : ""}"summary":"...","tasks":[{"id":"item_1","title":"...","body":"...","dependsOn":[],"produces":[],"consumes":[],"reads":[],"writes":[]}]} or {"kind":"clarification","summary":"...","questions":["..."]}. Do not wrap with extra commentary.`
     ].join(" ");
     const result = await runLocalCli({
-      commandOverride: effectiveSettings.localCliCommandOverride || undefined,
       cwd: workspacePath ?? undefined,
-      extraArgs: effectiveSettings.localCliExtraArgs || undefined,
+      extraArgs: readOnlyArgs(presetId),
       model: effectiveSettings.localCliModel || undefined,
-      permissionMode: effectiveSettings.localCliPermissionMode,
+      permissionMode: "default",
       presetId,
       prompt: planningRequest.prompt,
       systemPrompt: jsonInstruction,
@@ -169,7 +170,7 @@ function normalizePlannedRequirementOutput(
     };
   }
 
-  const plannedTasks = plannedTasksSchema.parse(output);
+  const plannedTasks = plannedTasksSchema.extend({ tasks: modelTasks }).parse(output);
   const tasks = plannedTasks.tasks;
 
   if (tasks.length === 0) {
@@ -185,6 +186,7 @@ function normalizePlannedRequirementOutput(
       }
 
       return {
+        ...taskResources.parse(task),
         body: task.body.trim(),
         dependsOn: task.dependsOn ?? [],
         id: task.id ?? `item_${index + 1}`,
@@ -226,6 +228,7 @@ export function buildRequirementPlanningRequest({
       "Ask clarification questions when missing information changes the target object, expected deliverable, audience, scope, constraints, or acceptance criteria.",
       "For reversible implementation choices, state reasonable assumptions in the summary and proceed. Never assume authorization.",
       "Prefer one Task for a single deliverable. Give each Task a stable id, list only necessary upstream ids in dependsOn, and include the deliverable, observable acceptance criteria and verification evidence in its body.",
+      "For multiple Tasks identify independent work and joins. Preserve requested ordering. Use produces and consumes arrays of matching names for deliverables passed between Tasks only. Exclude external inputs. List known repository-relative file or directory paths in reads and writes without globs. Include shared configuration and tests. Keep dependencies for non-file side effects. Explain the parallel boundaries briefly in the summary.",
       "Preserve the user's target object exactly. Treat capitalized or quoted names as proper nouns unless the Requirement explicitly defines them otherwise.",
       "Do not reinterpret a named target as a generic subject area, acronym expansion, background topic, or encyclopedia category.",
       "For writing and research Requirements, decompose by deliverable workflow such as clarifying target, gathering source material, outlining, drafting, and review instead of inventing content chapters."

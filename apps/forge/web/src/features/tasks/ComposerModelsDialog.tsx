@@ -1,7 +1,8 @@
-import { getLocalCliPreset } from "@forge/core";
+import { classifyRequest, getLocalCliPreset, goalStrategy } from "@forge/core";
+import { assignHandoff, handoffOf, handoffSummary, supportsEffort, type Handoff } from "./handoff";
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import type { TaskCollaborationMode, TaskCollaborator, TaskStrategy } from "@forge/sdk";
+import { inferParallelScopes, scopesOverlap, validScope, type TaskCollaborationMode, type TaskCollaborator, type TaskStrategy } from "@forge/sdk";
 import { ForgeAlert, ForgeButton, ForgeDetails, ForgeDialog, ForgeInput, ForgeSelect, ForgeSummary, SegmentedControl } from "@forge/ui";
 import { getMessages } from "../../i18n";
 import { AgentTeam } from "./AgentTeam";
@@ -39,8 +40,10 @@ function personalPreset() {
 }
 
 export function ComposerModelsDialog({
-  initial, locale, modelChoices, onApply, onClose, onOpenSettings, editing, busy
+  initial, locale, modelChoices, onApply, onClose, onOpenSettings, editing, busy, goal, checks = ""
 }: {
+  checks?: string;
+  goal: string;
   initial: Selection;
   locale: "zh" | "en";
   modelChoices: ModelChoice[];
@@ -55,6 +58,7 @@ export function ComposerModelsDialog({
   const { taskViews: views, taskHints: hints } = getMessages(locale);
   const pair = initial.strategy === "pair";
   const [mode, setMode] = useState(initial.collaborationMode);
+  const [strategy, setStrategy] = useState(initial.strategy);
   const [members, setMembers] = useState(() => pair
     ? ensurePair(initial.members, modelChoices).slice(0, 2) : initial.members);
   const [objective, setObjective] = useState(initial.members[0]?.objective ?? "balanced");
@@ -66,7 +70,18 @@ export function ComposerModelsDialog({
   const routing = smart && members.length > 1;
   const dev = mode === "development";
   const solo = mode === "single";
-  const readOnly = initial.strategy === "analysis" || initial.strategy === "plan";
+  const readOnly = strategy === "analysis" || strategy === "plan";
+  const sequential = mode === "sequential" && !pair && !readOnly;
+  const handoff = sequential ? handoffOf(members) : undefined;
+  const [refine, setRefine] = useState(initial.collaborationMode === "sequential" && initial.members.every(m => !m.role));
+  const [target, setTarget] = useState<"quick" | "balanced" | "rigorous">("balanced");
+  const { needsPlan } = classifyRequest(goal);
+  const proposed = target === "rigorous" ? "full" : target === "balanced" && needsPlan ? "plan" : undefined;
+  const recommendedStrategy = target === "quick" || proposed ? "quick" : goalStrategy(goal, checks);
+  const recommendation = proposed ? assignHandoff(proposed, members, modelChoices) : members;
+  const showRecommendation = !editing && !pair && !readOnly && (smart || solo) && members.length === 1 &&
+    members[0]?.access !== "read" && !members[0]?.duty && !members[0]?.condition &&
+    !["analysis", "plan"].includes(goalStrategy(goal, checks));
   const choices = modelChoices.filter(choice => !dev || choice.executorType === "local-cli");
 
   function addMember(choice: ModelChoice) {
@@ -75,11 +90,19 @@ export function ComposerModelsDialog({
   }
 
   function switchMode(next: TaskCollaborationMode) {
+    if (next === mode) return;
+    setRefine(false);
+    setMembers(current => current.map(member => ({ ...member, duty: undefined, condition: undefined })));
     setMode(next);
     if (next === "single") setMembers(current => current.slice(0, 1));
     else if (next !== "smart") {
       const candidates = modelChoices.filter(choice => next !== "development" || choice.executorType === "local-cli");
-      setMembers(current => ensurePair(current, candidates));
+      setMembers(current => {
+        const team = ensurePair(current, candidates);
+        if (next !== "development" || team.some(member => member.scope?.length)) return team;
+        const scopes = inferParallelScopes(goal, team.length);
+        return scopes ? team.map((member, i) => ({ ...member, scope: scopes[i] })) : team;
+      });
     }
   }
 
@@ -88,24 +111,31 @@ export function ComposerModelsDialog({
     role: pair || solo ? null : member.role?.trim() || null,
     scope: dev ? member.scope?.map(s => s.trim().replace(/\/+$/, "")).filter(Boolean) : undefined,
     tier: smart ? member.tier ?? "standard" : undefined,
-    duty: smart ? member.duty : undefined,
+    duty: smart || sequential ? member.duty : undefined,
     condition: smart ? member.condition : undefined,
     access: dev ? "write" : mode === "parallel" || pair && index === 1 ||
-      smart && (member.duty === "review" || member.duty === "plan") ? undefined : member.access,
+      (smart || sequential) && (member.duty === "review" || member.duty === "plan") ? undefined : member.access,
     objective: smart && index === 0 ? objective : undefined,
     maxUpgrades: smart && index === 0 ? upgrades : undefined,
     tokenBudget: index === 0 && budget ? Number(budget) : undefined
   }));
-  const selection = { strategy: initial.strategy, collaborationMode: mode, members: normalized };
+  const selection = { strategy, collaborationMode: mode, members: normalized };
   const paths = normalized.flatMap(item => item.scope ?? []);
   const error = !members.length ? t("请选择一个可用的 Agent。", "Select an available agent.")
     : pair && members.length !== 2 ? t("配对评审需要两位 Agent", "Paired review requires two agents")
     : !solo && !smart && members.length < 2 ? t("请选择至少两位 Agent", "Select at least two agents")
     : members.some(item => !choices.some(choice => choice.id === choiceId(item) && choice.ready))
       ? t("有执行器不可用，请重新选择", "Replace unavailable agents")
+    : sequential && !handoff && members.some(item => item.duty)
+      ? t("接力顺序已改变，请重选预设或切换到自定义。", "Order changed. Select a preset again or choose Custom.")
+    : !readOnly && (handoff && normalized.some(item => item.duty === "execute" && item.access === "read") ||
+        sequential && normalized.every(item => item.access === "read"))
+      ? t("实现成员只有读取权限，请调整权限或更换成员。", "The implementer is read-only. Change access or select another agent.")
+    : normalized.some(item => item.effort && !supportsEffort(item, choices))
+      ? t("当前工具不支持指定推理强度，请重新添加该成员。", "Effort is unavailable. Remove and add the agent again.")
     : normalized.some((item, index) => (readOnly || mode === "parallel" || pair && index === 1 ||
         item.access === "read" || item.duty === "plan" || item.duty === "review" ||
-        initial.strategy === "loop" && !smart) &&
+        strategy === "loop" && !smart && !normalized.some(m => m.duty === "review")) &&
         item.executorType === "local-cli" && !getLocalCliPreset(item.localCliPreset)?.readOnlyArgs)
       ? t("请选择支持只读的本机 CLI 或模型 API", "Select a Local CLI with read-only support or a Model API")
     : budget && (!Number.isSafeInteger(Number(budget)) || Number(budget) < 1)
@@ -116,8 +146,7 @@ export function ComposerModelsDialog({
         (readOnly || item.access !== "read"))
       ? t("在「分工与权限」中，将一位成员的职责和执行条件设为自动，并允许执行。", "Under Role and access, allow one agent to execute with automatic duty and condition.")
     : dev && (normalized.some(item => !item.scope?.length || item.scope.length > 64) ||
-      paths.some((path, i) => /(^|\/)\.{1,2}(\/|$)|^\/|[*?]/.test(path) ||
-        paths.some((other, j) => i !== j && (path === other || path.startsWith(other + "/")))))
+      paths.some((path, i) => !validScope(path) || paths.slice(0, i).some(other => scopesOverlap(path, other))))
       ? t("为每位成员指定互不重叠的相对路径，不支持通配符", "Assign distinct relative paths without overlap or wildcards")
     : null;
   const disabled = !!error || !members.length || busy;
@@ -125,11 +154,12 @@ export function ComposerModelsDialog({
     : members.every(member => (member.tier ?? "standard") === (members[0]?.tier ?? "standard"))
       ? t("成员档位相同。设置不同的能力档位，方便按任务难度选择模型。", "All agents share a tier. Choose different tiers to route by difficulty.")
     : objective === "quality" ? t("优先用强力模型执行，有合适的成员时再独立评审。", "Prefer a powerful model and an independent review when available.")
-    : objective === "speed" ? t("普通任务优先用轻量模型，跳过自动规划。", "Favor fast models for routine work and skip automatic planning.")
+    : objective === "speed" ? t("跳过自动规划，普通任务优先轻量模型。开启动态执行策略后，可在验证通过率不降低时选择历史耗时更短的模型。", "Skip automatic planning and favor lightweight models for routine work. Dynamic strategy can use faster verified runs without lowering pass rates.")
     : objective === "cost" ? t("普通任务优先用轻量模型，复杂任务按需规划。", "Favor fast models for routine work and plan complex tasks as needed.")
     : views.smartTeamHint
-    : dev ? t("每位成员在独立工作树中修改指定路径，合并后统一验证。", "Each agent edits its own paths in a separate worktree. Checks run after merge.")
+    : dev ? views.parallelScopeHint
     : pair ? t("第一位执行，第二位只读评审。", "The first agent implements. The second reviews read-only.")
+    : handoff ? handoffSummary(normalized, checks, strategy === "loop", isZh)
     : mode === "sequential" ? t("按顺序交接成果，最后一位负责交付。", "Hand off in order. The last agent delivers.")
     : mode === "parallel" ? t("各自只读提案，再由第一位汇总。", "Agents propose independently. The first synthesizes.")
     : t("只使用所选模型完成任务。", "Use the selected model for the entire task.");
@@ -164,13 +194,62 @@ export function ComposerModelsDialog({
             </ForgeSelect>
           </label>}
         </div>}
-        {(mode === "parallel" || dev) && initial.strategy === "quick" &&
+        {showRecommendation && <div className="team-recommendation">
+          <strong>{t("推荐分工", "Suggested workflow")}</strong>
+          <SegmentedControl size="sm" aria-label={t("交付目标", "Delivery goal")} value={target}
+            onChange={setTarget} options={[
+              { value: "quick", label: t("快速", "Fast") },
+              { value: "balanced", label: t("均衡", "Balanced") },
+              { value: "rigorous", label: t("严谨", "Thorough") }
+            ]} />
+          <p className="agent-summary" aria-live="polite">{proposed && <span>
+            {target === "rigorous" ? t("由独立的只读评审检查实现结果。", "A separate read-only reviewer checks the result.")
+              : t("先明确修改范围和验收标准，再按方案实现。", "Define scope and acceptance checks before editing.")}
+          </span>}{proposed
+            ? handoffSummary(recommendation, checks, false, isZh)
+            : recommendedStrategy === "loop" ? t("单人实现并复核，最多重试两次。", "One agent implements and reviews, with up to two retries.")
+            : checks.trim() ? t("直接实现并验证，最多重试一次。", "Implement and run checks, with one retry.")
+            : t("单人直接完成，不增加规划和评审。", "One agent works directly without planning or review.")}</p>
+          <ForgeButton size="sm" disabled={!recommendation.length} onClick={() => {
+            setStrategy(recommendedStrategy);
+            setMode(proposed ? "sequential" : "single");
+            setMembers(recommendation);
+          }}>{t("采用推荐方案", "Use recommendation")}</ForgeButton>
+        </div>}
+        {sequential && <label className="agent-focus">{t("接力预设", "Handoff preset")}
+          <ForgeSelect value={handoff ?? (refine ? "refine" : "custom")} onChange={event => {
+            const value = event.target.value;
+            setRefine(value === "refine");
+            if (value === "custom" || value === "refine") {
+              setMembers(members.map(member => ({ ...member, duty: undefined,
+                role: value === "refine" ? null : member.role })));
+            } else {
+              setMembers(assignHandoff(value as Handoff, members, choices));
+            }
+          }}>
+            <option value="custom">{t("自定义分工", "Custom")}</option>
+            <option value="plan">{hints.handoffPlan}</option>
+            <option value="review">{hints.handoffReview}</option>
+            <option value="full">{hints.handoffFull}</option>
+            <option value="refine">{t("逐步完善（使用默认分工）", "Refine in order (default roles)")}</option>
+          </ForgeSelect>
+        </label>}
+        {(mode === "parallel" || dev) && strategy === "quick" &&
           <ForgeSelect aria-label={t("并行方式", "Parallel method")} value={mode}
             onChange={event => switchMode(event.target.value === "development" ? "development" : "parallel")}>
             <option value="parallel">{t("并行探索 · 独立提案，首位汇总", "Explore · first agent synthesizes")}</option>
             <option value="development">{views.development} · {t("分目录修改，合并验证", "Git Worktree")}</option>
           </ForgeSelect>}
         <div className="agent-summary" aria-live="polite">{members.length > 0 && hint}</div>
+        {handoff && normalized.some(item => !supportsEffort(item, choices)) &&
+          <div className="agent-summary">{t("部分成员无法指定推理强度，将使用工具默认设置。", "Some agents use their tool’s default effort.")}</div>}
+        {handoff && normalized.some(item => item.duty === "execute" && item.executorType === "model-api") &&
+          <div className="agent-summary">{t("模型 API 只能返回文本。需要修改项目文件时，请选择本机 CLI 实现。", "Model APIs return text. Choose a Local CLI to edit files.")}</div>}
+        {!readOnly && !checks.trim() && <div className="agent-summary">{hints.noChecks}</div>}
+        {sequential && !handoff && members[0]?.effort === "high" &&
+          <div className="agent-summary">{t("第一位将直接实现。如需先出方案，请选「先规划再实现」。", "The first agent implements. Choose Plan then implement for a read-only first step.")}</div>}
+        {sequential && !handoff && members.length > 1 && inferParallelScopes(goal, members.length) &&
+          <div className="agent-summary">{t("检测到独立路径。若无需交接，可用快速执行和并行开发。", "Separate paths detected. Consider Quick and parallel development for independent edits.")}</div>}
         <div className="codex-model-section-header agent-picker-heading">
           <strong>{solo ? t("选择 Agent", "Choose agent") : t("参与成员", "Agents")}</strong>
           <ForgeButton size="xs" variant="ghost" onClick={onOpenSettings}>{t("配置模型", "Configure models")}</ForgeButton>
@@ -199,7 +278,11 @@ export function ComposerModelsDialog({
             </ForgeButton>;
           })}
         </div>
-        <AgentTeam members={members} choices={choices} mode={mode} pair={pair} isZh={isZh} onChange={setMembers} />
+        <AgentTeam members={members} choices={choices} mode={mode} pair={pair} readOnly={readOnly} isZh={isZh}
+          onChange={team => {
+            if (team.some(member => member.role)) setRefine(false);
+            setMembers(team);
+          }} />
         <ForgeDetails className="agent-options team-options">
           <ForgeSummary>{pair ? t("Token 预算", "Token budget") : views.teamOptions}
             <span>{budget && Number(budget) > 0 ? Number(budget).toLocaleString() + " tokens" : ""}
@@ -225,7 +308,7 @@ export function ComposerModelsDialog({
               setMessage(t("已存到本机", "Saved locally"));
             }}>{preset ? t("更新个人预设", "Update personal preset") : t("保存个人预设", "Save personal preset")}</ForgeButton>
             <span role="status" className="agent-summary">{message}</span>
-            {preset && <ForgeButton size="xs" disabled={preset.collaborationMode === "development" && initial.strategy !== "quick"} onClick={() => {
+            {preset && <ForgeButton size="xs" disabled={preset.collaborationMode === "development" && strategy !== "quick"} onClick={() => {
               setMode(preset.collaborationMode);
               setMembers(preset.members);
               setObjective(preset.members[0]?.objective ?? "balanced");

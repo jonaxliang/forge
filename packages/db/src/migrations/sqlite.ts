@@ -70,6 +70,21 @@ export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Databa
   ensureSqliteColumn(db, "skills", "source_url", "TEXT");
   ensureSqliteColumn(db, "skills", "storage_path", "TEXT NOT NULL DEFAULT ''");
   db.run(`
+    CREATE TABLE IF NOT EXISTS extension_registrations (
+      id TEXT PRIMARY KEY NOT NULL,
+      project_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      url TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+  db.run(
+    "CREATE INDEX IF NOT EXISTS extension_registrations_by_project ON extension_registrations(project_id, kind, created_at)"
+  );
+  db.run(`
     CREATE TABLE IF NOT EXISTS execution_settings (
       id TEXT PRIMARY KEY NOT NULL,
       default_executor_type TEXT NOT NULL DEFAULT 'model-api',
@@ -124,6 +139,7 @@ export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Databa
       title TEXT NOT NULL,
       body TEXT NOT NULL,
       depends_on TEXT NOT NULL DEFAULT '[]',
+      order_only TEXT NOT NULL DEFAULT '[]',
       executor_type TEXT NOT NULL DEFAULT 'model-api',
       executor_label TEXT NOT NULL DEFAULT 'Model API',
       status TEXT NOT NULL,
@@ -200,6 +216,7 @@ export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Databa
   ensureSqliteColumn(db, "tasks", "project_id", "TEXT");
   ensureSqliteColumn(db, "tasks", "source_item_id", "TEXT NOT NULL DEFAULT ''");
   ensureSqliteColumn(db, "tasks", "depends_on", "TEXT NOT NULL DEFAULT '[]'");
+  ensureSqliteColumn(db, "tasks", "order_only", "TEXT NOT NULL DEFAULT '[]'");
   ensureSqliteColumn(db, "requirements", "deleted_at", "TEXT");
   ensureSqliteColumn(db, "requirements", "auto_loop", "INTEGER NOT NULL DEFAULT 0");
   ensureSqliteColumn(db, "requirements", "loop_status", "TEXT NOT NULL DEFAULT 'idle'");
@@ -241,6 +258,7 @@ export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Databa
     "local_cli_permission_mode",
     "TEXT NOT NULL DEFAULT 'auto-approve'"
   );
+  ensureSqliteColumn(db, "execution_settings", "dynamic_strategy", "INTEGER NOT NULL DEFAULT 0");
   ensureSqliteColumn(
     db,
     "execution_settings",

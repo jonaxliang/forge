@@ -349,6 +349,57 @@ describe("Skill API", () => {
     ).resolves.toContain("Updated GitHub Review");
   });
 
+  it("redacts credentials, query strings, and fragments from Skill source URLs", async () => {
+    const storageRoot = await mkdtemp(join(tmpdir(), "forge-skills-"));
+    temporaryDirectories.push(storageRoot);
+    const fetchSkillSource = async () =>
+      new Response(
+        "---\nname: secure-review\ndescription: Secure review.\n---\n# Secure Review",
+        { headers: { "content-type": "text/markdown" }, status: 200 }
+      );
+    const app = createApp({ fetchSkillSource, skillStorageRoot: storageRoot });
+
+    const response = await app.request("/api/skills", {
+      body: JSON.stringify({
+        projectId: "proj_test",
+        sourceUrl: "https://alice:secret@example.com/skills/review?token=abc#section"
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST"
+    });
+
+    expect(response.status).toBe(201);
+    const body = await response.json();
+    expect(body.skill).toMatchObject({
+      name: "secure-review",
+      ref: "skill:secure-review",
+      sourceConfigured: true,
+      sourceUrl: "https://example.com/skills/review"
+    });
+    expect(JSON.stringify(body)).not.toContain("alice");
+    expect(JSON.stringify(body)).not.toContain("secret");
+    expect(JSON.stringify(body)).not.toContain("token=abc");
+
+    const zipResponse = await app.request("/api/skills", {
+      body: JSON.stringify({
+        archive: {
+          contentBase64: createZipArchiveBase64([
+            {
+              content: "---\nname: zip-review\ndescription: Zip review.\n---\n# Zip Review",
+              path: "SKILL.md"
+            }
+          ]),
+          name: "zip-review.zip"
+        },
+        projectId: "proj_test"
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST"
+    });
+    const zipBody = await zipResponse.json();
+    expect(zipBody.skill).toMatchObject({ sourceConfigured: false, sourceUrl: null });
+  });
+
   it("rejects source updates for uploaded zip Skills", async () => {
     const storageRoot = await mkdtemp(join(tmpdir(), "forge-skills-"));
     temporaryDirectories.push(storageRoot);

@@ -5,6 +5,7 @@ import { createWorkflowRunRepository } from "./repositories/workflow-run-reposit
 import type {
   DatabaseStatus,
   DecompositionResultRepository,
+  ExtensionRegistrationRepository,
   ExecutionSettingsRepository,
   ProjectRepository,
   PublisherRepository,
@@ -16,6 +17,7 @@ import type {
   WorkflowRunRepository
 } from "./contracts.js";
 import { createProjectRepository, createWorkflowFileRepository, createSkillRepository } from "./repositories/project-repository.js";
+import { createExtensionRegistrationRepository } from "./repositories/extension-registration-repository.js";
 import { createExecutionSettingsRepository } from "./repositories/execution-settings-repository.js";
 import { createRequirementRepository, createDecompositionResultRepository } from "./repositories/requirement-repository.js";
 import { createTaskRepository } from "./repositories/task-repository.js";
@@ -55,6 +57,10 @@ export function createInMemoryWorkflowFileRepository(): WorkflowFileRepository {
 
 export function createInMemorySkillRepository(): SkillRepository {
   return createSkillRepository(new Database(":memory:"));
+}
+
+export function createInMemoryExtensionRegistrationRepository(): ExtensionRegistrationRepository {
+  return createExtensionRegistrationRepository(new Database(":memory:"));
 }
 
 export function createInMemoryExecutionSettingsRepository(): ExecutionSettingsRepository {
@@ -101,6 +107,12 @@ export function createSqliteSkillRepository(
   filename = ".forge/forge.sqlite"
 ): SkillRepository {
   return createSkillRepository(openSqliteDatabase(filename));
+}
+
+export function createSqliteExtensionRegistrationRepository(
+  filename = ".forge/forge.sqlite"
+): ExtensionRegistrationRepository {
+  return createExtensionRegistrationRepository(openSqliteDatabase(filename));
 }
 
 export function createSqliteExecutionSettingsRepository(

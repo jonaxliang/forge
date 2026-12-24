@@ -7,6 +7,13 @@ import {
 } from "../index.js";
 
 describe("local CLI presets", () => {
+  it("resumes only the named Antigravity conversation without treating plan as read-only", () => {
+    expect(getLocalCliPreset("agy")?.readOnlyArgs).toBeUndefined();
+    expect(buildLocalCliInvocation({ presetId: "agy", streamJson: true, sessionId: "specific",
+      permissionMode: "default", prompt: "next" }).args).toEqual([
+      "--output-format", "stream-json", "--conversation", "specific", "-p=next"
+    ]);
+  });
   it("keeps the registry and public preset IDs in sync", () => {
     expect(localCliPresets.map(preset => preset.id).sort()).toEqual([...localCliPresetIds].sort());
   });
@@ -47,7 +54,6 @@ describe("local CLI presets", () => {
   });
 
   it.each([
-    ["dsh", ["headless", "--permission-mode", "workspace-write", "--approval-policy", "never", "-"]],
     ["pi", ["--print", "--no-session", "--model", "test"]],
     ["trae", ["exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", 'approval_policy="never"', "-C", "/tmp", "-m", "test", "-"]],
     ["copilot", ["--silent", "--allow-all-tools", "--model", "test", "-p", "hello\nworld"]]
@@ -60,6 +66,13 @@ describe("local CLI presets", () => {
       command: presetId === "trae" ? "traecli" : presetId,
       args, cwd: "/tmp", stdin: presetId === "copilot" ? null : "hello\nworld\n"
     });
+  });
+
+  it("requests dsh usage and resumes the selected session only when provided", () => {
+    const input = { presetId: "dsh" as const, prompt: "task" };
+    expect(buildLocalCliInvocation(input).args).toEqual(["headless", "--permission-mode", "workspace-write", "--approval-policy", "never", "-"]);
+    expect(buildLocalCliInvocation({ ...input, streamJson: true, sessionId: "s", permissionMode: "default" }).args)
+      .toEqual(["headless", "--json", "--session-id", "s", "-"]);
   });
 
   it.each(["dsh", "trae", "copilot"] as const)("respects default permissions for %s", (presetId) => {

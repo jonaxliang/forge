@@ -481,6 +481,7 @@ export function registerRequirementRoutes(api: Hono, {
             items: payload.data.tasks.map((task, index) => ({
               body: task.body,
               dependsOn: task.dependsOn ?? [],
+              orderOnly: task.orderOnly,
               executorLabel:
                 task.executorLabel ??
                 (task.executorType === "local-cli" ? "Local CLI" : "Model API"),

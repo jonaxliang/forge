@@ -4,6 +4,7 @@ import { getErrorMessage } from "../shared/errors.js";
 import { createParallelWorkspaces } from "./parallel-workspaces.js";
 import { createNodeExecution } from "./workflow-node-execution.js";
 import { createReviewActions } from "./workflow-review.js";
+import { reconcileFindings } from "./task-findings.js";
 import type {
   AdvanceTaskWorkflowRunInput, ExecuteNodeAndAdvanceInput, ExecutorAssignment,
   FailWorkflowRunInput, RetryFailedNodeRunInput, ReviewNodeRunInput, TaskDependencyOutput,
@@ -197,6 +198,17 @@ export function createTaskWorkflowRunner(options: TaskWorkflowRunnerInput) {
 
       const outcome = getWorkflowRunOutcome(currentNodeRuns);
       if (outcome === "succeeded") {
+        if (input.task.mode === "direct" && input.task.execution) {
+          const findings = reconcileFindings(input.task.execution, currentNodeRuns.at(-1)?.output ?? "", run.id);
+          if (findings.length || input.task.execution.selectedFindings) {
+            const latest = await tasks.getTask(input.task.id);
+            if (latest?.status === "running" && latest.execution) {
+              await tasks.updateTask({ id: latest.id, execution: {
+                ...latest.execution, findings, selectedFindings: undefined
+              } });
+            }
+          }
+        }
         const succeededRun = await workflowRuns.updateWorkflowRunStatus({
           id: input.workflowRun.id,
           status: "succeeded"
@@ -370,15 +382,16 @@ export function createTaskWorkflowRunner(options: TaskWorkflowRunnerInput) {
   ): Promise<TaskDependencyOutput[]> {
     const dependencyOutputs: TaskDependencyOutput[] = [];
 
-    if (!task.dependsOn.length) return dependencyOutputs;
-    const dependencies = await tasks.listTasksById(task.dependsOn);
+    const inputs = task.dependsOn.filter(id => !task.orderOnly?.includes(id));
+    if (!inputs.length) return dependencyOutputs;
+    const dependencies = await tasks.listTasksById(inputs);
     const taskById = new Map(dependencies.map(task => [task.id, task]));
-    const summaries = await workflowRuns.listLatestWorkflowRuns(task.dependsOn);
+    const summaries = await workflowRuns.listLatestWorkflowRuns(inputs);
     const successful = new Map(summaries
       .filter(entry => entry.workflowRun.status === "succeeded")
       .map(entry => [entry.workflowRun.taskId, entry]));
 
-    for (const dependencyTaskId of task.dependsOn) {
+    for (const dependencyTaskId of inputs) {
       const dependencyTask = taskById.get(dependencyTaskId);
       const latest = successful.get(dependencyTaskId);
       if (!dependencyTask || !latest) continue;

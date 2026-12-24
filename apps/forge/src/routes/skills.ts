@@ -3,6 +3,7 @@ import { type Hono } from "hono";
 import { rm } from "node:fs/promises";
 import { z } from "zod";
 import { getErrorMessage } from "../shared/errors.js";
+import { sanitizeSourceUrl } from "../shared/extension-registration-url.js";
 import { getSkillStoragePath, parseRemoteSkillSource, parseUploadedSkillArchive, writeSkillFiles } from "../integrations/skill-source.js";
 import { type Services } from "../server/services.js";
 
@@ -30,6 +31,7 @@ function serializeSkill(skill: Skill) {
     projectId: skill.projectId,
     ref: skill.ref,
     sourceConfigured: Boolean(skill.sourceUrl),
+    sourceUrl: sanitizeSourceUrl(skill.sourceUrl),
     updatedAt: skill.updatedAt
   };
 }

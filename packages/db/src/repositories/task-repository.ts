@@ -48,6 +48,7 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
       title: item.title,
       body: item.body,
       dependsOn: item.dependsOn.map((dependency) => taskIdsByItemId.get(dependency)!),
+      orderOnly: item.orderOnly?.filter(id => item.dependsOn.includes(id)).map(id => taskIdsByItemId.get(id)!) ?? [],
       localCliPreset: null,
       executorLabel: item.executorLabel,
       executorType: item.executorType,
@@ -70,6 +71,7 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
             collaborationMode: "single",
             collaboratorsJson: "[]",
             dependsOn: JSON.stringify(task.dependsOn),
+            orderOnly: JSON.stringify(task.orderOnly ?? []),
             verifyCommands: "[]"
           }))
         )
@@ -193,6 +195,7 @@ export function createTaskRepository(sqlite: Database.Database): TaskRepository 
           collaborationMode,
           collaboratorsJson: JSON.stringify(collaborators),
           dependsOn: "[]",
+          orderOnly: "[]",
           localCliPreset: task.localCliPreset ?? null,
           mode: "direct",
           executionJson: JSON.stringify(task.execution ?? null),

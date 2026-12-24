@@ -1,4 +1,4 @@
-import { parseTaskImages, taskImageBytes, taskImageLimit, taskImageTypes } from "@forge/core";
+import { goalStrategy, isCheckedAdjustment, parseTaskImages, taskImageBytes, taskImageLimit, taskImageTypes } from "@forge/core";
 import { bodyLimit } from "hono/body-limit";
 import { type TaskCollaborationMode, type TaskCollaborator } from "@forge/db";
 import { type Hono } from "hono";
@@ -82,9 +82,26 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
         projectDefaults
       );
       const primary = resolvedCollaborators[0]!;
-      const collaborationMode = resolveTeamMode(payload.data.collaborationMode, resolvedCollaborators);
-      if ((collaborationMode === "development" && payload.data.strategy !== "quick") ||
-          (collaborationMode === "smart" && payload.data.strategy === "pair")) {
+      const verifyCommands = payload.data.verifyCommands ??
+        projectDefaults?.taskDefaults?.commands.split(/\r?\n/).map(command => command.trim()).filter(Boolean) ?? [];
+      const adaptive = settings.dynamicStrategy && payload.data.collaborationMode !== "development" &&
+        !(payload.data.collaborationMode === "sequential" && resolvedCollaborators.some(m => m.collaborator.duty));
+      const strategy = payload.data.strategy ?? (adaptive
+        ? projectDefaults?.taskDefaults?.strategy ?? goalStrategy(payload.data.body, verifyCommands.join("\n"))
+        : "quick");
+      const automatic = adaptive && (payload.data.automatic ||
+        (!payload.data.strategy && !projectDefaults?.taskDefaults?.strategy));
+      const reviewAfterRepair = automatic && strategy === "quick" &&
+        isCheckedAdjustment(payload.data.body, verifyCommands.join("\n"));
+      const collaborationMode = resolveTeamMode(payload.data.collaborationMode, resolvedCollaborators, strategy);
+      const baseline = payload.data.baselineTaskId ? await tasks.getTask(payload.data.baselineTaskId) : undefined;
+      if (payload.data.baselineTaskId && (strategy !== "analysis" || !payload.data.projectId ||
+          !baseline || baseline.projectId !== payload.data.projectId || baseline.mode !== "direct" ||
+          !baseline.execution?.findings?.length || baseline.status === "running")) {
+        return c.json({ error: "Select a completed inspection from this project." }, 400);
+      }
+      if ((collaborationMode === "development" && strategy !== "quick") ||
+          (collaborationMode === "smart" && strategy === "pair")) {
         throw new Error("Incompatible collaboration mode and task strategy.");
       }
       const executorLabel =
@@ -93,7 +110,13 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
           : primary.executor.executorLabel;
       const task = await tasks.createDirectTask({
         execution: {
-          strategy: payload.data.strategy, isolated: collaborationMode === "development" || payload.data.isolated, pending: [],
+          ...(baseline ? { findings: structuredClone(baseline.execution?.findings) } : {}),
+          ...(reviewAfterRepair ? { reviewAfterRepair: true } : {}),
+          strategy, isolated: !["analysis", "plan"].includes(strategy) &&
+            (collaborationMode === "development" || payload.data.isolated), pending: [],
+          ...(["analysis", "plan"].includes(strategy) ? {
+            implementation: { isolated: payload.data.isolated, commands: verifyCommands }
+          } : {}),
           snapshot: payload.data.snapshot ?? true, setupCommand: payload.data.setupCommand,
           previewUrl: payload.data.previewUrl, previewSelector: payload.data.previewSelector
         },
@@ -105,7 +128,7 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
         localCliPreset: primary.executor.localCliPreset ?? null,
         projectId: payload.data.projectId ?? null,
         title: payload.data.title,
-        verifyCommands: ["analysis", "plan"].includes(payload.data.strategy) ? [] : payload.data.verifyCommands ?? []
+        verifyCommands: ["analysis", "plan"].includes(strategy) ? [] : verifyCommands
       });
 
       return c.json({ task }, 201);
@@ -130,6 +153,9 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
         return c.json({ error: "Task not found" }, 404);
       }
 
+      if (payload.data.decisions && (existing.mode !== "direct" || !existing.execution || existing.status === "running")) {
+        return c.json({ error: "Edit decisions on an idle direct task." }, 409);
+      }
       let executorPatch: {
         collaborationMode?: TaskCollaborationMode;
         collaborators?: TaskCollaborator[];
@@ -163,7 +189,8 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
           projectDefaults
         );
         const primary = resolvedCollaborators[0]!;
-        const collaborationMode = resolveTeamMode(payload.data.collaborationMode ?? existing.collaborationMode, resolvedCollaborators);
+        const collaborationMode = resolveTeamMode(payload.data.collaborationMode ?? existing.collaborationMode,
+          resolvedCollaborators, existing.execution?.strategy);
         executorPatch = {
           collaborationMode,
           collaborators: resolvedCollaborators.map((entry) => entry.collaborator),
@@ -179,6 +206,9 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
       const task = await tasks.updateTask({
         body: payload.data.body,
         id: existing.id,
+        ...(payload.data.decisions && existing.execution ? {
+          execution: { ...existing.execution, decisions: [...new Set(payload.data.decisions)] }
+        } : {}),
         title: payload.data.title,
         verifyCommands: payload.data.verifyCommands,
         ...executorPatch
