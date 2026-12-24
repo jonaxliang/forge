@@ -83,7 +83,13 @@ when starting from the repository root. Apply them together with this guide.
   - Any additional `TEST-*` Project created specifically to test Project lifecycle must be deleted after the test completes; records inside `TEST-测试项目` may be retained for inspection or cleaned up as needed.
   - Never modify, pollute, or treat non-`TEST-` Projects as disposable test data.
 - For live verification on `http://localhost:8666`, remember the single-port server serves bundled web assets. Check for active `running` Tasks or Workflow Runs before restarting: if idle, you may rebuild (`pnpm --filter @forge/forge build`) and restart `:8666` (e.g. with `FORGE_AUTO_KILL_PORT=1`) to verify changes end-to-end; if any Task or Workflow Run is currently running, ask the user before restarting.
-- Never run `git commit` or `git push` unless the user explicitly asks. Do not use destructive git commands such as `git reset --hard` or `git checkout --` unless explicitly requested.
+- After completing a task and passing the relevant checks, automatically commit
+  the task's changes and push the current branch to its upstream unless the user
+  requests otherwise. No separate confirmation is needed. Review the staged
+  diff and outgoing commits first. Exclude unrelated changes and preserve
+  user-owned work. Verify the remote commit and report its hash or any blocker.
+- Do not force-push or use destructive Git commands such as `git reset --hard`
+  or `git checkout --` unless explicitly requested.
 - Never expose, print, or commit real `model_api_key` secrets, auth tokens, or `.forge/` runtime data.
 - Treat dirty or untracked files as user-owned unless you created them in the current task.
 - Keep comments sparse and useful. Do not narrate obvious code.
