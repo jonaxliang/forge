@@ -99,7 +99,11 @@ export function TaskModeWorkspace({
 
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState<TaskNotice>(null);
-  const [review, setReview] = useState<(AcceptanceReview & { id: string; refreshed: boolean }) | null>(null);
+  const [review, setReview] = useState<
+    | (AcceptanceReview & { id: string; refreshed: boolean })
+    | { action: "apply"; id: string; revision: string; diff: string; summary?: string; truncated?: boolean }
+    | null
+  >(null);
   const labels = getMessages(locale).taskViews;
 
   // Workspace directory & Git Changes state
@@ -339,19 +343,43 @@ export function TaskModeWorkspace({
     }
   }
 
-  async function resolveReview(task: Task, changes: AcceptanceReview) {
+  async function reviewChanges(task: Task) {
+    setTaskBusy(task.id, true);
+    setNotice(null);
+    try {
+      const { revision, summary, diff, truncated } = await taskWorkspaceAction(task.id, "diff");
+      if (!diff || !revision) {
+        setNotice({ tone: "info", text: labels.noApplicableChanges });
+        return;
+      }
+      setReview({ action: "apply", id: task.id, revision, summary, diff, truncated });
+    } catch (error) {
+      setNotice({ tone: "danger", text: userError(error, locale) });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
+  async function resolveReview(task: Task, changes: NonNullable<typeof review>) {
     if (changes.action === "manual") return handleAcceptTask(task, changes.revision);
     setReview(null);
     if (changes.action === "rerun") return handleRunTask(task);
     setTaskBusy(task.id, true);
     try {
+      if (changes.action === "apply") {
+        const result = await taskWorkspaceAction(task.id, "apply", changes.revision);
+        onTaskUpdated(result.task);
+        if (project) refreshGitStatus(project.id);
+        if (result.task.execution?.workspace?.applied) await handleAcceptTask(result.task);
+        return;
+      }
       const result = await taskWorkspaceAction(task.id, "verify");
       onTaskUpdated(result.task);
       setNotice(result.results?.length && result.results.every(check => check.passed)
         ? { tone: "success", text: labels.passedChecks }
         : { tone: "danger", text: labels.failedChecks });
     } catch (error) {
-      setNotice({ tone: "danger", text: userError(error, locale, labels.failedChecks) });
+      setNotice({ tone: "danger", text: userError(error, locale, changes.action === "apply" ? undefined : labels.failedChecks) });
     } finally {
       setTaskBusy(task.id, false);
     }
@@ -480,6 +508,7 @@ export function TaskModeWorkspace({
                   isZh={isZh}
                   openTaskModelDialog={editor.openTaskModelDialog}
                   handleAcceptTask={handleAcceptTask}
+                  onReviewChanges={reviewChanges}
                   handleRunTask={handleRunTask}
                   handleDeleteTask={handleDeleteTask}
                 />
@@ -501,23 +530,28 @@ export function TaskModeWorkspace({
                 ) : null}
 
                 {review?.id === selectedTask.id && selectedTask.status === "pending_acceptance" && createPortal(
-                  <ForgeDialog key={review.revision} open size="lg" title={labels.changesTitle}
+                  <ForgeDialog key={review.revision} open size="lg"
+                    title={review.action === "apply" ? labels.applyAndComplete : labels.changesTitle}
                     eyebrow={selectedTask.title} closeLabel={labels.closeChanges}
                     onClose={() => setReview(null)}
                     footer={<>
                       <ForgeButton onClick={() => setReview(null)}>{labels.closeChanges}</ForgeButton>
-                      <ForgeButton variant="ember" disabled={busyTaskIds.has(selectedTask.id)}
+                      <ForgeButton variant="ember" disabled={busyTaskIds.has(selectedTask.id) ||
+                        (review.action === "apply" && (review.truncated || !!selectedTask.execution?.pending.length ||
+                          !selectedTask.execution?.workspace || selectedTask.execution.workspace.applied))}
                         onClick={() => void resolveReview(selectedTask, review)}>
-                        {review.action === "manual" ? labels.manualAccept :
+                        {review.action === "apply" ? labels.confirmApply :
+                          review.action === "manual" ? labels.manualAccept :
                           review.action === "verify" ? labels.verifyNow : labels.rerunNow}
                       </ForgeButton>
                     </>}>
                     <div className="acceptance-changes">
-                      {review.refreshed && <p role="alert">{labels.changedAgain}</p>}
-                      <div>{review.action === "manual" ? labels.manualHint :
+                      {review.action !== "apply" && review.refreshed && <p role="alert">{labels.changedAgain}</p>}
+                      <div>{review.action === "apply" ? labels.applyHint :
+                        review.action === "manual" ? labels.manualHint :
                         review.action === "verify" ? labels.verifyHint : labels.rerunHint}</div>
                       {review.action === "verify" && <code>{selectedTask.verifyCommands?.join(" · ")}</code>}
-                      <strong>{review.files.join(" · ")}</strong>
+                      {review.action === "apply" ? <div>{review.summary}</div> : <strong>{review.files.join(" · ")}</strong>}
                       {review.truncated && <div>{labels.incompleteDiff}</div>}
                       {renderColorizedDiff(review.diff)}
                     </div>
@@ -536,7 +570,6 @@ export function TaskModeWorkspace({
                     projectShortId={project?.shortId}
                     parentNumber={tasks.find(task => task.id === selectedTask.execution?.parentId)?.taskNumber}
                     onFork={fork => { onTaskCreated(fork); handleSelectTaskThread(fork.id); }}
-                    onComplete={handleAcceptTask}
                     busy={busyTaskIds.has(selectedTask.id)}
                     setBusy={busy => setTaskBusy(selectedTask.id, busy)}
                     onUpdate={updated => { onTaskUpdated(updated); refreshGitStatus(project.id); }} onContinue={feedback => void handleRunTask(selectedTask, feedback)}

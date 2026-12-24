@@ -1021,23 +1021,40 @@ test("isolated task completion applies only reviewed changes and keeps partial s
       task.execution.workspace.applied = true;
       task.updatedAt = new Date().toISOString();
     }
-    return route.fulfill({ json: { task, revision: "reviewed", diff: "+change", truncated: false } });
+    return route.fulfill({ json: { task, revision: "reviewed", diff: "+change", truncated: calls.length === 1 && !checkedTruncation } });
   });
   await context.route("**/api/tasks/*/acceptance", route => {
     calls.push(["complete"]);
-    if (calls.length === 4) return route.fulfill({ status: 409, json: { error: "Completion failed" } });
+    if (calls.length === 5) return route.fulfill({ status: 409, json: { error: "Completion failed" } });
     return route.fulfill({ json: { task: { ...task, status: "completed", updatedAt: new Date().toISOString() } } });
   });
   const page = await open("/tasks", 1400);
   const button = name => page.getByRole("button", { name, exact: true });
   await button("Mark complete only").waitFor();
   await page.getByText("Not applied to project", { exact: true }).waitFor();
-  await button("View file changes").click();
+  let checkedTruncation = false;
+  const primary = page.locator(".codex-thread-header .codex-header-primary-btn");
+  assert.equal(await primary.innerText(), "Apply to project and complete");
+  await assertStableHover(primary);
+  await primary.click();
+  const preview = page.getByRole("dialog", { name: "Apply to project and complete" });
+  await preview.waitFor();
+  assert.ok(await preview.getByRole("button", { name: "Apply and complete" }).isDisabled());
+  await page.keyboard.press("Escape");
+  await preview.waitFor({ state: "hidden" });
+  assert.deepEqual(calls, [["diff", undefined]]);
+  checkedTruncation = true;
+  calls.length = 0;
   for (const width of [1400, 320]) {
     await page.setViewportSize({ width, height: 850 });
-    const label = "Apply to project and complete";
-    await button(label).click();
-    await page.getByRole("dialog").getByRole("button", { name: label }).click();
+    for (const control of [primary, button("Mark complete only")]) {
+      const box = await control.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width);
+    }
+    await primary.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("+change").waitFor();
+    await dialog.getByRole("button", { name: "Apply and complete" }).click();
     if (width === 1400) {
       await page.getByText("Apply failed").waitFor();
       assert.deepEqual(calls, [["diff", undefined], ["apply", "reviewed"]]);
@@ -1048,7 +1065,7 @@ test("isolated task completion applies only reviewed changes and keeps partial s
   await page.getByText("Completion failed").waitFor();
   await button("Mark complete").click();
   await page.locator(".codex-thread-header").getByText("Completed").waitFor();
-  assert.deepEqual(calls.slice(2), [["apply", "reviewed"], ["complete"], ["complete"]]);
+  assert.deepEqual(calls.slice(2), [["diff", undefined], ["apply", "reviewed"], ["complete"], ["complete"]]);
   assert.deepEqual(errors, []);
 });
 

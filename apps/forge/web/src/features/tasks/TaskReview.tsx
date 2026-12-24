@@ -33,7 +33,6 @@ type Props = {
   run: WorkflowRunWithNodes | null;
   isZh: boolean;
   onUpdate: (task: Task) => void;
-  onComplete: (task: Task) => Promise<void>;
   busy: boolean;
   setBusy: (busy: boolean) => void;
   onFork: (task: Task) => void;
@@ -88,7 +87,6 @@ export function TaskReview({
   run,
   isZh,
   onUpdate,
-  onComplete,
   busy,
   setBusy,
   onContinue,
@@ -100,7 +98,6 @@ export function TaskReview({
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<{
     action: "fork" | "restore" | "discard" | "apply";
-    complete?: boolean;
     commit?: string;
   }>();
   const [goal, setGoal] = useState("");
@@ -155,9 +152,6 @@ export function TaskReview({
       else {
         setPatch(undefined);
         onUpdate(result.task);
-        if (action === "apply" && confirmation?.complete && result.task.execution?.workspace?.applied) {
-          await onComplete(result.task);
-        }
       }
     } catch (e) {
       setError(userError(e, isZh ? "zh" : "en"));
@@ -374,26 +368,14 @@ export function TaskReview({
             !ws?.applied &&
             canApply &&
             patch.diff ? (
-              <>
-                {task.status === "pending_acceptance" && (
-                  <ForgeButton
-                    disabled={busy || patch.truncated}
-                    onClick={() => setConfirmation({ action: "apply", complete: true })}
-                    size="sm"
-                    variant="ember"
-                  >
-                    {taskViews.applyAndComplete}
-                  </ForgeButton>
-                )}
-                <ForgeButton
-                  disabled={busy || patch.truncated}
-                  data-forge-hint={taskHints.apply} onClick={() => setConfirmation({ action: "apply" })}
-                  size="sm"
-                  variant={task.status === "pending_acceptance" ? "secondary" : "ember"}
-                >
-                  {zh("应用到项目", "Apply to project")}
-                </ForgeButton>
-              </>
+              <ForgeButton
+                disabled={busy || patch.truncated}
+                data-forge-hint={taskHints.apply} onClick={() => setConfirmation({ action: "apply" })}
+                size="sm"
+                variant={task.status === "pending_acceptance" ? "secondary" : "ember"}
+              >
+                {zh("应用到项目", "Apply to project")}
+              </ForgeButton>
             ) : null}
             {showVerifyAgain ? (
               <ForgeButton
@@ -696,7 +678,7 @@ export function TaskReview({
     fork: zh("从这里新建任务", "Start a new task here"),
     restore: zh("恢复", "Restore"),
     discard: zh("删除独立目录", "Delete isolated directory"),
-    apply: confirmation.complete ? taskViews.applyAndComplete : zh("应用到项目", "Apply to project")
+    apply: zh("应用到项目", "Apply to project")
   }[action];
   const cancel = () => setConfirmation(undefined);
   const confirm = () => {
@@ -748,10 +730,7 @@ export function TaskReview({
               "将删除独立目录及其中的全部文件，包括 Git 忽略的文件。此操作无法撤销。继续？",
               "Remove the isolated worktree including ignored files? This cannot be undone."
             ),
-            apply: confirmation.complete ? zh(
-              "将已查看的修改写入项目，再标记任务为已完成。不会自动提交 Git。若完成失败，修改仍会保留在项目中。",
-              "Apply the reviewed changes without committing, then mark the task complete. Changes stay in the project if completion fails."
-            ) : zh(
+            apply: zh(
               "将已查看的补丁应用到项目工作目录，不自动提交。继续？",
               "Apply this patch to the project without committing?"
             )

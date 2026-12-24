@@ -37,7 +37,7 @@ cost per accepted result. These are design goals. The current workflow is descri
 In the manual flow, a successful run leaves the task awaiting confirmation.
 **Mark complete** confirms the reviewed result and can trigger configured task publishers.
 Direct edits already affect the project directory. For isolated work, choose **View file changes**
-and then **Apply to project and complete** to copy the reviewed patch before completing the task.
+or select **Apply to project and complete** in the task header to review and apply the patch before completing the task.
 **Mark complete only** leaves the patch in the isolated directory. You can still apply it later.
 Applying a patch does not commit it. Requirement acceptance remains a separate decision.
 For saved requirements, choose **Start requirement** to preview a plan by default or select immediate execution.

@@ -35,6 +35,8 @@ export type Messages = {
     setup: string;
     selector: string;
     accept: string;
+    completeOnly: string;
+    applyAndComplete: string;
     rerun: string;
     fix: string;
     apply: string;
@@ -52,6 +54,9 @@ export type Messages = {
     runDetails: string;
     changesTitle: string;
     manualHint: string;
+    applyHint: string;
+    confirmApply: string;
+    noApplicableChanges: string;
     manualAccept: string;
     verifyHint: string;
     verifyNow: string;

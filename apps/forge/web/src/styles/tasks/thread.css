@@ -110,6 +110,16 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.codex-thread-header.has-isolated-changes {
+  flex-wrap: wrap;
+}
+
+.has-isolated-changes .codex-thread-header-left {
+  flex-basis: 320px;
 }
 
 .codex-header-primary-btn {

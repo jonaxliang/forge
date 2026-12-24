@@ -10,15 +10,19 @@ type TaskThreadHeaderProps = {
   isZh: boolean;
   openTaskModelDialog: (task: Task) => void;
   handleAcceptTask: (task: Task) => Promise<void>;
+  onReviewChanges: (task: Task) => Promise<void>;
   handleRunTask: (task: Task) => Promise<void>;
   handleDeleteTask: (task: Task) => Promise<void>;
 };
 
 export function TaskThreadHeader({
-  selectedTask, busy, isZh, openTaskModelDialog, handleAcceptTask, handleRunTask, handleDeleteTask
+  selectedTask, busy, isZh, openTaskModelDialog, handleAcceptTask, onReviewChanges, handleRunTask, handleDeleteTask
 }: TaskThreadHeaderProps) {
   const { taskHints, taskStatus, taskViews } = getMessages(isZh ? "zh" : "en");
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const workspace = selectedTask.execution?.workspace;
+  const canComplete = selectedTask.status === "pending_acceptance" && !selectedTask.execution?.pending.length;
+  const unapplied = canComplete && workspace && !workspace.applied;
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
@@ -62,7 +66,7 @@ export function TaskThreadHeader({
   }
 
   return (
-    <header className="codex-thread-header">
+    <header className={unapplied ? "codex-thread-header has-isolated-changes" : "codex-thread-header"}>
       <div className="codex-thread-header-left">
         <h3>{selectedTask.title}</h3>
         <div className="codex-thread-header-pills">
@@ -91,16 +95,29 @@ export function TaskThreadHeader({
       </div>
 
       <div className="codex-thread-controls">
-        {selectedTask.status === "pending_acceptance" && !selectedTask.execution?.pending.length ? (
+        {unapplied && (
           <ForgeButton
             className="codex-header-primary-btn"
             disabled={busy}
-            data-forge-hint={taskHints.accept}
-            onClick={() => void handleAcceptTask(selectedTask)}
+            aria-haspopup="dialog"
+            data-forge-hint={taskHints.applyAndComplete}
+            onClick={() => void onReviewChanges(selectedTask)}
             size="sm"
             variant="ember"
           >
-            {selectedTask.execution?.workspace && !selectedTask.execution.workspace.applied ? taskViews.completeOnly : taskViews.complete}
+            {taskViews.applyAndComplete}
+          </ForgeButton>
+        )}
+        {canComplete ? (
+          <ForgeButton
+            className={unapplied ? undefined : "codex-header-primary-btn"}
+            disabled={busy}
+            data-forge-hint={unapplied ? taskHints.completeOnly : taskHints.accept}
+            onClick={() => void handleAcceptTask(selectedTask)}
+            size="sm"
+            variant={unapplied ? "secondary" : "ember"}
+          >
+            {unapplied ? taskViews.completeOnly : taskViews.complete}
           </ForgeButton>
         ) : selectedTask.status === "init" ? (
           <ForgeButton

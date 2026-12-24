@@ -266,7 +266,6 @@ describe("@forge/ui signature components & Task Mode integration", () => {
     const html = renderToStaticMarkup(
       <TaskReview
         isZh
-        onComplete={vi.fn()}
         busy={false}
         setBusy={vi.fn()}
         onConsume={vi.fn()}
