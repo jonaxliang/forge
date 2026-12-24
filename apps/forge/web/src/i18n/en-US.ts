@@ -647,6 +647,8 @@ export const en: Messages = {
     verificationRecords: "Nodes with verification records",
     incompleteDelivery: "Check the latest run and its missing evidence before accepting.",
     attention: "Needs attention",
+    viewRun: "View run",
+    processing: "Processing…",
     pendingRequirementAcceptance: "Pending acceptance",
     acceptRequirement: "Accept",
     acceptRequirementOutput: "Accept output",

@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AppNavigation } from "../../../web/src/app/AppNavigation";
 import { getMessages } from "../../../web/src/i18n";
-import { AttentionInboxPanel } from "../../../web/src/features/workflows/AttentionInboxPanel";
+import {
+  AttentionInboxPanel, createInboxActionRunner, getInboxRunAction
+} from "../../../web/src/features/workflows/AttentionInboxPanel";
 import {
   GitChangesPanel,
   buildSuggestedBranchName,
@@ -185,9 +187,76 @@ describe("P0 & P2 Web UI components", () => {
     expect(html).toContain("+ Codex CLI");
   });
 
+  const inboxRun = (id: string) => ({
+    workflowRun: {
+      id, taskId: "tsk_1", workflowFileId: "wf", status: "failed" as const,
+      executorAssignments: {}, createdAt: "", updatedAt: ""
+    },
+    nodeRuns: []
+  });
+  const runs = { tsk_1: [inboxRun("latest"), inboxRun("wfr_1")] };
+
+  it("opens only the matching node run and never substitutes another run", () => {
+    const item = {
+      id: "a", kind: "node_failed" as const, projectId: "p", requirementId: "r",
+      requirementTitle: "Release", summary: "Failed", detail: "", updatedAt: "",
+      taskId: "tsk_1", workflowRunId: "wfr_1"
+    };
+    const open = vi.fn();
+    getInboxRunAction(item, runs, open)?.();
+    expect(open).toHaveBeenCalledExactlyOnceWith({ taskId: "tsk_1", workflowRunId: "wfr_1" });
+    for (const change of [
+      { taskId: undefined }, { workflowRunId: undefined }, { taskId: "tsk_2" },
+      { workflowRunId: "missing" }, { kind: "task_acceptance" }, { kind: "requirement_clarification" }
+    ] as const) {
+      expect(getInboxRunAction({ ...item, ...change }, runs, open)).toBeUndefined();
+    }
+  });
+
+  it("keeps concurrent inbox actions locked independently through out-of-order failure", async () => {
+    let pending = new Set<string>();
+    const run = createInboxActionRunner(ids => { pending = ids; });
+    let finish!: () => void;
+    const first = run("review", () => new Promise<void>(resolve => { finish = resolve; }));
+    const second = run("retry", async () => { throw new Error("retry failed"); });
+    expect([...pending]).toEqual(["review", "retry"]);
+    const duplicate = vi.fn(async () => {});
+    await run("review", duplicate);
+    await expect(second).rejects.toThrow("retry failed");
+    expect([...pending]).toEqual(["review"]);
+    await run("review", duplicate);
+    expect(duplicate).not.toHaveBeenCalled();
+    await run("retry", duplicate);
+    expect(duplicate).toHaveBeenCalledOnce();
+    finish();
+    await first;
+    expect(pending.size).toBe(0);
+  });
+
+  it.each(["zh", "en"] as const)("preserves acceptance, clarification and empty inbox in %s", locale => {
+    const props = {
+      locale, workflowRunsByTaskId: runs, onOpenRun: vi.fn(), onAcceptTask: vi.fn(),
+      onApproveNode: vi.fn(), onOpenClarification: vi.fn(), onRequestChangesNode: vi.fn(), onRetryNode: vi.fn()
+    };
+    const base = { projectId: "p", requirementId: "r", requirementTitle: "Release", summary: "", detail: "", updatedAt: "" };
+    expect(renderToStaticMarkup(<AttentionInboxPanel {...props} items={[]} />)).toBe("");
+    const html = renderToStaticMarkup(<AttentionInboxPanel {...props} items={[
+      { ...base, id: "a", kind: "task_acceptance" },
+      { ...base, id: "b", kind: "requirement_clarification" },
+      { ...base, id: "c", kind: "node_failed", taskId: "tsk_1", workflowRunId: "wfr_1" }
+    ]} />);
+    const copy = getMessages(locale).workspace;
+    expect(html).toContain(copy.acceptRequirement);
+    expect(html).toContain(copy.answerClarification);
+    expect(html).toContain(locale === "zh" ? "查看运行" : "View run");
+    expect(html.match(/aria-haspopup="dialog"/g)).toHaveLength(1);
+  });
+
   it("renders Attention Inbox with approve, request changes, and retry controls", () => {
     const html = renderToStaticMarkup(
       <AttentionInboxPanel
+        workflowRunsByTaskId={runs}
+        onOpenRun={vi.fn()}
         items={[
           {
             attemptCount: 1,
@@ -232,6 +301,7 @@ describe("P0 & P2 Web UI components", () => {
     );
 
     expect(html).toContain("当前有 2 项需要你处理");
+    expect(html.match(/查看运行/g)).toHaveLength(1);
     expect(html).toContain("通过");
     expect(html).toContain("打回重跑");
     expect(html).toContain("重试节点");

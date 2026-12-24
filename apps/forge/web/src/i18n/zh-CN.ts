@@ -633,6 +633,8 @@ export const zh: Messages = {
     verificationRecords: "有验证记录的节点",
     incompleteDelivery: "最新运行未成功或记录不完整，请检查后再验收。",
     attention: "待我处理",
+    viewRun: "查看运行",
+    processing: "处理中…",
     pendingRequirementAcceptance: "待验收",
     acceptRequirement: "验收",
     acceptRequirementOutput: "验收通过",

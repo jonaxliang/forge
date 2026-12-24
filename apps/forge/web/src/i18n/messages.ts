@@ -583,6 +583,8 @@ export type Messages = {
     verificationRecords: string;
     incompleteDelivery: string;
     attention: string;
+    viewRun: string;
+    processing: string;
     pendingRequirementAcceptance: string;
     acceptRequirement: string;
     acceptRequirementOutput: string;

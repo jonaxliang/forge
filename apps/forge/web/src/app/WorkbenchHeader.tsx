@@ -13,7 +13,7 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
       workbenchBody
     },
     projects: { projectStatus, selectedProjectId },
-    board: { attentionInboxItems, directAttention },
+    board: { attentionInboxItems, directAttention, workflowRunsByTaskId, setWorkflowRunDetailDialog },
     sync: { refreshAttentionInbox, handleNavigatePage },
     workflowActions: { handleReviewWorkflowNodeRun, handleInboxAcceptTask, handleRetryTaskWorkflowNodeRun }
   } = workbench;
@@ -26,6 +26,8 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
           directTasks={directAttention}
           onOpenDirectTask={task => handleNavigatePage("tasks", { project: selectedProjectId, task: task.id })}
           items={attentionInboxItems}
+          workflowRunsByTaskId={workflowRunsByTaskId}
+          onOpenRun={setWorkflowRunDetailDialog}
           locale={locale}
           onAcceptTask={async item => {
             if (item.taskId) await handleInboxAcceptTask(item);

@@ -1,6 +1,6 @@
 import { StatusBadge, ForgeButton, ForgeInput } from "@forge/ui";
 import { useState } from "react";
-import type { AttentionInboxItem, Task } from "@forge/sdk";
+import type { AttentionInboxItem, Task, WorkflowRunWithNodes } from "@forge/sdk";
 import { getMessages } from "../../i18n";
 
 type AttentionInboxPanelProps = {
@@ -8,6 +8,8 @@ type AttentionInboxPanelProps = {
   onOpenDirectTask?: (task: Task) => void;
   locale: "zh" | "en";
   items: AttentionInboxItem[];
+  workflowRunsByTaskId: Record<string, WorkflowRunWithNodes[]>;
+  onOpenRun: (selection: { taskId: string; workflowRunId: string }) => void;
   onApproveNode: (item: AttentionInboxItem) => Promise<void>;
   onRequestChangesNode: (item: AttentionInboxItem, feedback: string) => Promise<void>;
   onRetryNode: (item: AttentionInboxItem) => Promise<void>;
@@ -15,11 +17,38 @@ type AttentionInboxPanelProps = {
   onOpenClarification: (item: AttentionInboxItem) => void;
 };
 
+export function getInboxRunAction(
+  { kind, taskId, workflowRunId }: AttentionInboxItem,
+  runs: AttentionInboxPanelProps["workflowRunsByTaskId"],
+  open: AttentionInboxPanelProps["onOpenRun"]
+) {
+  if (!kind.startsWith("node_") || !taskId || !workflowRunId) return;
+  if (!runs[taskId]?.some(({ workflowRun }) => workflowRun.id === workflowRunId)) return;
+  return () => open({ taskId, workflowRunId });
+}
+
+export function createInboxActionRunner(update: (ids: Set<string>) => void) {
+  const pending = new Set<string>();
+  return async (id: string, action: () => Promise<void>) => {
+    if (pending.has(id)) return;
+    pending.add(id);
+    update(new Set(pending));
+    try {
+      await action();
+    } finally {
+      pending.delete(id);
+      update(new Set(pending));
+    }
+  };
+}
+
 export function AttentionInboxPanel({
   directTasks = [],
   onOpenDirectTask,
   locale,
   items,
+  workflowRunsByTaskId,
+  onOpenRun,
   onApproveNode,
   onRequestChangesNode,
   onRetryNode,
@@ -29,21 +58,13 @@ export function AttentionInboxPanel({
   const isZh = locale === "zh";
   const [feedbackById, setFeedbackById] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState(() => new Set<string>());
+  const [runAction] = useState(() => createInboxActionRunner(setBusyIds));
 
   const count = items.length + directTasks.length;
   const copy = getMessages(locale);
   if (count === 0) {
     return null;
-  }
-
-  async function runAction(id: string, action: () => Promise<void>) {
-    setBusyId(id);
-    try {
-      await action();
-    } finally {
-      setBusyId(null);
-    }
   }
 
   return (
@@ -84,8 +105,9 @@ export function AttentionInboxPanel({
             </div>
           </article>
         ))}
-        {items.map((item,index) => {
-          const isBusy = busyId === item.id;
+        {items.map((item, index) => {
+          const isBusy = busyIds.has(item.id);
+          const openRun = getInboxRunAction(item, workflowRunsByTaskId, onOpenRun);
           const badge =
             item.kind === "node_review"
               ? { label: isZh ? "待评审" : "Review", tone: "warning" as const }
@@ -102,6 +124,7 @@ export function AttentionInboxPanel({
               <div className="attention-inbox-copy">
                 <div className="integration-card-title">
                   <StatusBadge showBeacon={false} tone={badge.tone}>{badge.label}</StatusBadge>
+                  {isBusy && <span role="status">{copy.workspace.processing}</span>}
                   <strong>{isZh && item.taskTitle ? [item.taskTitle, item.nodeId].filter(Boolean).join(" · ") : item.summary}</strong>
                   {typeof item.attemptCount === "number" && item.attemptCount > 0 ? (
                     <StatusBadge showBeacon={false}>
@@ -117,11 +140,17 @@ export function AttentionInboxPanel({
               </div>
 
               <div className="attention-inbox-actions">
+                {openRun && (
+                  <ForgeButton type="button" variant="ghost" aria-haspopup="dialog" disabled={isBusy} onClick={openRun}>
+                    {copy.workspace.viewRun}
+                  </ForgeButton>
+                )}
                 {item.kind === "node_review" ? (
                   <>
                     <ForgeInput
                       aria-label={isZh ? "打回修改意见" : "Change request feedback"}
                       className="attention-feedback-input"
+                      disabled={isBusy}
                       onChange={(event) =>
                         setFeedbackById((prev) => ({
                           ...prev,
