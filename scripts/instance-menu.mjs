@@ -114,7 +114,7 @@ export function renderActions(item, columns = 80) {
   const { header, rule, width } = frame(item.name, dim(item.id + " · " + (daemon ? "系统托管" : "后台运行")), columns);
   return ["", header, rule,
     commands([["1", "启动"], ["2", "停止"], ["3", daemon ? (installed ? "重启当前版本" : "按最新提交重启") : "重新构建并重启"], ["4", "日志"]], width),
-    commands([...(daemon ? [["5", "升级到本地 HEAD"], ["6", "回退"]] : [["5", "前台监听"]]), ["c", "编辑配置"], ["0", "返回"]], width),
+    commands([...(daemon ? [["5", "升级到本地 HEAD"], ["6", "回退"]] : [["5", "前台监听"]]), ["e", "导出诊断日志"], ["c", "编辑配置"], ["0", "返回"]], width),
     dim(!daemon ? "重启会重新构建当前源码，包含未提交的改动。" : installed
       ? "重启保留当前版本，升级会构建本地最新提交。"
       : "重启跟随本地 HEAD，提交未变时复用已安装版本。")

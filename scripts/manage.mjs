@@ -10,13 +10,13 @@ import { renderActions, renderFailure, renderInstances } from "./instance-menu.m
 import { getInstance, loadConfig, localFile, portNumber, restartPolicy, saveConfig, validate } from "./instance-config.mjs";
 import { withPnpm } from "./instance.mjs";
 
-const usage = `./forge.sh [status|start|stop|restart|logs|upgrade|rollback] [ID] [--port N] [--watch]
+const usage = `./forge.sh [status|start|stop|restart|logs|export-logs|upgrade|rollback] [ID] [--port N] [--watch]
 ./forge.sh doctor
 ./forge.sh instance list|default ID|remove ID
 ./forge.sh instance add|edit ID [--name NAME] [--port N] [--runtime background|launchd] [--source local|release] [--workspace ID] [--restart-policy head|installed]
 ./forge.sh restart ID [--restart-policy head|installed]
 ./forge.sh config validate|edit
-./forge.sh dev | bootstrap start|stop|restart|status|logs|upgrade|rollback|share`;
+./forge.sh dev | bootstrap start|stop|restart|status|logs|export-logs|upgrade|rollback|share`;
 
 async function execute(item, action) {
   const runAction = item.runtime === "launchd" ? managed : background;
@@ -165,7 +165,7 @@ async function run(config, args) {
   }
   if (values.watch) action = "dev";
   else if (action === "dev") throw new Error(usage);
-  const allowed = ["start", "stop", "restart", "status", "logs",
+  const allowed = ["start", "stop", "restart", "status", "logs", "export-logs",
     ...(daemon ? ["upgrade", "rollback"] : ["dev"])];
   if (item.id === "dev") allowed.push("share");
   if (!allowed.includes(action)) throw new Error(usage);
@@ -224,7 +224,8 @@ async function menu() {
             index = await ask("\n选择操作 " + styleText("cyan", "❯ "));
           }
           if (index === "c") { rl.pause(); await editConfig(config); rl.resume(); }
-          const action = ["", "start", "stop", "restart", "logs", ...(daemon ? ["upgrade", "rollback"] : ["dev"])][Number(index)];
+          const action = index === "e" ? "export-logs" :
+            ["", "start", "stop", "restart", "logs", ...(daemon ? ["upgrade", "rollback"] : ["dev"])][Number(index)];
           if (action) {
             if (action === "restart") console.log(styleText("cyan", item.name), daemon ? "正在准备重启…" : "正在重新构建并重启…");
             rl.pause();

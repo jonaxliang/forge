@@ -3,6 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
+import { consolePath } from "./logs.mjs";
 
 export const repo = resolve(import.meta.dirname, "..");
 export const localFile = join(repo, "forge.instances.local.json");
@@ -64,5 +65,5 @@ export function pathsFor(item, home = homedir()) {
   const label = legacy ? "local.forge.bootstrap" : "local.forge." + scope + "." + item.id;
   const database = item.workspace === "default" ? undefined :
     join(repo, ".forge/workspaces", item.workspace, "workspace.sqlite");
-  return { root, label, database, log: join(root, "logs/server.log") };
+  return { root, label, database, log: consolePath(item.port, home) };
 }

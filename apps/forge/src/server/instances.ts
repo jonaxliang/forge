@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import { diagnostic, recordFailure } from "../shared/diagnostics.js";
 import type { Services } from "./services.js";
 import { recoverInterruptedTasks } from "../orchestration/recovery.js";
 import type { TriggerScheduler } from "../integrations/triggers.js";
@@ -39,6 +40,7 @@ export function instanceLifecycle(
   const { coordinator, tasks, workflowRuns, realtimeEvents } = services;
   const timers: NodeJS.Timeout[] = [];
   async function recover() {
+    diagnostic("recovery.start");
     if (coordinator) await recoverInterruptedTasks(tasks, workflowRuns, coordinator);
     await recoverWorkflows();
     if (scheduled) {
@@ -56,6 +58,7 @@ export function instanceLifecycle(
       }
       automations.tick();
     }
+    diagnostic("recovery.finish");
   }
   async function initialize() {
     coordinator?.heartbeat();
@@ -76,10 +79,12 @@ export function instanceLifecycle(
           recovering = true;
           void recover().catch(error => {
             pending = true;
+            recordFailure("recovery.failed", error);
             console.error("Instance recovery failed", error);
           })
             .finally(() => { recovering = false; });
         } catch (error) {
+          recordFailure("heartbeat.failed", error);
           console.error("Instance heartbeat failed", error);
         }
       }, 1000).unref());

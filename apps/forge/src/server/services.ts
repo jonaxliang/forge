@@ -28,6 +28,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createRealtimeEventHub } from "../realtime/event-hub.js";
+import { diagnostic, failureKind } from "../shared/diagnostics.js";
 import { createRealtimeTaskRepository, createRealtimeWorkflowRunRepository } from "../realtime/repositories.js";
 import { type PublishFetcher } from "../integrations/publishers.js";
 import { createLocalCliDetector, executeLocalCliPrompt } from "../execution/local-cli-runner.js";
@@ -120,7 +121,32 @@ export function createServices({
   const publishers = publisherRepository ?? createInMemoryPublisherRepository();
   const resolvedSkillStorageRoot =
     skillStorageRoot?.trim() || join(homedir(), ".forge", "skills");
+  const activeAttempts = new Map<string, number>();
   const realtimeEvents = createRealtimeEventHub(event => {
+    if ("task" in event) {
+      const { id, projectId, requirementId, status, executorType, execution } = event.task;
+      diagnostic(event.type, { taskId: id, projectId, requirementId, status, executorType,
+        strategy: execution?.strategy, isolated: execution?.isolated, pending: execution?.pending.length });
+    } else if ("nodeRun" in event) {
+      const node = event.nodeRun;
+      if (node.status !== "running" || activeAttempts.get(node.id) !== node.attemptCount) {
+        if (node.status === "running") activeAttempts.set(node.id, node.attemptCount);
+        else activeAttempts.delete(node.id);
+        const usage = node.trace?.flatMap(item => item.usage ? [item.usage.total] : []);
+        diagnostic(event.type, { nodeRunId: node.id, workflowRunId: node.workflowRunId, taskId: event.workflowRun?.taskId,
+          status: node.status, attempt: node.attemptCount, order: node.sortOrder, traceCount: node.trace?.length,
+          tokens: usage?.length ? usage.reduce((sum, total) => sum + total, 0) : undefined,
+          reason: node.errorMessage ? failureKind(node.errorMessage) : undefined });
+      }
+    } else if ("workflowRun" in event) {
+      const { id, taskId, status } = event.workflowRun;
+      diagnostic(event.type, { workflowRunId: id, taskId, status });
+    } else if ("requirement" in event) {
+      const { id, projectId, status, loopStatus, autoLoop } = event.requirement;
+      diagnostic(event.type, { requirementId: id, projectId, status, loopStatus, autoLoop });
+    } else if (event.type === "task.deleted") diagnostic(event.type, { taskId: event.taskId });
+    else if (event.type === "tasks.deleted") diagnostic(event.type, { requirementId: event.requirementId, count: event.taskIds.length });
+    else if (event.type === "automation.updated") diagnostic(event.type, { projectId: event.projectId });
     coordinator?.changed();
     if (event.type === "task.updated" && event.task.status !== "running") {
       coordinator?.release("task:" + event.task.id);

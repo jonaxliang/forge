@@ -2,6 +2,9 @@ import { createAutomations } from "./orchestration/automations.js";
 import { registerAutomationRoutes } from "./routes/automations.js";
 import { createHealthPayload } from "@forge/core";
 import { Hono } from "hono";
+import { matchedRoutes } from "hono/route";
+import { randomUUID } from "node:crypto";
+import { diagnostic, recordFailure, requestContext } from "./shared/diagnostics.js";
 import { registerTaskReadRoutes } from "./routes/task-reads.js";
 import { registerWorkflowFileRoutes } from "./routes/workflow-files.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
@@ -52,6 +55,22 @@ export function createApp(options: AppDependencies = {}) {
 
   const automations = createAutomations(resolved);
 
+  app.use("*", async (c, next) => {
+    const requestId = randomUUID();
+    const start = performance.now();
+    return requestContext.run({ requestId }, async () => {
+      c.header("X-Request-Id", requestId);
+      const route = matchedRoutes(c).find(r => r.method === c.req.method)?.path ?? "*";
+      const method = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].includes(c.req.method)
+        ? c.req.method : "OTHER";
+      const target = /^\/api\/(?:tasks|projects|requirements|workflow-runs)\/((?:tsk|proj|req|wfr)_[a-f0-9-]{36})(?:\/|$)/.exec(c.req.path)?.[1];
+      const fields = { method, route, target };
+      if (method !== "GET") diagnostic("http.start", fields);
+      await next();
+      if (c.error) recordFailure("http.error", c.error);
+      diagnostic("http.finish", { ...fields, status: c.res.status, durationMs: Math.round(performance.now() - start) });
+    });
+  });
   registerApiAccess(app, requireApiToken, normalizedApiToken);
   registerInstanceRoutes(api, services);
   api.use("*", async (c, next) => {

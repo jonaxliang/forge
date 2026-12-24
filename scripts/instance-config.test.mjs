@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { getInstance, loadConfig, pathsFor, repo, validate } from "./instance-config.mjs";
 import { renderActions, renderInstances } from "./instance-menu.mjs";
 
@@ -25,6 +26,7 @@ test("menu shows which code restarts use in wide and compact terminals", () => {
     assert.match(text, /2 \/ 2 运行中/);
   }
   assert.match(renderActions(rows[1].item, 80), /升级到本地 HEAD/);
+  for (const row of rows) assert.match(renderActions(row.item, 42), /导出诊断日志/);
   rows[1].item.restartPolicy = "installed";
   assert.match(renderActions(rows[1].item, 80), /重启当前版本/);
   rows[1].info.status = "stopped";
@@ -50,8 +52,9 @@ test("keeps the installed dev service and separates managed releases, labels and
   const old = pathsFor(dev, "/home/test");
   assert.equal(old.label, "local.forge.bootstrap");
   assert.equal(old.root, join("/home/test", ".forge/bootstrap"));
+  assert.equal(old.log, join("/home/test", ".forge/logs/18666/server.log"));
   const a = pathsFor({ ...dev, id: "one", workspace: "test" });
-  const b = pathsFor({ ...dev, id: "two", workspace: "test" });
+  const b = pathsFor({ ...dev, id: "two", port: 26666, workspace: "test" });
   assert.notEqual(a.label, b.label);
   assert.notEqual(a.root, b.root);
   assert.notEqual(a.log, b.log);
@@ -64,7 +67,7 @@ function fixture(t) {
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   mkdirSync(join(cwd, "scripts"));
   symlinkSync(join(repo, "node_modules"), join(cwd, "node_modules"), "dir");
-  for (const name of ["manage", "instance", "instance-config", "instance-menu", "background", "managed", "bootstrap", "share-workspace"]) {
+  for (const name of ["manage", "instance", "instance-config", "instance-menu", "background", "managed", "bootstrap", "share-workspace", "logs"]) {
     const path = "scripts/" + name + ".mjs";
     copyFileSync(join(repo, path), join(cwd, path));
   }
@@ -72,13 +75,30 @@ function fixture(t) {
   for (const [tool, code] of [["lsof", 1], ["launchctl", 113]]) {
     writeFileSync(join(cwd, tool), "#!/bin/sh\nexit " + code + "\n", { mode: 0o755 });
   }
-  const env = { HOME: cwd, PATH: cwd + ":" + process.env.PATH };
+  const env = { HOME: cwd, TMPDIR: cwd, PATH: cwd + ":" + process.env.PATH };
   const run = (...args) => execFileSync(process.execPath, ["scripts/manage.mjs", ...args], {
     cwd, env, encoding: "utf8", stdio: "pipe"
   });
   const asyncRun = (...args) => promisify(execFile)(process.execPath, ["scripts/manage.mjs", ...args], { cwd, env });
   return { cwd, run, asyncRun, local: join(cwd, "forge.instances.local.json") };
 }
+
+test("exports only diagnostic metadata from the selected port, oldest first", t => {
+  const { cwd, run } = fixture(t);
+  const dir = join(cwd, ".forge/logs/28666");
+  mkdirSync(dir, { recursive: true });
+  const record = { time: new Date().toISOString(), pid: 1, port: 28666, event: "git.merge.conflict",
+    count: 2, localFiles: ["private.ts"], token: "secret" };
+  writeFileSync(join(dir, "server.log"), "private console");
+  writeFileSync(join(dir, "events.jsonl.1"), JSON.stringify(record) + "\n");
+  writeFileSync(join(dir, "events.jsonl"), [JSON.stringify({ ...record, port: 8666 }),
+    JSON.stringify({ ...record, event: "http.finish", status: 409 }), "incomplete"].join("\n"));
+  const output = run("export-logs", "main", "--port", "28666").trim().split("\n").at(-1);
+  const text = gunzipSync(readFileSync(output)).toString();
+  assert.doesNotMatch(text, /private|secret/);
+  assert.deepEqual(text.trim().split("\n").map(line => JSON.parse(line).event), ["git.merge.conflict", "http.finish"]);
+  assert.match(run("logs", "main", "--port", "28666"), /git.merge.conflict/);
+});
 
 test("CLI writes only the local file, validates edits and retains removed instance data", t => {
   const { cwd, run, local } = fixture(t);

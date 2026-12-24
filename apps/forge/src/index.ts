@@ -15,7 +15,8 @@ import {
 } from "@forge/db";
 import { serve } from "@hono/node-server";
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
+import { diagnostic, openDiagnostics, recordFailure } from "./shared/diagnostics.js";
 import { fileURLToPath } from "node:url";
 import { migrateWorkflowTemplates } from "./workspace/workflow-library.js";
 import { createApp } from "./app.js";
@@ -27,6 +28,18 @@ import { resolveForgeSqlitePath } from "./config/sqlite-path.js";
 import { resolveWebAssetsRoot } from "./server/web-assets.js";
 
 const port = Number(process.env.PORT ?? 8666);
+const revision = process.argv.find(arg => arg.startsWith("--forge-revision="))?.split("=")[1] ??
+  (process.argv.includes("--forge-daemon") ? basename(process.cwd()).split("-")[0] : undefined);
+const logs = openDiagnostics(resolve(homedir(), ".forge/logs", String(port)), port, revision);
+diagnostic("server.starting", { node: process.version, platform: process.platform });
+process.on("uncaughtExceptionMonitor", error => {
+  recordFailure("server.crash", error);
+  logs.flush();
+});
+process.once("exit", code => {
+  diagnostic("server.exit", { code });
+  logs.close();
+});
 const serverSecurity = resolveForgeServerSecurity({
   configuredHost: process.env.FORGE_HOST,
   configuredToken: process.env.FORGE_AUTH_TOKEN
@@ -80,7 +93,9 @@ const app = createApp({
 });
 
 await app.recoverWorkflows();
-serve({ fetch: app.fetch, hostname: serverSecurity.host, port });
+serve({ fetch: app.fetch, hostname: serverSecurity.host, port }, () => {
+  diagnostic("server.ready", { authentication: serverSecurity.requireApiToken, web: !!webAssetsRoot });
+});
 
 const browserHost =
   serverSecurity.host.includes(":")

@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import { instanceLogs } from "./logs.mjs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { checkIdle, withPnpm } from "./instance.mjs";
@@ -101,7 +102,7 @@ export async function background(item, action) {
     withPnpm(pnpm => pnpm(["--filter", "@forge/forge...", "build"]));
     if (current.pid) await stop(current.pid);
     if (listener()) throw new Error("端口已被占用。");
-    mkdirSync(resolve(log, ".."), { recursive: true });
+    mkdirSync(resolve(log, ".."), { recursive: true, mode: 0o700 });
     const fd = openSync(log, "a", 0o600);
     const child = spawn(process.execPath, ["dist/index.js", "--forge-revision=" + revision, "--forge-instance=" + item.id], {
       cwd: app, env, detached: true, stdio: ["ignore", fd, fd]
@@ -123,11 +124,6 @@ export async function background(item, action) {
     printServer(info);
     return ["healthy", "stopped"].includes(info.status);
   }
-  if (action === "logs") {
-    const file = item.id === "main" && !existsSync(log) ? resolve(app, ".forge/server.log") : log;
-    if (!existsSync(file)) return console.log("暂无实例日志");
-    execFileSync("tail", ["-n", "100", file], { stdio: "inherit" });
-    return;
-  }
+  if (action === "logs" || action === "export-logs") return instanceLogs(port, action);
   return serve(action);
 }

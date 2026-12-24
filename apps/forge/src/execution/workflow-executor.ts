@@ -8,6 +8,7 @@ import {
 } from "@forge/core";
 import { type NodeRun, type Task, type WorkflowFileMetadata } from "@forge/db";
 import { getErrorMessage } from "../shared/errors.js";
+import { diagnostic } from "../shared/diagnostics.js";
 import { allocateContext } from "./context-budget.js";
 import { type TaskWorkflowExitEvaluator, type TaskWorkflowNodeExecutor, type TaskDependencyOutput } from "../orchestration/task-workflow-runner.js";
 import { taskPatch } from "../workspace/task-workspace.js";
@@ -166,6 +167,8 @@ export async function executeTaskWorkflowNodeWithExecutor(
   images: TaskImage[] = []
 ) {
   const effectiveSettings = resolveSettingsForExecutor(settings, executor);
+  diagnostic("executor.start", { taskId: task.id, nodeRunId: nodeRun.id, workflowRunId: nodeRun.workflowRunId,
+    executorType: executor?.executorType ?? "model-api", attempt: nodeRun.attemptCount, timeoutMs });
   const executionRequest = buildTaskWorkflowNodeExecutionRequest({
     node,
     nodeRuns,
@@ -196,6 +199,7 @@ export async function executeTaskWorkflowNodeWithExecutor(
         : item);
 
     const runOnce = async (useSessionId: string | null) => {
+      diagnostic("cli.start", { taskId: task.id, nodeRunId: nodeRun.id, resume: !!useSessionId, readOnly });
       const delta = isRetryAttempt ? retryContext : executor.resumePrompt;
       const prompt = useSessionId && delta?.trim() || executionRequest.prompt;
       const ids = parseTaskImages(prompt).ids;

@@ -6,9 +6,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { checkIdle, withPnpm } from "./instance.mjs";
 import { prepareWorkspace } from "./share-workspace.mjs";
 import { pathsFor, repo } from "./instance-config.mjs";
+import { consolePath, instanceLogs } from "./logs.mjs";
 
 export function managed(item, action) {
-  const { root, label, log, database } = pathsFor(item);
+  const { root, label, database } = pathsFor(item);
   const legacy = item.id === "dev";
   const domain = "gui/" + process.getuid?.();
   const service = domain + "/" + label;
@@ -117,6 +118,9 @@ export function managed(item, action) {
   }
 
   async function start({ current, port, shared }) {
+    const log = consolePath(port);
+    mkdirSync(resolve(log, ".."), { recursive: true, mode: 0o700 });
+    writeFileSync(log, "", { flag: "a", mode: 0o600 });
     const definition = {
       Label: label,
       ProgramArguments: [process.execPath, join(current, "dist/index.js"), "--forge-daemon"],
@@ -161,15 +165,12 @@ export function managed(item, action) {
     if (process.platform !== "darwin") throw new Error("Managed service requires macOS launchd.");
     const saved = existsSync(state) ? JSON.parse(readFileSync(state, "utf8")) : {};
     const port = saved.port ?? item.port;
-    if (item.explicitPort && item.port !== port && ["stop", "restart", "status", "logs"].includes(action)) {
+    if (item.explicitPort && item.port !== port && ["stop", "restart", "status", "logs", "export-logs"].includes(action)) {
       throw new Error("托管实例实际端口 " + port);
     }
     const url = "http://localhost:" + port;
     if (action === "isStopped") return !job();
-    if (action === "logs") {
-      if (!existsSync(log)) return console.log("No service logs yet.");
-      return run("tail", ["-n", "100", log], { stdio: "inherit" });
-    }
+    if (action === "logs" || action === "export-logs") return instanceLogs(port, action);
     if (action === "status" || action === "inspect") {
       const info = job();
       const status = !info ? "stopped" : await healthIssue(port) ? "unhealthy" : "healthy";
@@ -198,7 +199,7 @@ export function managed(item, action) {
       if (port !== target || await healthIssue(port)) throw new Error("Check service status and stop before restarting.");
       return console.log("Already running", url);
     }
-    for (const dir of ["data", "logs", "releases", "skills"]) mkdirSync(join(root, dir), { recursive: true, mode: 0o700 });
+    for (const dir of ["data", "releases", "skills"]) mkdirSync(join(root, dir), { recursive: true, mode: 0o700 });
     mkdirSync(join(homedir(), "Library/LaunchAgents"), { recursive: true });
     if (shared) mkdirSync(resolve(sharedDatabase, ".."), { recursive: true });
     if (!existsSync(config)) writeFileSync(config, JSON.stringify({ skillsRoot: join(root, "skills") }));

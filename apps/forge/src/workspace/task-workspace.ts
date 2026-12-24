@@ -5,16 +5,29 @@ import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { Task, TaskExecution } from "@forge/db";
+import { diagnostic } from "../shared/diagnostics.js";
 
 type Workspace = NonNullable<TaskExecution["workspace"]>;
 const exec = promisify(execFile);
 
 async function git(cwd: string, args: string[], index?: string) {
-  const { stdout } = await exec("git", args, {
-    cwd, timeout: 60000, maxBuffer: 32 * 1024 * 1024,
-    env: index ? { ...process.env, GIT_INDEX_FILE: index } : process.env
-  });
-  return stdout;
+  const start = performance.now();
+  let command = args[0] === "--literal-pathspecs" ? 1 : 0;
+  while (args[command] === "-c") command += 2;
+  const operation = args[command];
+  try {
+    const { stdout } = await exec("git", args, {
+      cwd, timeout: 60000, maxBuffer: 32 * 1024 * 1024,
+      env: index ? { ...process.env, GIT_INDEX_FILE: index } : process.env
+    });
+    const durationMs = Math.round(performance.now() - start);
+    if (durationMs >= 500) diagnostic("git.slow", { operation, durationMs });
+    return stdout;
+  } catch (error) {
+    const code = error instanceof Error && "code" in error && typeof error.code === "number" ? error.code : undefined;
+    diagnostic("git.failed", { operation, code, durationMs: Math.round(performance.now() - start) });
+    throw error;
+  }
 }
 
 export async function checkedDirectory(path?: string | null) {
@@ -163,6 +176,7 @@ export async function createTaskWorkspace(root: string, source?: "snapshot" | st
     await rm(path, { recursive: true, force: true });
     throw error;
   }
+  diagnostic("worktree.created", { base: base.slice(0, 12), snapshot: source === "snapshot" });
   return { root, path, base };
 }
 
@@ -186,6 +200,7 @@ async function mergeTaskTree(ws: Workspace, target: string, tree: string) {
         !("stdout" in error) || typeof error.stdout !== "string") throw error;
     const files = error.stdout.split("\0").slice(1).filter(Boolean);
     if (!files.length) throw error;
+    diagnostic("git.merge.conflict", { count: files.length, localFiles: files.slice(0, 20).map(name => name.slice(0, 300)) });
     const names = files.slice(0, 5).map(name => JSON.stringify(name)).join(", ");
     throw new Error(`Conflicting local changes: ${names}${files.length > 5 ? " …" : ""}`);
   }
@@ -206,10 +221,12 @@ export async function taskPatch(ws: Workspace, action: "diff" | "apply" | "disca
     const patch = await readFile(file);
     const summary = await run(...args, "--stat");
     const digest = createHash("sha256").update(patch).digest("hex");
+    diagnostic("git.patch", { action, digest: digest.slice(0, 12), bytes: patch.length, tree: tree.slice(0, 12) });
     if (action !== "diff") {
       if (revision !== digest) throw new Error("Changes updated. Refresh the diff first.");
       if (action === "discard") {
         await git(ws.root, ["worktree", "remove", "--force", ws.path]);
+        diagnostic("worktree.discarded");
       } else {
         if (!patch.length || ws.applied) throw new Error("No unapplied changes.");
         const paths = (await run(...args, "--no-renames", "--name-only", "-z")).split("\0").filter(Boolean);
@@ -217,13 +234,17 @@ export async function taskPatch(ws: Workspace, action: "diff" | "apply" | "disca
         const target = await workspaceTree(ws.root);
         const overlap = await git(ws.root, ["--literal-pathspecs", "diff", "--name-only", "-z", ws.base, target, "--", ...paths]);
         if (overlap) {
+          diagnostic("git.merge.start", { count: overlap.split("\0").length - 1, targetTree: target.slice(0, 12) });
           const merged = await mergeTaskTree(ws, target, tree);
+          diagnostic("git.merge.clean", { mergedTree: merged.slice(0, 12) });
           await git(ws.root, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--output=" + file, target, merged]);
         }
-        if ((await stat(file)).size) {
+        const bytes = (await stat(file)).size;
+        if (bytes) {
           await git(ws.root, ["apply", "--check", file]);
           await git(ws.root, ["apply", file]);
         }
+        diagnostic("git.applied", { count: paths.length, bytes, merged: !!overlap });
       }
     }
     return { tree, revision: digest, summary, diff: patch.subarray(0, 200000).toString("utf8"), truncated: patch.length > 200000 };

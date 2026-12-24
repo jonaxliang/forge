@@ -95,7 +95,9 @@ release under macOS launchd so it can manage development while you rebuild
 ./forge.sh status                 # all configured instances
 ./forge.sh start                  # default instance (main initially)
 ./forge.sh restart main           # rebuild and restart only main
-./forge.sh logs main              # last 100 lines
+./forge.sh logs main              # last 100 lines per active log
+./forge.sh export-logs main       # private temporary .jsonl.gz for review
+./forge.sh export-logs dev        # same for the managed instance
 ./forge.sh stop main
 ./forge.sh start main --watch     # foreground, Ctrl+C to stop
 ./forge.sh start dev
@@ -140,7 +142,7 @@ This excludes uncommitted changes and does not fetch remote commits. Set the pol
 to `installed` to keep the installed version across restarts, including after a
 rollback. The `upgrade` command always rebuilds HEAD.
 
-Each new instance has separate logs and release state in
+Each new instance has separate release state in
 `.forge/instances/<id>/`. Removing a registration keeps these files and data.
 The reserved `dev` service retains the original launchd label, installation
 and default workspace. The aliases `./forge.sh bootstrap <action>`,
@@ -148,6 +150,22 @@ and default workspace. The aliases `./forge.sh bootstrap <action>`,
 runs watch mode on `main`. Use `--port` or `PORT` consistently for temporary
 local overrides. The script checks loopback process identity and refuses to
 interrupt running Tasks or Workflow Runs. A `-dirty` revision indicates local edits.
+
+Forge writes diagnostics to `~/.forge/logs/<port>/events.jsonl` on startup,
+including foreground runs. Each port keeps five segments of about 5 MiB each.
+The background and launchd launchers also redirect raw stdout and stderr to
+`server.log` there. Older logs remain at their original locations.
+The new paths take effect when each instance starts with the updated code.
+
+To report an issue, note the time, port and the response's `X-Request-Id`.
+Choose **导出诊断日志** in the instance menu or use `export-logs` above.
+The command prints the local archive path and never uploads it. Inspect it with
+`gzip -dc <archive> | less` before sharing. It includes retained events for
+all projects on that port, with UTC timestamps, request and entity IDs,
+route templates, status, timing, retries, Git summaries and error categories.
+It excludes raw console output, conflict filenames, headers, query strings,
+request bodies, prompts, model output and raw exceptions. Keep the original
+log directory private. Raw console output is outside the rotation policy.
 
 Instances share the `default` database unless a different workspace ID is
 specified. Matching custom IDs share `.forge/workspaces/<id>/workspace.sqlite`

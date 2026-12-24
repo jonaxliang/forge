@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { getErrorMessage } from "../shared/errors.js";
+import { diagnostic } from "../shared/diagnostics.js";
 import { readExecutorAssignments, type ExecutorAssignment } from "../orchestration/task-workflow-runner.js";
 import { runVerifyCommands } from "../execution/verify-runner.js";
 import { capturePreview, previewDir } from "../workspace/task-preview.js";
@@ -86,6 +87,7 @@ export function registerDirectTaskRoutes(api: Hono, {
       const task = await tasks.getTask(c.req.param("id"));
       if (!task?.execution) return c.json({ error: "Task not found" }, 404);
       const { action, revision } = input.data;
+      diagnostic("workspace.action", { taskId: task.id, action, status: task.status });
       const ws = task.execution.workspace;
       if (action === "clear") {
         return c.json({ task: await tasks.updateTask({ id: task.id, execution: { ...task.execution, pending: [] } }) });
@@ -111,6 +113,7 @@ export function registerDirectTaskRoutes(api: Hono, {
         const checks = results.map(({ command, passed, stdout, stderr }) => ({
           command, passed, stdout: stdout.slice(-8000), stderr: stderr.slice(-8000)
         }));
+        diagnostic("workspace.verified", { taskId: task.id, count: checks.length, failed: checks.filter(r => !r.passed).length });
         const rechecked = tree && results.length && results.every(r => r.passed) && await canRecheckTask(task, cwd, tree);
         if (tree && tree !== await workspaceTree(cwd)) throw new Error("Files changed during verification.");
         if ((await tasks.getTask(task.id))?.updatedAt !== task.updatedAt) throw new Error("Task changed. Refresh before acceptance.");
