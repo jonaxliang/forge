@@ -39,6 +39,7 @@ export type Messages = {
     applyAndComplete: string;
     rerun: string;
     fix: string;
+    retryTimeout: string;
     apply: string;
     recheck: string;
     diff: string;
@@ -57,6 +58,12 @@ export type Messages = {
     applyHint: string;
     confirmApply: string;
     noApplicableChanges: string;
+    noChanges: string;
+    applyToProject: string;
+    applyOnlyHint: string;
+    notRun: string;
+    stoppedRun: string;
+    retryTimeout: string;
     manualAccept: string;
     verifyHint: string;
     verifyNow: string;

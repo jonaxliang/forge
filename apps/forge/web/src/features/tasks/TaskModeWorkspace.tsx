@@ -101,7 +101,7 @@ export function TaskModeWorkspace({
   const [notice, setNotice] = useState<TaskNotice>(null);
   const [review, setReview] = useState<
     | (AcceptanceReview & { id: string; refreshed: boolean })
-    | { action: "apply"; id: string; revision: string; diff: string; summary?: string; truncated?: boolean }
+    | { action: "apply"; id: string; revision: string; diff: string; summary?: string; truncated?: boolean; complete: boolean }
     | null
   >(null);
   const labels = getMessages(locale).taskViews;
@@ -348,11 +348,12 @@ export function TaskModeWorkspace({
     setNotice(null);
     try {
       const { revision, summary, diff, truncated } = await taskWorkspaceAction(task.id, "diff");
+      const complete = task.status === "pending_acceptance";
       if (!diff || !revision) {
-        setNotice({ tone: "info", text: labels.noApplicableChanges });
+        setNotice({ tone: "info", text: complete ? labels.noApplicableChanges : labels.noChanges });
         return;
       }
-      setReview({ action: "apply", id: task.id, revision, summary, diff, truncated });
+      setReview({ action: "apply", id: task.id, revision, summary, diff, truncated, complete });
     } catch (error) {
       setNotice({ tone: "danger", text: userError(error, locale) });
     } finally {
@@ -370,7 +371,10 @@ export function TaskModeWorkspace({
         const result = await taskWorkspaceAction(task.id, "apply", changes.revision);
         onTaskUpdated(result.task);
         if (project) refreshGitStatus(project.id);
-        if (result.task.execution?.workspace?.applied) await handleAcceptTask(result.task);
+        if (result.task.execution?.workspace?.applied) {
+          if (changes.complete) await handleAcceptTask(result.task);
+          else setNotice({ tone: "success", text: labels.applied });
+        }
         return;
       }
       const result = await taskWorkspaceAction(task.id, "verify");
@@ -529,9 +533,10 @@ export function TaskModeWorkspace({
                   </ForgeAlert>
                 ) : null}
 
-                {review?.id === selectedTask.id && selectedTask.status === "pending_acceptance" && createPortal(
+                {review?.id === selectedTask.id &&
+                  selectedTask.status === (review.action === "apply" && !review.complete ? "completed" : "pending_acceptance") && createPortal(
                   <ForgeDialog key={review.revision} open size="lg"
-                    title={review.action === "apply" ? labels.applyAndComplete : labels.changesTitle}
+                    title={review.action === "apply" ? (review.complete ? labels.applyAndComplete : labels.applyToProject) : labels.changesTitle}
                     eyebrow={selectedTask.title} closeLabel={labels.closeChanges}
                     onClose={() => setReview(null)}
                     footer={<>
@@ -540,14 +545,14 @@ export function TaskModeWorkspace({
                         (review.action === "apply" && (review.truncated || !!selectedTask.execution?.pending.length ||
                           !selectedTask.execution?.workspace || selectedTask.execution.workspace.applied))}
                         onClick={() => void resolveReview(selectedTask, review)}>
-                        {review.action === "apply" ? labels.confirmApply :
+                        {review.action === "apply" ? (review.complete ? labels.confirmApply : labels.applyToProject) :
                           review.action === "manual" ? labels.manualAccept :
                           review.action === "verify" ? labels.verifyNow : labels.rerunNow}
                       </ForgeButton>
                     </>}>
                     <div className="acceptance-changes">
                       {review.action !== "apply" && review.refreshed && <p role="alert">{labels.changedAgain}</p>}
-                      <div>{review.action === "apply" ? labels.applyHint :
+                      <div>{review.action === "apply" ? (review.complete ? labels.applyHint : labels.applyOnlyHint) :
                         review.action === "manual" ? labels.manualHint :
                         review.action === "verify" ? labels.verifyHint : labels.rerunHint}</div>
                       {review.action === "verify" && <code>{selectedTask.verifyCommands?.join(" · ")}</code>}

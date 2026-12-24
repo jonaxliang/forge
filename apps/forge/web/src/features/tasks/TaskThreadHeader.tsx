@@ -22,7 +22,8 @@ export function TaskThreadHeader({
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const workspace = selectedTask.execution?.workspace;
   const canComplete = selectedTask.status === "pending_acceptance" && !selectedTask.execution?.pending.length;
-  const unapplied = canComplete && workspace && !workspace.applied;
+  const unapplied = workspace && !workspace.applied && !selectedTask.execution?.pending.length &&
+    (canComplete || selectedTask.status === "completed");
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
@@ -100,12 +101,12 @@ export function TaskThreadHeader({
             className="codex-header-primary-btn"
             disabled={busy}
             aria-haspopup="dialog"
-            data-forge-hint={taskHints.applyAndComplete}
+            data-forge-hint={canComplete ? taskHints.applyAndComplete : taskHints.apply}
             onClick={() => void onReviewChanges(selectedTask)}
             size="sm"
             variant="ember"
           >
-            {taskViews.applyAndComplete}
+            {canComplete ? taskViews.applyAndComplete : taskViews.applyToProject}
           </ForgeButton>
         )}
         {canComplete ? (

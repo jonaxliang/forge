@@ -3,6 +3,10 @@ import { userError } from "./user-error";
 
 describe("userError", () => {
   it.each([
+    ['Workflow Node "step-1" timed out after 600s (exhausted 0 retries)', "自动重试 0 次", "600s time limit"],
+    ['Local CLI "dsh" timed out after 600s', "检查已有改动", "Check existing changes"],
+    ['Conflicting local changes: "src/界面.tsx"', "src/界面.tsx", "src/界面.tsx"],
+    ["Run again to verify this version.", "验证后再应用", "before applying"],
     ["Image input requires Codex CLI, Claude Code or a vision-capable API model.", "图片已保存", "saved image"],
     ["Failed to fetch", "确认操作结果", "confirm the result"],
     ["Project already exists: TEST-测试项目", "换一个名称", "different Project name"],

@@ -1036,6 +1036,10 @@ test("isolated task completion applies only reviewed changes and keeps partial s
   const primary = page.locator(".codex-thread-header .codex-header-primary-btn");
   assert.equal(await primary.innerText(), "Apply to project and complete");
   await assertStableHover(primary);
+  for (const [control, hint] of [[primary, "Review changes"], [button("Mark complete only"), "Project files stay unchanged"]]) {
+    await control.hover();
+    await page.getByRole("tooltip").filter({ hasText: hint }).waitFor();
+  }
   await primary.click();
   const preview = page.getByRole("dialog", { name: "Apply to project and complete" });
   await preview.waitFor();
@@ -1066,6 +1070,48 @@ test("isolated task completion applies only reviewed changes and keeps partial s
   await button("Mark complete").click();
   await page.locator(".codex-thread-header").getByText("Completed").waitFor();
   assert.deepEqual(calls.slice(2), [["diff", undefined], ["apply", "reviewed"], ["complete"], ["complete"]]);
+  assert.deepEqual(errors, []);
+});
+
+test("isolated task completion can leave files untouched and apply later without accepting twice", async t => {
+  const { context, project, open, errors } = await setupWorkspace(t);
+  const response = await context.request.post("/api/tasks", {
+    data: { projectId: project.id, title: "Apply later", body: "Edit", executorType: "model-api" }
+  });
+  const { task } = await response.json();
+  task.status = "pending_acceptance";
+  task.execution = { strategy: "quick", isolated: true, pending: [], verifiedTree: "tree",
+    workspace: { root: "/tmp/project", path: "/tmp/isolated", base: "abcdef123" } };
+  const calls = [];
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks: [task] } }));
+  await context.route("**/api/tasks/*/acceptance", route => {
+    calls.push("complete");
+    task.status = "completed";
+    task.updatedAt = new Date().toISOString();
+    return route.fulfill({ json: { task } });
+  });
+  await context.route("**/api/tasks/*/workspace", route => {
+    const { action } = route.request().postDataJSON();
+    calls.push(action);
+    if (action === "apply") {
+      task.execution.workspace.applied = true;
+      task.updatedAt = new Date().toISOString();
+    }
+    return route.fulfill({ json: { task, revision: "checked", diff: "+change" } });
+  });
+  await context.addInitScript(() => localStorage.setItem("forge.locale", "zh"));
+  const page = await open("/tasks", 320);
+  const header = page.locator(".codex-thread-header");
+  const only = header.getByRole("button", { name: "仅标记为已完成" });
+  await only.hover();
+  await page.getByRole("tooltip").filter({ hasText: "项目文件不变" }).waitFor();
+  await only.click();
+  await header.getByRole("button", { name: "应用到项目", exact: true }).click();
+  await page.getByRole("dialog").getByText("+change").waitFor();
+  assert.deepEqual(calls, ["complete", "diff"]);
+  await page.getByRole("dialog").getByRole("button", { name: "应用到项目" }).click();
+  await header.getByRole("button", { name: "应用到项目" }).waitFor({ state: "hidden" });
+  assert.deepEqual(calls, ["complete", "diff", "apply"]);
   assert.deepEqual(errors, []);
 });
 
@@ -1108,6 +1154,49 @@ test("acceptance shows the latest document diff and requires renewed confirmatio
   await confirm.click();
   await dialog.waitFor({ state: "detached" });
   assert.deepEqual(revisions, [undefined, "first", "second"]);
+  assert.deepEqual(errors, []);
+});
+
+test("failed task recovery distinguishes stopped handoffs and preserves text follow-ups", async t => {
+  const { context, project, open, errors } = await setupWorkspace(t);
+  const response = await context.request.post("/api/tasks", {
+    data: { projectId: project.id, title: "Resume work", body: "Edit", executorType: "model-api" }
+  });
+  const { task } = await response.json();
+  task.status = "failed";
+  const workflowRun = {
+    id: "failed-run", taskId: task.id, workflowFileId: "direct-task", status: "failed",
+    createdAt: task.createdAt, updatedAt: task.updatedAt, executorAssignments: {}
+  };
+  const nodeRuns = ["failed", "queued"].map((status, sortOrder) => ({
+    id: "node-" + sortOrder, nodeId: "step-" + (sortOrder + 1), workflowRunId: workflowRun.id,
+    status, sortOrder, dependsOn: [], createdAt: task.createdAt, updatedAt: task.updatedAt,
+    errorMessage: sortOrder === 0 ? 'Workflow Node "step-1" timed out after 600s (exhausted 0 retries)' : null,
+    reviewFeedback: sortOrder === 0 ? "Only adjust the toolbar" : null
+  }));
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks: [task] } }));
+  await context.route("**/api/tasks/*/workflow-runs", route =>
+    route.fulfill({ json: { workflowRuns: [{ workflowRun, nodeRuns }] } }));
+  const feedback = [];
+  await context.route("**/api/tasks/*/run", route => {
+    feedback.push(route.request().postDataJSON().feedback);
+    return route.fulfill({ json: { queued: true, task } });
+  });
+  const page = await open("/tasks", 1400);
+  await page.getByText(/600s time limit/).first().waitFor();
+  await page.getByText("This run stopped before this step started.").waitFor();
+  assert.equal(await page.getByText("Waiting for upstream models to complete...").count(), 0);
+  const retry = name => Promise.all([
+    page.waitForResponse("**/api/tasks/*/run"),
+    page.getByRole("button", { name, exact: true }).click()
+  ]);
+  await retry("Check changes and retry");
+  assert.match(feedback[0], /Inspect existing changes/);
+  nodeRuns.pop();
+  nodeRuns[0].errorMessage = "Connection failed";
+  await page.reload();
+  await retry("Retry");
+  assert.equal(feedback[1], "Only adjust the toolbar");
   assert.deepEqual(errors, []);
 });
 

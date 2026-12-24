@@ -267,6 +267,7 @@ export function TaskReview({
 
   const showFixWithLogs =
     !running && task.mode === "direct" && task.status === "failed";
+  const timedOut = /^(Workflow Node|Local CLI) ".+" timed out after /.test(failed?.errorMessage ?? "");
   const showVerifyAgain =
     !running && Boolean(task.verifyCommands?.length && task.execution);
   const showWorktreeActions = !running && Boolean(ws);
@@ -338,12 +339,15 @@ export function TaskReview({
           <>
             {showFixWithLogs ? (
               <ForgeButton
-                data-forge-hint={taskHints.fix}
+                data-forge-hint={timedOut ? taskHints.retryTimeout : taskHints.fix}
                 disabled={busy}
                 onClick={() =>
                   onContinue(
                     [
-                      zh(
+                      timedOut ? zh(
+                        "上次执行超时。先检查现有改动和已完成的步骤，只继续未完成的工作并验证。不要重复有副作用的操作。",
+                        "The last run timed out. Inspect existing changes and completed steps. Finish and verify only the remaining work. Do not repeat side effects."
+                      ) : zh(
                         "请根据以下失败记录修复并重新验证",
                         "Fix and verify using this failure record"
                       ),
@@ -360,7 +364,7 @@ export function TaskReview({
                 size="sm"
                 variant="ember"
               >
-                {zh("根据日志修复", "Fix with logs")}
+                {timedOut ? taskViews.retryTimeout : zh("根据日志修复", "Fix with logs")}
               </ForgeButton>
             ) : null}
             {showWorktreeActions &&

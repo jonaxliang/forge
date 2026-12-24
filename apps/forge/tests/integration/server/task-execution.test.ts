@@ -620,7 +620,7 @@ describe("Direct task execution", () => {
       expect(patch.diff).toContain("+new");
       await expect(taskPatch(ws, "apply", "old")).rejects.toThrow("Refresh");
       await writeFile(join(root, "a"), "user\n");
-      await expect(taskPatch(ws, "apply", patch.revision)).rejects.toThrow("Conflicting");
+      await expect(taskPatch(ws, "apply", patch.revision)).rejects.toThrow('Conflicting local changes: "a"');
       expect(await readFile(join(root, "a"), "utf8")).toBe("user\n");
       await writeFile(join(root, "a"), "original\n");
       await taskPatch(ws, "apply", patch.revision);

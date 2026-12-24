@@ -70,6 +70,10 @@ export function TaskConversation({
     stream.scrollTop = top ?? stream.scrollHeight;
   }, [scope, latestRunScrollSignature, selectedRuns.length, selectedTask?.id]);
 
+  function didNotRun(node: NodeRun, run: WorkflowRunWithNodes["workflowRun"]) {
+    return node.status === "queued" && (run.status === "failed" || run.status === "cancelled");
+  }
+
   function renderNodeRunCard(
     nodeRun: NodeRun,
     workflowRun: WorkflowRunWithNodes["workflowRun"],
@@ -112,7 +116,7 @@ export function TaskConversation({
               </span>
             ) : null}
             <StatusBadge tone={getStatusTone(nodeRun.status)}>
-              {getStatusText(nodeRun.status, isZh)}
+              {didNotRun(nodeRun, workflowRun) ? views.notRun : getStatusText(nodeRun.status, isZh)}
             </StatusBadge>
           </div>
         </header>
@@ -153,6 +157,7 @@ export function TaskConversation({
                   ? isZh
                     ? `${modelLabel} 正在执行中，输出将自动流式刷新...`
                     : `${modelLabel} is running...`
+                  : didNotRun(nodeRun, workflowRun) ? views.stoppedRun
                   : nodeRun.status === "queued"
                     ? isZh
                       ? "等待前置模型完成后自动接力..."
@@ -191,8 +196,7 @@ export function TaskConversation({
       nodeRun.finishedAt || nodeRun.startedAt || workflowRun.updatedAt
     );
     const isRunning = nodeRun.status === "running";
-    const isThinking =
-      nodeRun.status === "running" || nodeRun.status === "queued";
+    const isThinking = isRunning || (nodeRun.status === "queued" && !didNotRun(nodeRun, workflowRun));
     const durationLabel = formatDuration(
       nodeRun.startedAt,
       nodeRun.finishedAt,
@@ -269,7 +273,7 @@ export function TaskConversation({
               ) : null}
               {nodeRun.status !== "succeeded" ? (
                 <StatusBadge tone={getStatusTone(nodeRun.status)}>
-                  {getStatusText(nodeRun.status, isZh)}
+                  {didNotRun(nodeRun, workflowRun) ? views.notRun : getStatusText(nodeRun.status, isZh)}
                 </StatusBadge>
               ) : null}
               {timeLabel ? (
@@ -286,10 +290,7 @@ export function TaskConversation({
                 !isBusy ? (
                   <ForgeButton
                     className="codex-chat-retry-btn"
-                    onClick={() => {
-                      const feedback = nodeRun.reviewFeedback ?? "";
-                      void onRetry(task, parseTaskImages(feedback).ids.length ? feedback : undefined);
-                    }}
+                    onClick={() => void onRetry(task, nodeRun.reviewFeedback?.trim() || undefined)}
                     size="xs"
                     variant="secondary"
                   >
@@ -345,7 +346,7 @@ export function TaskConversation({
             </div>
           ) : !nodeRun.errorMessage ? (
             <p className="codex-chat-empty-reply">
-              {isZh ? "暂无回复内容" : "No response"}
+              {didNotRun(nodeRun, workflowRun) ? views.stoppedRun : isZh ? "暂无回复内容" : "No response"}
             </p>
           ) : null}
 
@@ -457,7 +458,9 @@ export function TaskConversation({
               : `${index + 1}. ${readNodeExecutorLabel(run.workflowRun, node)}`,
             icon: <StatusBeacon size="sm" pulse={node.status === "running"} tone={getStatusTone(node.status)} />,
             badge: node.status === "succeeded" ? undefined : (
-              <span className="agent-result-status">{getStatusText(node.status, isZh)}</span>
+              <span className="agent-result-status">
+                {didNotRun(node, run.workflowRun) ? views.notRun : getStatusText(node.status, isZh)}
+              </span>
             )
           }))
         ]}
@@ -480,7 +483,7 @@ export function TaskConversation({
                 )
               )}
             </div>
-            {synthesizeNode ? (
+            {synthesizeNode && !didNotRun(synthesizeNode, run.workflowRun) ? (
               <>
                 <div className="codex-handoff-connector" aria-hidden="true">
                   ↓ {isZh ? "汇总对比并生成最终结果" : "Synthesize final deliverable"}
@@ -498,7 +501,7 @@ export function TaskConversation({
       }
       return orderedNodes.map((nodeRun, idx) => (
         <div className="codex-sequential-step" key={nodeRun.id}>
-          {idx > 0 ? (
+          {idx > 0 && !didNotRun(nodeRun, run.workflowRun) ? (
             <div className="codex-handoff-connector" aria-hidden="true">
               ↓ {isZh ? "将上一步结果交接给下一个模型" : "Handoff to next model"}
             </div>

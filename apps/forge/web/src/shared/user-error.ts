@@ -43,8 +43,8 @@ const guidance: [RegExp, string, string][] = [
     "请将项目工作目录设为 Git 仓库根目录。", "Set the Project workspace to the root of a Git repository."],
   [/^Changes updated\. Refresh the diff first\.$/,
     "文件已变化，请刷新并重新查看差异。", "Files changed. Refresh and review the diff again."],
-  [/^Conflicting local changes\. Resolve them before applying\.$/,
-    "本地改动有冲突，请先解决冲突再应用。", "Resolve the conflicting local changes before applying."],
+  [/^Run again to verify this version\.$/,
+    "当前版本尚未通过验证。请重新运行任务并验证后再应用。", "Run the task again to verify this version before applying it."],
   [/^(Task is already running|Already running)$/,
     "任务正在运行，请在任务详情中查看进度。", "Task already running. Open the Task to see progress."],
   [/^Stop execution first\.$/,
@@ -56,7 +56,7 @@ const guidance: [RegExp, string, string][] = [
   [/^Task changed\. Refresh before acceptance\./,
     "任务已变化，请重新核对差异后再完成任务。", "Task changed. Review the latest changes before marking it complete."],
   [/^(Code changed since verification|Project changed)\./,
-    "代码有变化，请重新验证后再完成任务。", "Code changed. Verify again before completing the task."],
+    "代码有变化，请重新验证后再完成任务。", "Code changed. Run verification again before completing the task."],
   [/^Resolve pending instructions first\.$/,
     "请先处理任务中待执行的指令。", "Resolve pending Task instructions first."],
   [/^Task is not pending acceptance$/,
@@ -73,6 +73,18 @@ const guidance: [RegExp, string, string][] = [
 
 export function userError(error: unknown, locale: Locale, fallback?: string) {
   const message = (error instanceof Error ? error.message : typeof error === "string" ? error : "").trim();
+  const conflicts = /^Conflicting local changes: (.+)$/.exec(message);
+  if (conflicts) return locale === "zh"
+    ? `项目中的这些文件也有改动，未写入任何文件。请先处理冲突，再重新应用。\n${conflicts[1]}`
+    : `No files were applied. Resolve local changes in these files and try again.\n${conflicts[1]}`;
+  const timeout = /^(?:Workflow Node|Local CLI) "([^"]+)" timed out after (\d+)s(?: \(exhausted (\d+) retries\))?$/.exec(message);
+  if (timeout) {
+    const [, name, seconds, retries] = timeout;
+    const attempts = retries === undefined ? "" : locale === "zh" ? `（自动重试 ${retries} 次）` : ` (automatic retries: ${retries})`;
+    return locale === "zh"
+      ? `${name} 已达到 ${seconds} 秒的执行上限${attempts}。请先检查已有改动，再缩小本轮范围或调高节点超时时间。`
+      : `${name} reached its ${seconds}s time limit${attempts}. Check existing changes, then narrow the scope or increase the node timeout.`;
+  }
   const match = guidance.find(([pattern]) => pattern.test(message));
   if (match) return locale === "zh" ? match[1] : match[2];
   if (fallback && /^(Direct task|Task|Project|Git|Model|Local CLI|Execution settings|Workspace discovery|Trigger|Publisher|Workflow|Requirement|Decomposition result|Skill|Auto-Loop)\b[\w -]* failed( with status \d+)?$/.test(message)) return fallback;

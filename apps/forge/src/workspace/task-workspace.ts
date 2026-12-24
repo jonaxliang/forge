@@ -200,8 +200,11 @@ export async function taskPatch(ws: Workspace, action: "diff" | "apply" | "disca
         const paths = (await run(...args, "--no-renames", "--name-only", "-z")).split("\0").filter(Boolean);
         if (verifiedTree && tree !== verifiedTree) throw new Error("Code changed since verification. Run again.");
         const target = await workspaceTree(ws.root);
-        if (await git(ws.root, ["--literal-pathspecs", "diff", "--name-only", ws.base, target, "--", ...paths])) {
-          throw new Error("Conflicting local changes. Resolve them before applying.");
+        const conflicts = await git(ws.root, ["--literal-pathspecs", "diff", "--name-only", "-z", ws.base, target, "--", ...paths]);
+        if (conflicts) {
+          const files = conflicts.split("\0").filter(Boolean);
+          const names = files.slice(0, 5).map(name => JSON.stringify(name)).join(", ");
+          throw new Error(`Conflicting local changes: ${names}${files.length > 5 ? " …" : ""}`);
         }
         await git(ws.root, ["apply", "--check", file]);
         await git(ws.root, ["apply", file]);
