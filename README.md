@@ -38,6 +38,8 @@ In the manual flow, a successful run leaves the task awaiting confirmation.
 **Mark complete** confirms the reviewed result and can trigger configured task publishers.
 Direct edits already affect the project directory. For isolated work, choose **View file changes**
 or select **Apply to project and complete** in the task header to review and apply the patch before completing the task.
+When both sides edited a file, Forge uses Git to merge the changes against the task's starting snapshot.
+If conflicts remain, Forge lists the affected files and leaves the entire patch unapplied.
 **Mark complete only** leaves the patch in the isolated directory. Use **Apply to project** in the header to apply it later.
 For a failed sequential task with a saved plan, **Resume failed step** keeps successful steps and
 retries the failed step in the same run, with the original checks and remaining budget.

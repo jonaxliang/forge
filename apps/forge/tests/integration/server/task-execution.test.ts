@@ -656,6 +656,33 @@ describe("Direct task execution", () => {
     }
   }, 60000);
 
+  it("merges same-file edits without changing the project index or verified task", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "forge-merge-")));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    await writeFile(join(root, "a"), "one\ntwo\nthree\nfour\n");
+    git("add", "a");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base");
+    const ws = await createTaskWorkspace(root);
+    try {
+      await writeFile(join(ws.path, "a"), "one\ntwo\nthree\ntask\n");
+      const patch = await taskPatch(ws, "diff");
+      await writeFile(join(root, "a"), "staged\ntwo\nthree\nfour\n");
+      git("add", "a");
+      await writeFile(join(root, "a"), "staged\nlocal\nthree\nfour\n");
+      const index = git("write-tree");
+      await taskPatch(ws, "apply", patch.revision, patch.tree);
+      expect(await readFile(join(root, "a"), "utf8")).toBe("staged\nlocal\nthree\ntask\n");
+      expect(git("write-tree")).toBe(index);
+      expect(await taskPatch(ws, "diff")).toEqual(patch);
+      await taskPatch(ws, "apply", patch.revision, patch.tree);
+      expect(await readFile(join(root, "a"), "utf8")).toBe("staged\nlocal\nthree\ntask\n");
+    } finally {
+      await rm(ws.path, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it("isolates changes, rejects stale and conflicting patches, applies new files without staging", async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "forge-test-")));
     const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
@@ -674,6 +701,7 @@ describe("Direct task execution", () => {
       await writeFile(join(root, "a"), "user\n");
       await expect(taskPatch(ws, "apply", patch.revision)).rejects.toThrow('Conflicting local changes: "a"');
       expect(await readFile(join(root, "a"), "utf8")).toBe("user\n");
+      await expect(readFile(join(root, "b"))).rejects.toMatchObject({ code: "ENOENT" });
       await writeFile(join(root, "a"), "original\n");
       await taskPatch(ws, "apply", patch.revision);
       expect(await readFile(join(root, "b"), "utf8")).toBe("new\n");

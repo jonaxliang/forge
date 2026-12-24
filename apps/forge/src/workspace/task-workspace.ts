@@ -176,6 +176,21 @@ export async function checkWorkspace(ws: Workspace, directory?: string | null) {
   }
 }
 
+async function mergeTaskTree(ws: Workspace, target: string, tree: string) {
+  try {
+    const result = await git(ws.root, ["-c", "merge.renames=false", "merge-tree", "--write-tree",
+      "--name-only", "--no-messages", "-z", "--merge-base=" + ws.base, target, tree]);
+    return result.split("\0")[0]!;
+  } catch (error) {
+    if (!(error instanceof Error) || !("code" in error) || error.code !== 1 ||
+        !("stdout" in error) || typeof error.stdout !== "string") throw error;
+    const files = error.stdout.split("\0").slice(1).filter(Boolean);
+    if (!files.length) throw error;
+    const names = files.slice(0, 5).map(name => JSON.stringify(name)).join(", ");
+    throw new Error(`Conflicting local changes: ${names}${files.length > 5 ? " …" : ""}`);
+  }
+}
+
 // Use a disposable index to include new files and agent commits without staging user files.
 export async function taskPatch(ws: Workspace, action: "diff" | "apply" | "discard", revision?: string, verifiedTree?: string) {
   const temp = await mkdtemp(join(tmpdir(), "forge-index-"));
@@ -200,14 +215,15 @@ export async function taskPatch(ws: Workspace, action: "diff" | "apply" | "disca
         const paths = (await run(...args, "--no-renames", "--name-only", "-z")).split("\0").filter(Boolean);
         if (verifiedTree && tree !== verifiedTree) throw new Error("Code changed since verification. Run again.");
         const target = await workspaceTree(ws.root);
-        const conflicts = await git(ws.root, ["--literal-pathspecs", "diff", "--name-only", "-z", ws.base, target, "--", ...paths]);
-        if (conflicts) {
-          const files = conflicts.split("\0").filter(Boolean);
-          const names = files.slice(0, 5).map(name => JSON.stringify(name)).join(", ");
-          throw new Error(`Conflicting local changes: ${names}${files.length > 5 ? " …" : ""}`);
+        const overlap = await git(ws.root, ["--literal-pathspecs", "diff", "--name-only", "-z", ws.base, target, "--", ...paths]);
+        if (overlap) {
+          const merged = await mergeTaskTree(ws, target, tree);
+          await git(ws.root, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--output=" + file, target, merged]);
         }
-        await git(ws.root, ["apply", "--check", file]);
-        await git(ws.root, ["apply", file]);
+        if ((await stat(file)).size) {
+          await git(ws.root, ["apply", "--check", file]);
+          await git(ws.root, ["apply", file]);
+        }
       }
     }
     return { tree, revision: digest, summary, diff: patch.subarray(0, 200000).toString("utf8"), truncated: patch.length > 200000 };
