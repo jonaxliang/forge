@@ -1,9 +1,10 @@
 import { StatusBadge, ForgeButton, ForgeForm, ForgeInput } from "@forge/ui";
 import { userError } from "../../shared/user-error";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Project, Requirement, Task } from "@forge/sdk";
 import { getMessages, type Locale } from "../../i18n";
+import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { WorkspaceDirectoryDialog } from "../workspace";
 import { ProjectIdField, readProjectId } from "./ProjectIdField";
 
@@ -122,6 +123,7 @@ export function ProjectManagerModal({
   initialCreateOpen = false
 }: ProjectManagerModalProps) {
   const isZh = locale === "zh";
+  const createTriggerRef = useRef<HTMLElement | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(initialCreateOpen);
   const [newProjectName, setNewProjectName] = useState("");
   const [newWorkspacePath, setNewWorkspacePath] = useState("");
@@ -159,6 +161,9 @@ export function ProjectManagerModal({
   }, [statsMap]);
 
   function openCreateModal() {
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      createTriggerRef.current = document.activeElement;
+    }
     setCreateError(null);
     setShowCreateWorkspacePicker(false);
     setIsCreateModalOpen(true);
@@ -171,6 +176,10 @@ export function ProjectManagerModal({
     setIsCreateModalOpen(false);
     setShowCreateWorkspacePicker(false);
     setCreateError(null);
+    const trigger = createTriggerRef.current;
+    if (trigger && trigger.isConnected) {
+      window.setTimeout(() => trigger.focus({ preventScroll: true }), 0);
+    }
   }
 
   useEffect(() => {
@@ -179,16 +188,12 @@ export function ProjectManagerModal({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") {
+      if (event.key !== "Escape" || event.defaultPrevented || showCreateWorkspacePicker || showRenameWorkspacePicker) {
         return;
       }
 
       if (isCreateModalOpen) {
-        if (!isCreating) {
-          setIsCreateModalOpen(false);
-          setShowCreateWorkspacePicker(false);
-          setCreateError(null);
-        }
+        closeCreateModal();
         return;
       }
 
@@ -209,13 +214,25 @@ export function ProjectManagerModal({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [deletingProjectId, editingProjectId, isCreateModalOpen, isCreating, onClose]);
+  }, [
+    deletingProjectId,
+    editingProjectId,
+    isCreateModalOpen,
+    isCreating,
+    onClose,
+    showCreateWorkspacePicker,
+    showRenameWorkspacePicker
+  ]);
 
   async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = newProjectName.trim();
 
-    if (!trimmed || isCreating) {
+    if (isCreating) {
+      return;
+    }
+    if (!trimmed) {
+      setCreateError(isZh ? "项目名称不能为空。" : "Project name is required.");
       return;
     }
 
@@ -228,6 +245,7 @@ export function ProjectManagerModal({
       setNewWorkspacePath("");
       setShowCreateWorkspacePicker(false);
       setIsCreateModalOpen(false);
+      onClose();
     } catch (error) {
       setCreateError(
         userError(error, locale, isZh ? "创建项目失败。" : "Could not create Project.")
@@ -360,7 +378,9 @@ export function ProjectManagerModal({
             {isZh ? "项目名称" : "Project name"}
             <ForgeInput
               autoFocus
+              data-testid="project-name-input"
               id="project-manager-new-name"
+              minLength={1}
               onChange={(event) => {
                 setNewProjectName(event.target.value);
                 if (createError) {
@@ -383,6 +403,7 @@ export function ProjectManagerModal({
               <ForgeInput
                 aria-label={isZh ? "本地工作目录（可选）" : "Workspace directory (optional)"}
                 className="project-manager-workspace-input"
+                data-testid="project-workspace-input"
                 id="project-manager-new-workspace"
                 onChange={event => setNewWorkspacePath(event.target.value)}
                 placeholder={getMessages(locale).workspace.defaultDirectory}
@@ -432,16 +453,14 @@ export function ProjectManagerModal({
               {isZh ? "取消" : "Cancel"}
             </ForgeButton>
             <ForgeButton variant="ember"
-              disabled={isCreating || !newProjectName.trim()}
+              disabled={isCreating}
               type="submit"
             >
               {isCreating
                 ? isZh
                   ? "创建中..."
                   : "Creating..."
-                : isZh
-                  ? "新建项目"
-                  : "Create Project"}
+                : getMessages(locale).setup.createProject}
             </ForgeButton>
           </div>
         </ForgeForm>
@@ -475,6 +494,7 @@ export function ProjectManagerModal({
         <div className="project-manager-header-actions">
           <ForgeButton variant="ember"
             data-testid="project-manager-open-create"
+            leadingIcon={<WorkspaceIcon name="plus" />}
             onClick={openCreateModal}
             type="button"
           >

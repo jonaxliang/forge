@@ -412,10 +412,11 @@ test("Forge search, tooltips and validation keep focus at the relevant control",
   await page.getByRole("button", { name: "Clear search" }).click();
   assert.equal(await search.inputValue(), "");
   assert.ok(await search.evaluate(el => el.matches(":focus")));
-  const create = page.getByRole("button", { name: "New Project", exact: true });
-  await create.hover();
-  await page.getByRole("tooltip", { name: "New Project", exact: true }).waitFor();
-  await create.click();
+  const manage = page.getByRole("button", { name: "Manage Projects", exact: true });
+  await manage.hover();
+  await page.getByRole("tooltip", { name: "Manage Projects", exact: true }).waitFor();
+  await manage.click();
+  await page.getByTestId("project-manager-open-create").click();
   const name = page.getByTestId("project-name-input");
   await name.fill("");
   await name.press("Enter");
@@ -426,6 +427,7 @@ test("Forge search, tooltips and validation keep focus at the relevant control",
   await name.fill("TEST-测试项目");
   assert.equal(await alert.isVisible(), false);
   await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   assert.deepEqual(errors, []);
 });
 
@@ -434,7 +436,7 @@ test("navigation, task and dialog controls stay in place on hover", async t => {
   const page = await open("/tasks", 1400);
   await assertStableHover(page.locator(".brand-lockup"));
   await assertStableHover(page.getByTestId("new-task-button"));
-  await page.getByRole("button", { name: "New Project", exact: true }).click();
+  await page.getByRole("button", { name: "Manage Projects", exact: true }).click();
   await assertStableHover(page.getByRole("dialog").locator(".modal-close"));
   await page.keyboard.press("Escape");
   await page.goto("/requirements");
@@ -1575,7 +1577,8 @@ test("Chinese project creation keeps Browse on one line and submits a custom ID"
   const { open, context, errors } = await setupWorkspace(t);
   await context.addInitScript(() => localStorage.setItem("forge.locale", "zh"));
   const page = await open("/tasks", 1400);
-  await page.getByRole("button", { name: "新建项目", exact: true }).click();
+  await page.getByRole("button", { name: "项目管理", exact: true }).click();
+  await page.getByTestId("project-manager-open-create").click();
   const browse = page.getByRole("button", { name: "选择仓库", exact: true });
   for (const width of [1400, 320]) {
     await page.setViewportSize({ width, height: 850 });
@@ -1657,7 +1660,8 @@ test("workspace picker validates paths and remembers saved folders", async t => 
   await dialog.waitFor({ state: "hidden" });
   assert.ok(await trigger.evaluate(el => el === document.activeElement));
   await page.setViewportSize({ width: 1400, height: 850 });
-  await page.getByRole("button", { name: "New Project", exact: true }).click();
+  await page.getByRole("button", { name: "Manage Projects", exact: true }).click();
+  await page.getByTestId("project-manager-open-create").click();
   await page.getByRole("button", { name: "Browse", exact: true }).click();
   await dialog.getByRole("button", { name: "Use default folder" }).click();
   await dialog.getByRole("status").filter({ hasText: "~/.forge/workspaces/Demo," }).waitFor();
@@ -2150,7 +2154,8 @@ test("workbench pages preserve edits across dialog dismissal and navigation", as
   await page.getByRole("button", { name: "Task Mode", exact: true }).click();
   await page.getByTestId("new-task-button").waitFor();
   assert.equal(await tabs.count(), 0);
-  await page.getByRole("button", { name: "New Project", exact: true }).click();
+  await page.getByRole("button", { name: "Manage Projects", exact: true }).click();
+  await page.getByTestId("project-manager-open-create").click();
   await page.getByRole("dialog", { name: "New Project" }).waitFor();
   const browse = page.getByRole("button", { name: "Browse", exact: true });
   await browse.click();

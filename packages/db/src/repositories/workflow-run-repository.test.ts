@@ -53,6 +53,67 @@ describe("WorkflowRunRepository", () => {
     ]);
   });
 
+  it("backfills missing CLI and reviewer usage models from stored executor assignments", async () => {
+    const sqlite = new Database(":memory:");
+    try {
+      const repository = createWorkflowRunRepository(sqlite);
+      sqlite.prepare(`
+        INSERT INTO execution_settings (
+          id, default_executor_type, default_model_config_id, model_configs_json,
+          default_local_cli_preset, local_cli_command_override, local_cli_extra_args,
+          local_cli_model, local_cli_permission_mode, node_timeout_seconds, dynamic_strategy,
+          max_workflow_duration_seconds, model_provider, model_base_url, model_name,
+          model_api_key, created_at, updated_at
+        ) VALUES (
+          'default', 'local-cli', 'mc_trae', ?, 'codex', '', '', '', 'auto-approve',
+          600, 0, 3600, 'deepseek', 'https://api.deepseek.com', 'deepseek-chat', '',
+          '2026-12-20T00:00:00.000Z', '2026-12-20T00:00:00.000Z'
+        )
+      `).run(JSON.stringify([
+        { id: "mc_trae", kind: "local-cli", name: "TRAE CLI · high", localCliPreset: "trae", localCliModel: "gpt-6.2-sol" }
+      ]));
+
+      const finishedAt = "2026-12-24T08:00:00.000Z";
+      const { nodeRuns } = await repository.createWorkflowRunWithNodes({
+        taskId: "tsk_cli",
+        workflowFileId: "direct-task",
+        executorAssignments: {
+          plan: { executorType: "local-cli", localCliPreset: "dsh", executorLabel: "Local CLI · DeepSeek Harness (dsh)" },
+          execute: { executorType: "local-cli", localCliPreset: "codex", executorLabel: "Local CLI · Codex CLI" },
+          reviewer: { executorType: "local-cli", localCliPreset: "trae", modelConfigId: "mc_trae", executorLabel: "Local CLI · TRAE CLI · high" }
+        },
+        nodes: [
+          { nodeId: "plan", dependsOn: [], sortOrder: 0, status: "queued" },
+          { nodeId: "execute", dependsOn: ["plan"], sortOrder: 1, status: "queued" }
+        ]
+      });
+
+      await repository.updateNodeRunStatus({
+        id: nodeRuns[0]!.id,
+        finishedAt,
+        status: "succeeded",
+        trace: [{ id: "attempt:1:usage", kind: "status", status: "succeeded", title: "Tokens · ↑ 20 · ↓ 5", usage: { total: 25 } }]
+      });
+      await repository.updateNodeRunStatus({
+        id: nodeRuns[1]!.id,
+        finishedAt,
+        status: "succeeded",
+        trace: [
+          { id: "usage", kind: "status", status: "succeeded", title: "Tokens · ↑ 40 · ↓ 10" },
+          { id: "review:1", kind: "status", status: "succeeded", title: "Review · Local CLI · TRAE CLI · high · medium", usage: { total: 15 } }
+        ]
+      });
+
+      expect(await repository.listNodeUsage(finishedAt)).toEqual([
+        { taskId: "tsk_cli", at: finishedAt, total: 25, model: "DeepSeek Harness (dsh)" },
+        { taskId: "tsk_cli", at: finishedAt, total: 50, model: "Codex CLI" },
+        { taskId: "tsk_cli", at: finishedAt, total: 15, model: "gpt-6.2-sol" }
+      ]);
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it("measures retries, reviews and reruns without treating unknown costs as zero", async () => {
     const repo = createInMemoryWorkflowRunRepository();
     const usage = (id: string) => ({ id, title: "Tokens", kind: "status" as const,

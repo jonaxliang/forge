@@ -1,3 +1,4 @@
+import { getLocalCliPreset } from "@forge/core";
 import { modelProviderDefaults, type ExecutionSettings, type ModelConfig, type ModelProviderKind } from "@forge/db";
 import { type ExecutorAssignment } from "../orchestration/task-workflow-runner.js";
 import { createAnthropic } from "@ai-sdk/anthropic";
@@ -71,6 +72,33 @@ export function resolveSettingsForExecutor(
   return executor.executorType === "local-cli"
     ? { ...effective, localCliModel: executor.model }
     : { ...effective, modelName: executor.model };
+}
+
+export function resolveExecutorUsageModel(
+  executor?: Pick<ExecutorAssignment, "executorLabel" | "executorType" | "localCliPreset" | "model">,
+  effectiveSettings?: Pick<ExecutionSettings, "defaultExecutorType" | "defaultLocalCliPreset" | "localCliModel" | "modelName">
+): string | undefined {
+  const direct = executor?.model?.trim();
+  if (direct) return direct;
+  const kind = executor?.executorType ?? effectiveSettings?.defaultExecutorType;
+  if (effectiveSettings) {
+    const configured = kind === "local-cli"
+      ? effectiveSettings.localCliModel.trim()
+      : effectiveSettings.modelName.trim();
+    if (configured) return configured;
+  }
+  const presetId = kind === "local-cli"
+    ? (executor?.localCliPreset?.trim() || effectiveSettings?.defaultLocalCliPreset?.trim() || "")
+    : "";
+  const presetName = getLocalCliPreset(presetId)?.name;
+  const cleaned = executor?.executorLabel?.replace(/^(?:Local CLI|Model API)\s*·\s*/i, "").trim() ?? "";
+  if (!cleaned || /^(?:local cli|model api|cli|api)$/i.test(cleaned)) {
+    return presetName || presetId || undefined;
+  }
+  if (presetName && cleaned.toLowerCase() === presetId.toLowerCase()) {
+    return presetName;
+  }
+  return cleaned;
 }
 
 export function isModelConfigured(settings: ExecutionSettings) {

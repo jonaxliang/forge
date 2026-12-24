@@ -325,7 +325,7 @@
   }
 
   .project-switcher-control {
-    grid-template-columns: 38px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .settings-icon-button,

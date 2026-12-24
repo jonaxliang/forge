@@ -62,6 +62,29 @@ describe("CLI stream parser", () => {
     expect(acc.flush().trace[0]?.usage).toEqual({ total: 8, model: "resolved-model" });
   });
 
+  it("captures an unambiguous model reported earlier in agy, dsh, codex or claude streams", () => {
+    const agy = createCliStreamAccumulator("agy");
+    agy.pushChunk(JSON.stringify({ event: "init", conversation_id: "c1", model: "gemini-2.5-pro" }) + "\n");
+    agy.pushChunk(JSON.stringify({
+      event: "result",
+      result: { status: "SUCCESS", response: "ok", usage: { input_tokens: 4, output_tokens: 6, total_tokens: 10 } }
+    }) + "\n");
+    expect(agy.flush().trace[0]?.usage).toEqual({ total: 10, model: "gemini-2.5-pro" });
+
+    const dsh = createCliStreamAccumulator("dsh");
+    dsh.pushChunk(JSON.stringify({
+      type: "status", phase: "step_end", model: "deepseek-r1",
+      usage: { inputTokens: 7, outputTokens: 3, totalTokens: 10 }
+    }) + "\n");
+    dsh.pushChunk(JSON.stringify({ type: "final", sessionId: "s1", text: "ok" }) + "\n");
+    expect(dsh.flush().trace[0]?.usage).toEqual({ total: 10, model: "deepseek-r1" });
+
+    const codex = createCliStreamAccumulator("codex");
+    codex.pushChunk(JSON.stringify({ type: "thread.started", thread_id: "t1", model: "gpt-5-codex" }) + "\n");
+    codex.pushChunk(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 11, output_tokens: 4 } }) + "\n");
+    expect(codex.flush().trace[0]?.usage).toEqual({ total: 15, model: "gpt-5-codex" });
+  });
+
   it("displays only reported CLI token counts and costs", () => {
     for (const id of ["claude", "codex"] as const) {
       const acc = createCliStreamAccumulator(id, true);

@@ -12,6 +12,7 @@ import { allocateContext } from "./context-budget.js";
 import { type TaskWorkflowExitEvaluator, type TaskWorkflowNodeExecutor, type TaskDependencyOutput } from "../orchestration/task-workflow-runner.js";
 import { taskPatch } from "../workspace/task-workspace.js";
 import {
+  resolveExecutorUsageModel,
   resolveSettingsForExecutor,
   isModelConfigured,
   type LocalCliPromptExecutor,
@@ -188,6 +189,12 @@ export async function executeTaskWorkflowNodeWithExecutor(
     const session = isRetryAttempt ? executor.repairSessionId : executor.resumeSessionId;
     const resumeSessionId = preset?.supportsSessionResume && session?.trim() || null;
 
+    const fallbackModel = resolveExecutorUsageModel(executor, effectiveSettings);
+    const applyUsageModel = (trace?: NodeRun["trace"]) =>
+      (trace ?? []).map(item => item.usage
+        ? { ...item, usage: { ...item.usage, model: item.usage.model?.trim() || fallbackModel } }
+        : item);
+
     const runOnce = async (useSessionId: string | null) => {
       const delta = isRetryAttempt ? retryContext : executor.resumePrompt;
       const prompt = useSessionId && delta?.trim() || executionRequest.prompt;
@@ -203,7 +210,7 @@ export async function executeTaskWorkflowNodeWithExecutor(
               onProgress({
                 output: snapshot.output,
                 sessionId: snapshot.sessionId,
-                trace: snapshot.trace
+                trace: applyUsageModel(snapshot.trace)
               });
             }
           : undefined,
@@ -242,17 +249,16 @@ export async function executeTaskWorkflowNodeWithExecutor(
     return {
       output: normalizeArtifactOutput(result.stdout),
       sessionId: result.sessionId ?? null,
-      trace: [...(result.trace ?? []).map(item => item.usage
-        ? { ...item, usage: { ...item.usage, model: item.usage.model || effectiveSettings.localCliModel || undefined } }
-        : item), ...(resumed ? [{ id: "resumed", kind: "status" as const, status: "succeeded" as const, title: "Session resumed" }] : [])]
+      trace: [...applyUsageModel(result.trace), ...(resumed ? [{ id: "resumed", kind: "status" as const, status: "succeeded" as const, title: "Session resumed" }] : [])]
     };
   }
 
   function withUsage(text: string, total: number | undefined, model?: string) {
+    const resolvedModel = model?.trim() || resolveExecutorUsageModel(executor, effectiveSettings);
     return {
       output: normalizeArtifactOutput(text),
       trace: [{ id: "usage", kind: "status" as const, status: "succeeded" as const,
-        usage: total === undefined ? undefined : { total, model: model || effectiveSettings.modelName },
+        usage: total === undefined ? undefined : { total, ...(resolvedModel ? { model: resolvedModel } : {}) },
         title: "Tokens · " + (total ?? "—") }]
     };
   }
@@ -333,9 +339,10 @@ export async function evaluateTaskWorkflowNodeExit(
     });
 
     const usage = result.trace?.find(item => item.usage)?.usage;
+    const fallbackModel = resolveExecutorUsageModel(input.executor, effectiveSettings);
     return {
       ...parseExitEvaluationResponse(result.stdout),
-      usage: { totalTokens: usage?.total, costUsd: usage?.costUsd, model: usage?.model || effectiveSettings.localCliModel || undefined }
+      usage: { totalTokens: usage?.total, costUsd: usage?.costUsd, model: usage?.model?.trim() || fallbackModel }
     };
   }
 
@@ -358,7 +365,10 @@ export async function evaluateTaskWorkflowNodeExit(
 
   return {
     ...parseExitEvaluationResponse(text),
-    usage: { totalTokens: totalUsage?.totalTokens, model: response?.modelId || effectiveSettings.modelName }
+    usage: {
+      totalTokens: totalUsage?.totalTokens,
+      model: response?.modelId?.trim() || resolveExecutorUsageModel(input.executor, effectiveSettings)
+    }
   };
 }
 

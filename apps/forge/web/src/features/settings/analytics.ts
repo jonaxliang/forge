@@ -57,7 +57,8 @@ export function summarize(data: AnalyticsData, days: number, project: string, to
   for (const item of data.usage) {
     const rows = groups(item.projectId, item.at);
     if (!rows.length) continue;
-    models.set(item.model, (models.get(item.model) ?? 0) + item.total);
+    const model = item.model?.trim() || undefined;
+    models.set(model, (models.get(model) ?? 0) + item.total);
     for (const row of rows) row.tokens = (row.tokens ?? 0) + item.total;
   }
   return {

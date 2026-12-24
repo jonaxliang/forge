@@ -50,7 +50,7 @@ export function AppNavigation({
     localClis: DetectedLocalCli[];
   };
   onNavigate: (page: ActivePage) => void;
-  onProjectAction: (action: "project" | "projects") => void;
+  onProjectAction: (action: "projects") => void;
   onSelectProject: (projectId: string) => void;
   onModelSettings: () => void;
 }) {
@@ -127,15 +127,6 @@ export function AppNavigation({
             {t.workbench.currentProject}
           </span>
           <div className="project-switcher-control">
-            <ForgeButton variant="custom"
-              aria-label={t.workbench.newProject}
-              className="project-create-button"
-              onClick={() => onProjectAction("project")}
-              data-forge-hint={t.workbench.newProject}
-              type="button"
-            >
-              <WorkspaceIcon name="plus" />
-            </ForgeButton>
             <WorkspaceIcon name="folder" />
             <ForgeSelect
               aria-label={t.workbench.currentProject}

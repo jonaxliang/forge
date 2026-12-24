@@ -24,8 +24,14 @@
 .project-manager-header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.project-manager-header-actions .modal-close,
+.project-create-dialog .modal-close {
+  width: auto;
 }
 
 .project-create-submodal-backdrop {

@@ -26,12 +26,17 @@ describe("analytics", () => {
     const data = {
       requirements: [first, other, { ...first, createdAt: new Date(2026, 11, 14, 23, 59).toISOString() }],
       tasks: [{ ...first, status: "completed" as const }, { ...first, status: "running" as const }],
-      usage: [{ projectId: "b", at: createdAt, total: 0 }]
+      usage: [
+        { projectId: "b", at: createdAt, total: 0 },
+        { projectId: "b", at: createdAt, model: "   ", total: 0 }
+      ]
     };
     const scoped = summarize(data, 7, "a", today);
     expect(scoped.totals).toEqual({ requirements: 1, tasks: 2, completed: 1, tokens: null });
     expect(scoped.daily[0]).toMatchObject(scoped.totals);
-    expect(summarize(data, 7, "", today).totals.tokens).toBe(0);
+    const all = summarize(data, 7, "", today);
+    expect(all.totals.tokens).toBe(0);
+    expect(all.models).toEqual([[undefined, 0]]);
     expect(summarize(data, 30, "", today).totals.requirements).toBe(3);
   });
 });

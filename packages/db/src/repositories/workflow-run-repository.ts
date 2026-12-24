@@ -5,11 +5,78 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import type {
   CreateNodeRunInput, CreateWorkflowRunInput, WorkflowRunRepository, WorkflowRun, NodeRun
 } from "../contracts.js";
-import { workflowRuns, tasks, nodeRuns, type WorkflowRunRow } from "../schema/index.js";
+import { executionSettings, workflowRuns, tasks, nodeRuns, type WorkflowRunRow } from "../schema/index.js";
 import { initializeSqliteSchema } from "../migrations/sqlite.js";
 import { toTask } from "../mappers/task-record.js";
 import { nextTimestamp } from "../timestamp.js";
 import { toWorkflowRun, toNodeRun } from "../mappers/workflow-run-record.js";
+
+const localCliPresetNames: Record<string, string> = {
+  claude: "Claude Code",
+  codex: "Codex CLI",
+  opencode: "OpenCode",
+  agy: "Antigravity CLI",
+  gemini: "Gemini CLI",
+  cursor: "Cursor Agent",
+  dsh: "DeepSeek Harness (dsh)",
+  pi: "Pi Coding Agent",
+  trae: "TRAE CLI",
+  copilot: "GitHub Copilot CLI",
+  custom: "Custom Local CLI"
+};
+
+type StoredModelConfig = {
+  id?: string;
+  kind?: string;
+  name?: string;
+  localCliModel?: string;
+  modelName?: string;
+  localCliPreset?: string;
+};
+
+function cleanExecutorModelLabel(label?: string | null, preset?: string | null): string | undefined {
+  const presetKey = preset?.trim().toLowerCase() ?? "";
+  const presetName = localCliPresetNames[presetKey];
+  const cleaned = label?.replace(/^(?:Local CLI|Model API)\s*·\s*/i, "").trim() ?? "";
+  if (!cleaned || /^(?:local cli|model api|cli|api)$/i.test(cleaned)) {
+    return presetName || presetKey || undefined;
+  }
+  if (presetName && cleaned.toLowerCase() === presetKey) {
+    return presetName;
+  }
+  return cleaned;
+}
+
+function assignmentUsageModel(
+  raw: unknown,
+  configsById: Map<string, StoredModelConfig>
+): string | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const item = raw as Record<string, unknown>;
+  if (typeof item.model === "string" && item.model.trim()) return item.model.trim();
+  const cfg = typeof item.modelConfigId === "string" ? configsById.get(item.modelConfigId) : undefined;
+  if (cfg?.kind === "local-cli" && typeof cfg.localCliModel === "string" && cfg.localCliModel.trim()) {
+    return cfg.localCliModel.trim();
+  }
+  if (cfg?.kind === "model-api" && typeof cfg.modelName === "string" && cfg.modelName.trim()) {
+    return cfg.modelName.trim();
+  }
+  const preset = typeof item.localCliPreset === "string" ? item.localCliPreset : cfg?.localCliPreset;
+  const label = typeof item.executorLabel === "string" ? item.executorLabel : cfg?.name;
+  return cleanExecutorModelLabel(label, preset);
+}
+
+function matchesTraceTitle(raw: unknown, title: string): boolean {
+  if (!raw || typeof raw !== "object" || !title) return false;
+  const item = raw as Record<string, unknown>;
+  const parts = title.split(" · ").map(part => part.trim()).filter(Boolean);
+  const model = typeof item.model === "string" ? item.model.trim() : "";
+  if (model && parts.includes(model)) return true;
+  const label = typeof item.executorLabel === "string" ? item.executorLabel.trim() : "";
+  if (!label) return false;
+  const stripped = label.replace(/^(?:Local CLI|Model API)\s*·\s*/i, "").trim();
+  return title.includes(label) || (Boolean(stripped) && parts.includes(stripped));
+}
 
 export function createWorkflowRunRepository(
   sqlite: Database.Database
@@ -170,13 +237,46 @@ export function createWorkflowRunRepository(
       return result;
     },
     async listNodeUsage(since) {
+      const configsById = new Map<string, StoredModelConfig>();
+      const settingsRow = db.select({ modelConfigsJson: executionSettings.modelConfigsJson })
+        .from(executionSettings).get();
+      if (settingsRow?.modelConfigsJson) {
+        try {
+          for (const item of JSON.parse(settingsRow.modelConfigsJson) as unknown[]) {
+            if (item && typeof item === "object" && typeof (item as StoredModelConfig).id === "string") {
+              configsById.set((item as StoredModelConfig).id!, item as StoredModelConfig);
+            }
+          }
+        } catch {
+          // Ignore malformed settings payloads.
+        }
+      }
       const rows = db.select({
-        taskId: workflowRuns.taskId, at: nodeRuns.finishedAt, trace: nodeRuns.traceJson
-      }).from(nodeRuns).innerJoin(workflowRuns, eq(workflowRuns.id, nodeRuns.workflowRunId))
+        taskId: workflowRuns.taskId,
+        nodeId: nodeRuns.nodeId,
+        at: nodeRuns.finishedAt,
+        trace: nodeRuns.traceJson,
+        assignmentsJson: workflowRuns.executorAssignments,
+        taskPreset: tasks.localCliPreset,
+        taskLabel: tasks.executorLabel
+      }).from(nodeRuns)
+        .innerJoin(workflowRuns, eq(workflowRuns.id, nodeRuns.workflowRunId))
+        .leftJoin(tasks, eq(tasks.id, workflowRuns.taskId))
         .where(and(gte(nodeRuns.finishedAt, since), isNotNull(nodeRuns.traceJson))).all();
       const result = [];
-      for (const { taskId, at, trace } of rows) {
+      for (const { taskId, nodeId, at, trace, assignmentsJson, taskPreset, taskLabel } of rows) {
         if (!at || !trace) continue;
+        let assignments: Record<string, unknown> = {};
+        if (assignmentsJson) {
+          try {
+            const parsed = JSON.parse(assignmentsJson) as unknown;
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              assignments = parsed as Record<string, unknown>;
+            }
+          } catch {
+            // Ignore unreadable assignments.
+          }
+        }
         try {
           const items = JSON.parse(trace) as NodeRun["trace"];
           const seen = new Set<string>();
@@ -191,7 +291,47 @@ export function createWorkflowRunRepository(
             }
             if (typeof total === "number" && Number.isSafeInteger(total) && total >= 0) {
               seen.add(entry.id);
-              result.push({ taskId, at, total, model: entry.usage?.model });
+              let model = typeof entry.usage?.model === "string" && entry.usage.model.trim()
+                ? entry.usage.model.trim()
+                : undefined;
+              if (!model) {
+                if (entry.id.startsWith("review:")) {
+                  const attempt = Number(entry.id.split(":")[1]) || 1;
+                  const candidates = attempt > 1
+                    ? [assignments.failureReviewer, assignments.reviewer, assignments[nodeId]]
+                    : [assignments.reviewer, assignments.failureReviewer, assignments[nodeId]];
+                  const matched = candidates.find(candidate => matchesTraceTitle(candidate, entry.title));
+                  model = assignmentUsageModel(matched, configsById);
+                  if (!model) {
+                    for (const candidate of candidates) {
+                      model = assignmentUsageModel(candidate, configsById);
+                      if (model) break;
+                    }
+                  }
+                  if (!model && typeof entry.title === "string" && entry.title.startsWith("Review · ")) {
+                    const parts = entry.title.split(" · ").slice(1);
+                    if (parts.length > 1 && /^(?:low|medium|high|max|xhigh)$/i.test(parts.at(-1)!)) parts.pop();
+                    const fromTitle = cleanExecutorModelLabel(parts.join(" · "));
+                    if (fromTitle && !/^\d+$/.test(fromTitle)) model = fromTitle;
+                  }
+                } else {
+                  const attemptMatch = /^attempt:(\d+):/.exec(entry.id);
+                  const routing = attemptMatch
+                    ? items?.find(item => item?.id === "routing:" + attemptMatch[1])
+                    : undefined;
+                  const routed = routing
+                    ? Object.values(assignments).find(candidate => matchesTraceTitle(candidate, routing.title))
+                    : undefined;
+                  model = assignmentUsageModel(routed ?? assignments[nodeId], configsById);
+                }
+                if (!model && (taskPreset || (taskLabel && !taskLabel.includes(" + ")))) {
+                  model = cleanExecutorModelLabel(
+                    taskLabel && !taskLabel.includes(" + ") ? taskLabel : undefined,
+                    taskPreset
+                  );
+                }
+              }
+              result.push({ taskId, at, total, model });
             }
           }
         } catch {

@@ -9,6 +9,7 @@ const dshStepUsage = z.object({
 const dshFinal = z.object({ sessionId: z.string().min(1), text: z.string() });
 const agyEvent = z.object({
   event: z.string(),
+  model: z.string().optional(),
   conversation_id: z.string().optional(),
   step_update: z.object({
     step_index: z.number().int(), state: z.string(), step_type: z.string(),
@@ -17,6 +18,7 @@ const agyEvent = z.object({
   result: z.object({
     num_turns: z.number().int().optional(), error: z.string().optional(),
     status: z.string(), response: z.string().optional(), conversation_id: z.string().optional(),
+    model: z.string().optional(),
     usage: z.object({ input_tokens: z.number().nonnegative().optional(),
       output_tokens: z.number().nonnegative().optional(), total_tokens: z.number().nonnegative().optional() }).optional()
   }).optional()
@@ -165,6 +167,13 @@ export class CliStreamAccumulator {
   private traceById = new Map<string, ExecutionTraceItem>();
   private claudeStreamingToolIds = new Map<number, string>();
   private reasoningCounter = 0;
+  private observedModels = new Set<string>();
+
+  private noteModel(value: unknown) {
+    if (typeof value === "string" && value.trim()) {
+      this.observedModels.add(value.trim());
+    }
+  }
 
   constructor(presetId: LocalCliPresetId, streamJson = true) {
     this.protocol = streamJson ? getLocalCliPreset(presetId)?.streamProtocol : undefined;
@@ -312,6 +321,10 @@ export class CliStreamAccumulator {
     this.sawStructuredEvent = true;
 
     if (this.protocol === "dsh") {
+      this.noteModel(parsed.model);
+      if (parsed.usage && typeof parsed.usage === "object") {
+        this.noteModel((parsed.usage as { model?: unknown }).model);
+      }
       if (parsed.type !== "session") this.dshStarted = true;
       if (parsed.type === "text" && typeof parsed.text === "string") this.streamedText += parsed.text;
       if (parsed.type === "status" && parsed.phase === "step_end") {
@@ -334,10 +347,12 @@ export class CliStreamAccumulator {
     if (this.protocol === "agy") {
       const event = agyEvent.safeParse(parsed);
       if (!event.success) return false;
-      const { event: kind, conversation_id, result, step_update: step } = event.data;
+      const { event: kind, model, conversation_id, result, step_update: step } = event.data;
+      this.noteModel(model);
       if (kind === "init" || kind === "step_update") this.agyStarted = true;
       if (kind === "init" && conversation_id) this.sessionId = conversation_id;
       if (kind === "result" && result) {
+        this.noteModel(result.model);
         this.agySucceeded = result.status === "SUCCESS";
         if (!this.agyStarted && result.status === "ERROR" && result.num_turns === 0 &&
             result.error === 'conversation "' + result.conversation_id + '" not found') {
@@ -373,6 +388,7 @@ export class CliStreamAccumulator {
     if (typeof event.session_id === "string" && event.session_id.trim()) {
       this.sessionId = event.session_id.trim();
     }
+    this.noteModel(event.model);
 
     if (type === "stream_event" && event.event && typeof event.event === "object") {
       const inner = event.event as Record<string, unknown>;
@@ -440,6 +456,7 @@ export class CliStreamAccumulator {
 
     if (type === "assistant" && event.message && typeof event.message === "object") {
       const message = event.message as Record<string, unknown>;
+      this.noteModel(message.model);
       const content = Array.isArray(message.content) ? message.content : [];
       const textParts: string[] = [];
 
@@ -534,7 +551,9 @@ export class CliStreamAccumulator {
     if (typeof event.total_cost_usd === "number") parts.push("$" + event.total_cost_usd.toFixed(4));
     if (!parts.length) return false;
     const models = event.modelUsage && typeof event.modelUsage === "object" ? Object.keys(event.modelUsage) : [];
-    const model = typeof event.model === "string" ? event.model : models.length === 1 ? models[0] : undefined;
+    const directModel = typeof event.model === "string" && event.model.trim() ? event.model.trim() : undefined;
+    const model = directModel ?? (models.length === 1 ? models[0]
+      : !models.length && this.observedModels.size === 1 ? [...this.observedModels][0] : undefined);
     const total = typeof usage?.total_tokens === "number" ? usage.total_tokens :
       [usage?.input_tokens, usage?.output_tokens, usage?.cache_creation_input_tokens,
       usage?.cache_read_input_tokens].reduce<number>((sum, count) =>
@@ -549,6 +568,7 @@ export class CliStreamAccumulator {
   }
 
   private handleCodexEvent(event: Record<string, unknown>): boolean {
+    this.noteModel(event.model);
     if (event.type === "turn.completed") return this.recordUsage(event);
     const now = new Date().toISOString();
     const type = typeof event.type === "string" ? event.type : "";

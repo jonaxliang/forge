@@ -262,7 +262,12 @@ describe("Direct task execution", () => {
     expect(prompts[2]).toContain("Fix the sidebar");
     expect(prompts[2]).toContain("missed assertion");
     expect(await (await app.request("/api/analytics")).json()).toMatchObject({
-      tasks: [{ status: "pending_acceptance", delivery: { tokens: 23, costUsd: 0.375, retries: 1 } }]
+      tasks: [{ status: "pending_acceptance", delivery: { tokens: 23, costUsd: 0.375, retries: 1 } }],
+      usage: [
+        { total: 10, model: "Codex CLI" },
+        { total: 10, model: "Codex CLI" },
+        { total: 3, model: "Codex CLI" }
+      ]
     });
   });
 

@@ -123,17 +123,16 @@ describe("App workbench layout", () => {
     expect(markup).not.toContain("Create another Project with its own storage defaults.");
   });
 
-  it("combines new Project creation with the current Project picker", () => {
+  it("keeps the top Project picker focused on switching and Project Management", () => {
     const markup = renderToStaticMarkup(<App />);
 
     expect(markup).toContain("project-switcher-control");
-    expect(markup).toContain(
-      'aria-label="New Project" class="project-create-button"'
-    );
-    expect(markup).toMatch(/class="project-create-button"[^>]*><svg aria-hidden="true"/);
+    expect(markup).toContain('data-testid="project-switcher-select"');
     expect(markup).toContain(
       'aria-label="Manage Projects" class="project-manage-button"'
     );
+    expect(markup).not.toContain('class="project-create-button"');
+    expect(markup).not.toContain('aria-label="New Project"');
     expect(markup).not.toContain(">New Project</button>");
   });
 

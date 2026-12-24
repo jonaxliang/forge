@@ -2,6 +2,7 @@ import { adjustmentFile, buildRetryContextBlock, type ExitEvaluationResult, type
 import type { NodeRun } from "@forge/db";
 import { getErrorMessage } from "../shared/errors.js";
 import { executeNodeAttempt } from "../execution/node-attempt.js";
+import { resolveExecutorUsageModel } from "../execution/providers.js";
 import { adjustmentEvidence, workspaceTree, checkpoint, gitTreeIfAvailable } from "../workspace/task-workspace.js";
 import { capturePreview } from "../workspace/task-preview.js";
 import { runVerifyCommands } from "../execution/verify-runner.js";
@@ -127,8 +128,16 @@ export function createNodeExecution({
         );
         if (controller.signal.aborted) return;
 
+        const executorModel = resolveExecutorUsageModel(executor);
         const latestTrace = [...previous, ...attemptTrace.map(item => item.usage
-          ? { ...item, id: "attempt:" + usageAttempt + ":" + item.id } : item)];
+          ? {
+              ...item,
+              id: "attempt:" + usageAttempt + ":" + item.id,
+              usage: item.usage.model?.trim()
+                ? item.usage
+                : { ...item.usage, ...(executorModel ? { model: executorModel } : {}) }
+            }
+          : item)];
         if (direct) {
           if (upgraded || executor.duty || executor.tier || executor.objective || executor.effort || executor.model ||
               input.task.collaborationMode === "smart") {
@@ -266,13 +275,14 @@ export function createNodeExecution({
               workspacePath
             });
             evaluation = result;
+            const reviewerModel = result.usage?.model?.trim() || resolveExecutorUsageModel(reviewer);
             latestTrace.push({
               id: "review:" + usageAttempt, kind: "status", status: result.passed ? "succeeded" : "failed",
               title: ["Review", result.usage?.model || reviewer.model || reviewer.executorLabel,
                 reviewer.effort].filter(Boolean).join(" · "),
               detail: result.passed ? undefined : result.summary,
               usage: result.usage?.totalTokens === undefined ? undefined :
-                { total: result.usage.totalTokens, model: result.usage.model || reviewer.model, costUsd: result.usage.costUsd }
+                { total: result.usage.totalTokens, model: reviewerModel, costUsd: result.usage.costUsd }
             });
           } catch (error) {
             latestTrace.push({
