@@ -27,13 +27,52 @@ export type NodeVerificationRecord = {
   checkedAt: string;
 };
 
+const DIAGNOSTIC_LINE_PATTERN =
+  /\b(?:error|fail(?:ed|ure)?|err!|exception|assert(?:ion)?(?:error)?|expected|received|TS\d{4,5}|syntaxerror|typeerror|referenceerror|cannot find)\b|^\s*(?:FAIL|ERR!|✕|×)\b/i;
+
+export function excerptVerificationLog(value: string, maxLength: number): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  const headBudget = Math.max(40, Math.floor(maxLength * 0.25));
+  const tailBudget = Math.max(60, Math.floor(maxLength * 0.6));
+  if (headBudget + tailBudget >= value.length) {
+    const split = Math.max(1, Math.floor(maxLength * 0.35));
+    return `${value.slice(0, split)}\n...[truncated]\n${value.slice(-(maxLength - split))}`;
+  }
+
+  const diagBudget = Math.max(0, maxLength - headBudget - tailBudget);
+  const middle = value.slice(headBudget, value.length - tailBudget);
+  const rescued: string[] = [];
+  if (diagBudget > 0) {
+    const seen = new Set<string>();
+    let used = 0;
+    for (const rawLine of middle.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || !DIAGNOSTIC_LINE_PATTERN.test(trimmed)) continue;
+      const line = trimmed.length > 240 ? `${trimmed.slice(0, 240)}...` : trimmed;
+      if (seen.has(line)) continue;
+      const cost = (rescued.length ? 1 : 0) + line.length;
+      if (used + cost > diagBudget) break;
+      seen.add(line);
+      rescued.push(line);
+      used += cost;
+    }
+  }
+
+  const head = value.slice(0, headBudget);
+  const tail = value.slice(-tailBudget);
+  return [head, ...(rescued.length ? [rescued.join("\n")] : []), "...[truncated]", tail].join("\n");
+}
+
 function verificationLogs(limit: number) {
   const sources = new Map<string, string>();
   return (value: string, path: string) => {
     const ref = sources.get(value);
     if (ref) return { ref };
     if (value.length >= 64) sources.set(value, path);
-    return truncateText(value, limit);
+    return excerptVerificationLog(value, limit);
   };
 }
 

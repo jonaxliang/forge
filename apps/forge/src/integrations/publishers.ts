@@ -134,7 +134,7 @@ async function publishGitHubPullRequest(
   }
 
   const delivery = payload.delivery;
-  if (payload.event !== "task.accepted" || !delivery || await realpath(cwd) !== delivery.root) {
+  if (!["task.accepted", "requirement.completed"].includes(payload.event) || !delivery || await realpath(cwd) !== delivery.root) {
     throw new Error("An accepted isolated Task without a workspace snapshot is required.");
   }
   const { base, tree } = delivery;

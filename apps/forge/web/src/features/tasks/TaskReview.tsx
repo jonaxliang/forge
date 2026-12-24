@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  excerptVerificationLog,
   parseTaskImages,
   taskWorkspaceAction,
   type Task,
@@ -55,6 +56,40 @@ export function reviewLayout(task: Task, run: WorkflowRunWithNodes | null) {
   return execution?.strategy === "quick" && run.nodeRuns.length === 1 ? "inline" : "row";
 }
 
+function formatFailureLogsForRepair(
+  rawVerification: string | null | undefined,
+  checks: Task["execution"] extends infer E ? (E extends { checks?: infer C } ? C : undefined) : undefined
+) {
+  const sections: string[] = [];
+  if (rawVerification) {
+    try {
+      const parsed = JSON.parse(rawVerification) as {
+        verifyCommands?: Array<{ command: string; exitCode?: number; passed: boolean; stdout?: string; stderr?: string }>;
+        evaluation?: { passed: boolean; summary?: string; feedback?: string; failedCriteria?: string[] } | null;
+      };
+      for (const cmd of parsed.verifyCommands ?? []) {
+        if (cmd.passed) continue;
+        sections.push(`Command: ${cmd.command}${cmd.exitCode !== undefined ? ` (exitCode=${cmd.exitCode})` : ""}`);
+        if (cmd.stderr?.trim()) sections.push(excerptVerificationLog(cmd.stderr, 2400));
+        if (cmd.stdout?.trim()) sections.push(excerptVerificationLog(cmd.stdout, 2400));
+      }
+      if (parsed.evaluation && !parsed.evaluation.passed) {
+        if (parsed.evaluation.summary) sections.push(parsed.evaluation.summary);
+        if (parsed.evaluation.failedCriteria?.length) sections.push(parsed.evaluation.failedCriteria.join("\n"));
+        if (parsed.evaluation.feedback) sections.push(parsed.evaluation.feedback);
+      }
+    } catch {
+      sections.push(excerptVerificationLog(rawVerification, 4000));
+    }
+  }
+  for (const check of checks ?? []) {
+    if (check.passed) continue;
+    sections.push(`Check: ${check.command}`);
+    if (check.stderr?.trim()) sections.push(excerptVerificationLog(check.stderr, 2400));
+    if (check.stdout?.trim()) sections.push(excerptVerificationLog(check.stdout, 2400));
+  }
+  return sections.join("\n");
+}
 function verificationSummary(raw: string) {
   try {
     const data = JSON.parse(raw);
@@ -151,7 +186,14 @@ export function TaskReview({
         return;
       }
       if (action === "diff") setPatch(result);
-      else {
+      else if (action === "rebase") {
+        setPatch(result.diff !== undefined ? result : undefined);
+        onUpdate(result.task);
+        if (result.conflicts?.length) {
+          const files = result.conflicts.join(", ");
+          setError(taskViews.rebaseConflicts(files));
+        }
+      } else {
         setPatch(undefined);
         onUpdate(result.task);
       }
@@ -162,6 +204,43 @@ export function TaskReview({
     }
   }
 
+  async function syncAndResolveWithAi() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await taskWorkspaceAction(task.id, "rebase");
+      onUpdate(result.task);
+      if (result.conflicts?.length) {
+        const files = result.conflicts.join(", ");
+        setPatch(undefined);
+        onContinue(
+          zh(
+            `已将项目目录最新改动同步到独立工作树，以下文件存在 Git 合并冲突标记（<<<<<<< / ======= / >>>>>>>）：${files}。请保留双方有效改动解决冲突，并运行验证命令确认通过。`,
+            `Synced latest project changes into the isolated worktree. Resolve Git conflict markers (<<<<<<< / ======= / >>>>>>>) in ${files} while preserving both sides' intended changes, then run checks to verify.`
+          )
+        );
+        return;
+      }
+      if (result.results?.some(r => !r.passed)) {
+        setPatch(undefined);
+        onContinue(
+          [
+            zh(
+              "已将项目目录最新改动合并到独立工作树，但合并后验证未通过。请根据以下检查输出修复兼容性问题并重新验证：",
+              "Merged latest project changes into the isolated worktree, but post-merge checks failed. Fix compatibility issues using the check output below and re-verify:"
+            ),
+            formatFailureLogsForRepair(undefined, result.results)
+          ].filter(Boolean).join("\n")
+        );
+        return;
+      }
+      setPatch(result.diff !== undefined ? result : undefined);
+    } catch (e) {
+      setError(userError(e, isZh ? "zh" : "en"));
+    } finally {
+      setBusy(false);
+    }
+  }
   const strategyLabel = task.execution
     ? {
         quick: zh("快速执行", "Quick"),
@@ -354,22 +433,23 @@ export function TaskReview({
                 disabled={busy}
                 onClick={() =>
                   onContinue(
-                    [
-                      timedOut ? zh(
-                        "上次执行超时。先检查现有改动和已完成的步骤，只继续未完成的工作并验证。不要重复有副作用的操作。",
-                        "The last run timed out. Inspect existing changes and completed steps. Finish and verify only the remaining work. Do not repeat side effects."
-                      ) : zh(
-                        "请根据以下失败记录修复并重新验证",
-                        "Fix and verify using this failure record"
-                      ),
-                      failed?.errorMessage,
-                      failed?.reviewFeedback,
-                      failed?.verificationOutput,
-                      JSON.stringify(checks)
-                    ]
-                      .filter(Boolean)
-                      .join("\n")
-                      .slice(0, 16000)
+                    excerptVerificationLog(
+                      [
+                        timedOut ? zh(
+                          "上次执行超时。先检查现有改动和已完成的步骤，只继续未完成的工作并验证。不要重复有副作用的操作。",
+                          "The last run timed out. Inspect existing changes and completed steps. Finish and verify only the remaining work. Do not repeat side effects."
+                        ) : zh(
+                          "请根据以下失败记录修复并重新验证",
+                          "Fix and verify using this failure record"
+                        ),
+                        failed?.errorMessage,
+                        failed?.reviewFeedback,
+                        formatFailureLogsForRepair(failed?.verificationOutput, checks)
+                      ]
+                        .filter(Boolean)
+                        .join("\n"),
+                      16000
+                    )
                   )
                 }
                 size="sm"
@@ -412,6 +492,17 @@ export function TaskReview({
                 >
                   {zh("查看文件改动", "View file changes")}
                 </ForgeButton>
+                {!ws?.applied && !["analysis", "plan"].includes(task.execution?.strategy ?? "") ? (
+                  <ForgeButton
+                    disabled={busy}
+                    data-forge-hint={taskHints.rebase}
+                    onClick={() => void act("rebase")}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {taskViews.rebase}
+                  </ForgeButton>
+                ) : null}
                 <ForgeButton
                   disabled={busy}
                   data-forge-hint={taskHints.fork} leadingIcon={<WorkspaceIcon name="fork" />}
@@ -680,6 +771,18 @@ export function TaskReview({
               message={error}
               title={zh("工作区操作异常", "Workspace action error")}
             />
+          ) : null}
+          {error && showWorktreeActions && !ws?.applied && /冲突|conflict/i.test(error) ? (
+            <div>
+              <ForgeButton
+                disabled={busy}
+                onClick={() => void syncAndResolveWithAi()}
+                size="sm"
+                variant="ember"
+              >
+                {taskViews.rebaseResolve}
+              </ForgeButton>
+            </div>
           ) : null}
         </>
       ) : null}

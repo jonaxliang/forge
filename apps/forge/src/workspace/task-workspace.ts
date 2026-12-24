@@ -154,40 +154,131 @@ export async function restoreCheckpoint(ws: Workspace, target: string, current: 
     const file = join(temp, "restore.patch");
     await git(ws.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--output=" + file, current, target]);
     if (!(await stat(file)).size) return;
-    await git(ws.path, ["apply", "--check", file]);
-    await git(ws.path, ["apply", file]);
+    await git(ws.path, ["apply", "--whitespace=nowarn", "--check", file]);
+    await git(ws.path, ["apply", "--whitespace=nowarn", file]);
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
 }
 
-export async function createTaskWorkspace(root: string, source?: "snapshot" | string) {
+const worktreesRoot = join(homedir(), ".forge", "worktrees");
+
+export async function createTaskWorkspace(root: string, source?: "snapshot" | string, prefix: "task-" | "req-" = "task-") {
   if ((await git(root, ["rev-parse", "--show-prefix"])).trim()) {
     throw new Error("Select the repository root for isolated execution.");
   }
   const base = source === "snapshot" ? await snapshotCommit(root, await workspaceTree(root))
     : source ?? (await git(root, ["rev-parse", "--verify", "HEAD"])).trim();
-  const parent = join(homedir(), ".forge", "worktrees");
-  await mkdir(parent, { recursive: true, mode: 0o700 });
-  const path = await mkdtemp(join(parent, "task-"));
+  await mkdir(worktreesRoot, { recursive: true, mode: 0o700 });
+  const path = await mkdtemp(join(worktreesRoot, prefix));
   try {
     await git(root, ["worktree", "add", "--detach", path, base]);
   } catch (error) {
     await rm(path, { recursive: true, force: true });
     throw error;
   }
-  diagnostic("worktree.created", { base: base.slice(0, 12), snapshot: source === "snapshot" });
+  diagnostic("worktree.created", { base: base.slice(0, 12), prefix, snapshot: source === "snapshot" });
   return { root, path, base };
 }
 
+export async function removeWorkspace(ws: Pick<Workspace, "root" | "path">) {
+  if (!ws.path.startsWith(join(worktreesRoot, "task-")) && !ws.path.startsWith(join(worktreesRoot, "req-"))) {
+    return;
+  }
+  await git(ws.root, ["worktree", "remove", "--force", ws.path]).catch(async () => {
+    await rm(ws.path, { recursive: true, force: true });
+    await git(ws.root, ["worktree", "prune"]).catch(() => undefined);
+  });
+  diagnostic("worktree.discarded");
+}
+
 export async function checkWorkspace(ws: Workspace, directory?: string | null) {
-  if (!ws.path.startsWith(join(homedir(), ".forge", "worktrees", "task-")) ||
+  if ((!ws.path.startsWith(join(worktreesRoot, "task-")) && !ws.path.startsWith(join(worktreesRoot, "req-"))) ||
       ws.root !== await checkedDirectory(directory) ||
       await realpath(ws.path) !== await realpath((await git(ws.path, ["rev-parse", "--show-toplevel"])).trim()) ||
       (await git(ws.root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim() !==
       (await git(ws.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim()) {
     throw new Error("Task workspace no longer matches this project.");
   }
+}
+
+export async function rebaseWorkspace(ws: Workspace) {
+  const currentTree = await workspaceTree(ws.path);
+  const baseTree = (await git(ws.path, ["rev-parse", `${ws.base}^{tree}`])).trim();
+  const headCommit = (await git(ws.root, ["rev-parse", "--verify", "HEAD"])).trim();
+  const headTree = (await git(ws.root, ["rev-parse", `${headCommit}^{tree}`])).trim();
+  const rootTree = await workspaceTree(ws.root);
+  const nextBase = rootTree === headTree ? headCommit : await snapshotCommit(ws.root, rootTree);
+
+  if (rootTree === baseTree) {
+    if (nextBase !== ws.base) {
+      await git(ws.path, ["update-ref", "--no-deref", "HEAD", nextBase]);
+      await git(ws.path, ["read-tree", nextBase]);
+      await git(ws.path, ["update-ref", "refs/worktree/forge/" + nextBase, nextBase]);
+    }
+    return {
+      workspace: { ...ws, base: nextBase, applied: false },
+      preRebaseTree: currentTree,
+      tree: currentTree,
+      conflicts: [] as string[],
+      backup: undefined,
+      changedBase: false
+    };
+  }
+
+  const backup = await checkpoint(ws, "Before rebase", currentTree);
+  let mergedTree = rootTree;
+  let conflicts: string[] = [];
+
+  if (currentTree !== baseTree) {
+    try {
+      const result = await git(ws.root, [
+        "-c", "merge.renames=false", "merge-tree", "--write-tree",
+        "--name-only", "--no-messages", "-z", "--merge-base=" + ws.base, nextBase, backup.commit
+      ]);
+      mergedTree = result.split("\0")[0]!.trim();
+    } catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== 1 ||
+          !("stdout" in error) || typeof error.stdout !== "string") {
+        throw error;
+      }
+      const parts = error.stdout.split("\0").filter(Boolean);
+      const treeCandidate = parts[0]?.trim() ?? "";
+      if (!/^[0-9a-f]{40,64}$/i.test(treeCandidate) || parts.length < 2) {
+        throw error;
+      }
+      mergedTree = treeCandidate;
+      conflicts = [...new Set(parts.slice(1))];
+    }
+  }
+
+  await restoreCheckpoint(ws, mergedTree, currentTree);
+  await git(ws.path, ["update-ref", "--no-deref", "HEAD", nextBase]);
+  await git(ws.path, ["read-tree", nextBase]);
+  await git(ws.path, ["update-ref", "refs/worktree/forge/" + nextBase, nextBase]);
+
+  const materializedTree = await workspaceTree(ws.path);
+  if (materializedTree !== mergedTree) {
+    await restoreCheckpoint(ws, currentTree, materializedTree).catch(() => undefined);
+    await git(ws.path, ["update-ref", "--no-deref", "HEAD", ws.base]).catch(() => undefined);
+    await git(ws.path, ["read-tree", ws.base]).catch(() => undefined);
+    throw new Error("Failed to materialize rebased worktree cleanly.");
+  }
+
+  diagnostic("git.rebase", {
+    base: nextBase.slice(0, 12),
+    conflicts: conflicts.length,
+    tree: mergedTree.slice(0, 12)
+  });
+
+  return {
+    workspace: { ...ws, base: nextBase, applied: false },
+    preRebaseTree: currentTree,
+    tree: mergedTree,
+    conflicts,
+    backup,
+    changedBase: true
+  };
 }
 
 async function mergeTaskTree(ws: Workspace, target: string, tree: string) {

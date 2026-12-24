@@ -88,7 +88,10 @@ export function requirementActions(
   }
 
   async function handleCreateRequirement(
-    workflowMode: "dynamic" | "predefined", selectedId: string, action: "draft" | "preview" | "run"
+    workflowMode: "dynamic" | "predefined",
+    selectedId: string,
+    action: "draft" | "preview" | "run",
+    isolated?: boolean
   ) {
     setRequirementStatus({
       kind: "status",
@@ -102,6 +105,7 @@ export function requirementActions(
         projectId: selectedProjectId || null,
         title: requirementTitle.trim() || requirementBody.trim().split("\n")[0].slice(0, 100),
         workflowMode,
+        ...(isolated ? { isolated: true } : {}),
         ...(workflowMode === "dynamic" ? {} : builtin ? { workflowSource: builtin.source } : { workflowFileId: selectedId })
       });
       setRequirements((currentRequirements) => [

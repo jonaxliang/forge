@@ -765,4 +765,150 @@ nodes:
       error: expect.stringMatching(/already exists/i)
     });
   });
+
+  it("executes an isolated requirement inside a dedicated integration worktree without polluting the main repo, then rebases and applies cleanly", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const { mkdtemp, readFile, realpath, rm, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+
+    const root = await realpath(await mkdtemp(join(tmpdir(), "forge-req-worktree-")));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    await writeFile(join(root, "app.ts"), "export const base = 1;\n");
+    git("add", "app.ts");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "init");
+
+    const seenWorkspaces: string[] = [];
+    const app = createPlanningApp({
+      requirementPlanner: async ({ workspacePath }) => {
+        if (workspacePath) seenWorkspaces.push(workspacePath);
+        return {
+          kind: "tasks",
+          summary: "Two sequential tasks sharing the requirement worktree",
+          steps: ["implement"],
+          items: [
+            { id: "step1", title: "Create module", body: "Write feature.ts", sortOrder: 0 },
+            { id: "step2", title: "Extend module", body: "Append to feature.ts", dependsOn: ["step1"], sortOrder: 1 }
+          ]
+        };
+      },
+      taskWorkflowNodeExecutor: async ({ task, workspacePath }) => {
+        seenWorkspaces.push(workspacePath!);
+        if (task.title === "Create module") {
+          await writeFile(join(workspacePath!, "feature.ts"), "export const step1 = true;\n");
+        } else {
+          const prev = await readFile(join(workspacePath!, "feature.ts"), "utf8");
+          expect(prev).toContain("step1 = true");
+          await writeFile(join(workspacePath!, "feature.ts"), prev + "export const step2 = true;\n");
+        }
+        return `Finished ${task.title}`;
+      },
+      exitEvaluator: async () => ({ passed: true, summary: "ok", failedCriteria: [], feedback: "" }),
+      verifyCommandRunner: async ({ cwd, commands }) => commands.map(command => ({
+        command, durationMs: 2, exitCode: 0, passed: Boolean(cwd), stdout: "ok", stderr: ""
+      }))
+    });
+
+    try {
+      await configureModel(app);
+      const project = await (await app.request("/api/projects", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "TEST-测试项目",
+          workspacePath: root,
+          defaultExecutorType: "local-cli",
+          defaultLocalCliPreset: "codex"
+        })
+      })).json();
+      await app.request(`/api/projects/${project.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          taskDefaults: {
+            strategy: "quick",
+            isolated: true,
+            commands: "pnpm test",
+            models: [],
+            mode: "single"
+          }
+        })
+      });
+
+      const createdRes = await app.request("/api/requirements", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          title: "Isolated feature delivery",
+          body: "Deliver feature.ts across two tasks",
+          workflowMode: "dynamic",
+          isolated: true
+        })
+      });
+      expect(createdRes.status).toBe(201);
+      const { requirement } = await createdRes.json();
+      expect(requirement.isolated).toBe(true);
+
+      expect((await app.request(`/api/requirements/${requirement.id}/auto-loop/start`, { method: "POST" })).status).toBe(200);
+
+      // Wait until both tasks reach pending_acceptance
+      const { vi } = await import("vitest");
+      await vi.waitFor(async () => {
+        const allTasks = (await (await app.request("/api/tasks")).json()).tasks as Array<{ requirementId: string; status: string }>;
+        const reqTasks = allTasks.filter(t => t.requirementId === requirement.id);
+        expect(reqTasks).toHaveLength(2);
+        expect(reqTasks.every(t => t.status === "pending_acceptance")).toBe(true);
+      }, { timeout: 15000 });
+
+      // Main project directory was NEVER touched or polluted!
+      await expect(readFile(join(root, "feature.ts"))).rejects.toMatchObject({ code: "ENOENT" });
+      expect(seenWorkspaces.length).toBeGreaterThanOrEqual(3);
+      expect(seenWorkspaces.every(p => p !== root && p.includes("req-"))).toBe(true);
+
+      // Main project directory advances independently while requirement ran
+      await writeFile(join(root, "main-only.ts"), "export const mainEdit = 1;\n");
+
+      // Rebase requirement worktree onto updated project directory and run project verifyCommands
+      const rebasedRes = await app.request(`/api/requirements/${requirement.id}/workspace`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "rebase" })
+      });
+      expect(rebasedRes.status).toBe(200);
+      const rebasedBody = await rebasedRes.json();
+      expect(rebasedBody.conflicts).toEqual([]);
+      expect(rebasedBody.diff).toContain("+export const step1 = true;");
+      expect(rebasedBody.diff).toContain("+export const step2 = true;");
+
+      // Apply requirement worktree changes back to main project directory cleanly
+      const appliedRes = await app.request(`/api/requirements/${requirement.id}/workspace`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "apply", revision: rebasedBody.revision })
+      });
+      expect(appliedRes.status).toBe(200);
+      const appliedBody = await appliedRes.json();
+      expect(appliedBody.requirement.workspace.applied).toBe(true);
+      expect(await readFile(join(root, "feature.ts"), "utf8")).toBe("export const step1 = true;\nexport const step2 = true;\n");
+      expect(await readFile(join(root, "main-only.ts"), "utf8")).toBe("export const mainEdit = 1;\n");
+
+      // Discard worktree
+      const diffAfter = await (await app.request(`/api/requirements/${requirement.id}/workspace`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "diff" })
+      })).json();
+      const discardRes = await app.request(`/api/requirements/${requirement.id}/workspace`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "discard", revision: diffAfter.revision })
+      });
+      expect(discardRes.status).toBe(200);
+      expect((await discardRes.json()).requirement.workspace).toBeUndefined();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30000);
 });

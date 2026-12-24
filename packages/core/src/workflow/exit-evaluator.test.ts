@@ -89,4 +89,34 @@ describe("exit evaluator helpers", () => {
     expect(retry).toContain("Expected 2, received NaN");
     expect(retry).toContain("Handle zero divisor");
   });
+
+  it("preserves trailing stack traces and rescues middle error lines when truncating long verification logs", () => {
+    const header = "RUN v2.1.8 /workspace\n";
+    const passingBefore = "✓ src/ok-before.test.ts (10 tests)\n".repeat(50);
+    const middleFailure = "FAIL src/math.test.ts > divide > throws TypeError: division failed\n";
+    const passingAfter = "✓ src/ok-after.test.ts (10 tests)\n".repeat(50);
+    const tailStack = "AssertionError: expected 42 to equal 0\n    at src/math.test.ts:88:12\nTest Files 1 failed | 100 passed";
+    const longStdout = header + passingBefore + middleFailure + passingAfter + tailStack;
+
+    const retry = buildRetryContextBlock({
+      attempt: 2,
+      maxRetries: 2,
+      verifyResults: [
+        {
+          command: "pnpm test",
+          exitCode: 1,
+          passed: false,
+          stdout: longStdout,
+          stderr: "",
+          durationMs: 2500
+        }
+      ]
+    });
+
+    expect(retry).toContain("RUN v2.1.8 /workspace");
+    expect(retry).toContain("FAIL src/math.test.ts > divide > throws TypeError: division failed");
+    expect(retry).toContain("AssertionError: expected 42 to equal 0");
+    expect(retry).toContain("at src/math.test.ts:88:12");
+    expect(retry).toContain("...[truncated]");
+  });
 });

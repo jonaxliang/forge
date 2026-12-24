@@ -5,7 +5,8 @@ import type {
   DecompositionResult,
   DecompositionResultItem,
   DecompositionResultItemInput,
-  Requirement
+  Requirement,
+  RequirementWorkspace
 } from "../contracts.js";
 
 export function normalizeDecompositionItems(items: DecompositionResultItemInput[]) {
@@ -87,6 +88,39 @@ function assertNoDecompositionItemDependencyCycles(
   }
 }
 
+export function serializeRequirementWorkspace(input: {
+  isolated?: boolean;
+  workspace?: RequirementWorkspace | null;
+}): string | null {
+  const isolated = Boolean(input.isolated || input.workspace);
+  if (!isolated && !input.workspace) return null;
+  return JSON.stringify({
+    isolated,
+    ...(input.workspace ? { workspace: input.workspace } : {})
+  });
+}
+
+function parseRequirementWorkspace(raw: string | null | undefined): {
+  isolated?: boolean;
+  workspace?: RequirementWorkspace;
+} {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as { isolated?: boolean; workspace?: RequirementWorkspace };
+    const workspace = parsed?.workspace && typeof parsed.workspace.path === "string" &&
+      typeof parsed.workspace.root === "string" && typeof parsed.workspace.base === "string"
+      ? parsed.workspace
+      : undefined;
+    const isolated = parsed?.isolated ? true : workspace ? true : undefined;
+    return {
+      ...(isolated ? { isolated: true } : {}),
+      ...(workspace ? { workspace } : {})
+    };
+  } catch {
+    return {};
+  }
+}
+
 export function toRequirement(row: RequirementRow): Requirement {
   return {
     id: row.id,
@@ -94,6 +128,7 @@ export function toRequirement(row: RequirementRow): Requirement {
     title: row.title,
     body: row.body,
     ...(row.workflowMode === "dynamic" || row.workflowMode === "predefined" ? { workflowMode: row.workflowMode } : {}),
+    ...parseRequirementWorkspace(row.workspaceJson),
     workflowFileId: row.workflowFileId,
     status: row.status as RequirementStatus,
     autoLoop: Boolean(row.autoLoop),

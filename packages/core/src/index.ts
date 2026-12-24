@@ -67,6 +67,7 @@ export {
 export {
   buildExitEvaluationPrompt,
   buildRetryContextBlock,
+  excerptVerificationLog,
   exitEvaluationResultSchema,
   parseExitEvaluationResponse,
   verifyCommandResultSchema,

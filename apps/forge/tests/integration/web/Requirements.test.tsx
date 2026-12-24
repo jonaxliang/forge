@@ -832,4 +832,68 @@ describe("Requirements", () => {
     expect(markup).toContain("View progress");
     expect(markup).toContain("View decomposition progress");
   });
+
+  it("renders isolated requirement worktree controls for syncing and applying changes", () => {
+    const timestamp = "2026-06-15T08:30:00.000Z";
+    const markup = renderToStaticMarkup(
+      <App
+        initialPage="requirements"
+        initialProjects={[
+          {
+            artifactStorageMode: "local-only",
+            createdAt: timestamp,
+            dbStrategy: "sqlite",
+            id: "proj_test",
+            name: "Forge Ops",
+            updatedAt: timestamp,
+            workspacePath: "/tmp/forge-repo"
+          }
+        ]}
+        initialRequirements={[
+          {
+            body: "Deliver feature inside an isolated worktree.",
+            createdAt: timestamp,
+            deletedAt: null,
+            errorMessage: null,
+            id: "req_isolated",
+            isolated: true,
+            projectId: "proj_test",
+            status: "tasks_generated",
+            title: "Isolated Requirement",
+            updatedAt: timestamp,
+            workflowFileId: "wf_requirement",
+            workspace: {
+              base: "abcdef1234567890",
+              path: "/tmp/.forge/worktrees/req-demo",
+              root: "/tmp/forge-repo",
+              verifiedTree: "1234567890abcdef"
+            }
+          }
+        ]}
+        initialTasks={[
+          {
+            body: "Build feature",
+            createdAt: timestamp,
+            deletedAt: null,
+            dependsOn: [],
+            executorLabel: "Codex CLI",
+            executorType: "local-cli",
+            id: "tsk_isolated_1",
+            projectId: "proj_test",
+            requirementId: "req_isolated",
+            sourceItemId: "item_1",
+            status: "pending_acceptance",
+            title: "Build feature",
+            updatedAt: timestamp
+          }
+        ]}
+      />
+    );
+
+    expect(markup).toContain("Requirement worktree");
+    expect(markup).toContain("abcdef12");
+    expect(markup).toContain("View file changes");
+    expect(markup).toContain("Sync &amp; re-verify");
+    expect(markup).toContain("Apply to project");
+  });
 });

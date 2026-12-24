@@ -1,6 +1,7 @@
 import type { TaskWorkflowRunnerEvent } from "./task-workflow-runner.js";
 import type { Services } from "../server/services.js";
 import type { RequirementLoop } from "./requirements.js";
+import { checkpoint, workspaceTree } from "../workspace/task-workspace.js";
 
 export function createWorkflowEvents({
     requirements,
@@ -79,6 +80,22 @@ export function createWorkflowEvents({
     if (event.type === "workflowRun.succeeded") {
       if (event.task.mode === "direct" && event.task.execution?.pending.length) {
         await consumePending(event.task.id);
+      }
+      if (requirement?.workspace?.path) {
+        const tree = await workspaceTree(requirement.workspace.path).catch(() => undefined);
+        if (tree) {
+          const point = await checkpoint(requirement.workspace, event.task.title, tree).catch(() => undefined);
+          const updatedRequirement = await requirements.updateRequirementWorkspace({
+            id: requirement.id,
+            isolated: true,
+            workspace: {
+              ...requirement.workspace,
+              verifiedTree: tree,
+              checkpoints: point ? [...(requirement.workspace.checkpoints ?? []), point] : requirement.workspace.checkpoints
+            }
+          });
+          realtimeEvents.publish({ type: "requirement.updated", requirement: updatedRequirement });
+        }
       }
       const nodeRuns = await workflowRuns.listNodeRuns(event.workflowRun.id);
       const finalOutput = [...nodeRuns]

@@ -291,3 +291,30 @@ export async function stopRequirementAutoLoop(
   const body = (await response.json()) as { requirement: Requirement };
   return body.requirement;
 }
+
+export type RequirementWorkspaceResult = {
+  requirement: Requirement;
+  tree?: string;
+  revision?: string;
+  diff?: string;
+  summary?: string;
+  truncated?: boolean;
+  conflicts?: string[];
+  results?: { command: string; passed: boolean; stdout: string; stderr: string }[];
+};
+
+export async function requirementWorkspaceAction(
+  requirementId: string,
+  action: "diff" | "apply" | "discard" | "verify" | "rebase",
+  revision?: string,
+  baseUrl = ""
+): Promise<RequirementWorkspaceResult> {
+  const response = await fetch(apiUrl(baseUrl, `/requirements/${encodeURIComponent(requirementId)}/workspace`), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action, ...(revision ? { revision } : {}) })
+  });
+  const result = (await response.json().catch(() => ({}))) as RequirementWorkspaceResult & { error?: string };
+  if (!response.ok) throw new Error(result.error ?? "Requirement workspace action failed");
+  return result;
+}

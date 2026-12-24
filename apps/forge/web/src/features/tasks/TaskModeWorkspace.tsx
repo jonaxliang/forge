@@ -101,7 +101,7 @@ export function TaskModeWorkspace({
   const [notice, setNotice] = useState<TaskNotice>(null);
   const [review, setReview] = useState<
     | (AcceptanceReview & { id: string; refreshed: boolean })
-    | { action: "apply"; id: string; revision: string; diff: string; summary?: string; truncated?: boolean; complete: boolean }
+    | { action: "apply"; id: string; revision: string; diff: string; summary?: string; truncated?: boolean; complete: boolean; conflictError?: string }
     | null
   >(null);
   const labels = getMessages(locale).taskViews;
@@ -375,14 +375,61 @@ export function TaskModeWorkspace({
     }
   }
 
+  async function rebaseFromApplyDialog(task: Task, current: Extract<NonNullable<typeof review>, { action: "apply" }>) {
+    setTaskBusy(task.id, true);
+    setNotice(null);
+    try {
+      const result = await taskWorkspaceAction(task.id, "rebase");
+      onTaskUpdated(result.task);
+      if (result.conflicts?.length) {
+        const files = result.conflicts.join(", ");
+        setReview(null);
+        await handleRunTask(
+          result.task,
+          isZh
+            ? `已将项目目录最新改动同步到独立工作树，以下文件存在 Git 合并冲突标记（<<<<<<< / ======= / >>>>>>>）：${files}。请保留双方有效改动解决冲突，并运行验证命令确认通过。`
+            : `Synced latest project changes into the isolated worktree. Resolve Git conflict markers (<<<<<<< / ======= / >>>>>>>) in ${files} while preserving both sides' intended changes, then run checks to verify.`
+        );
+        return;
+      }
+      if (result.results?.some(r => !r.passed)) {
+        setReview(null);
+        setNotice({ tone: "danger", text: labels.failedChecks });
+        return;
+      }
+      if (result.diff && result.revision) {
+        setReview({
+          action: "apply",
+          id: task.id,
+          revision: result.revision,
+          diff: result.diff,
+          summary: result.summary,
+          truncated: result.truncated,
+          complete: current.complete
+        });
+        setNotice({ tone: "success", text: labels.rebasedClean });
+      } else {
+        setReview(null);
+        setNotice({ tone: "info", text: labels.noChanges });
+      }
+    } catch (error) {
+      setNotice({ tone: "danger", text: userError(error, locale) });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
   async function resolveReview(task: Task, changes: NonNullable<typeof review>) {
     if (changes.action === "manual") return handleAcceptTask(task, changes.revision);
-    setReview(null);
-    if (changes.action === "rerun") return handleRunTask(task);
+    if (changes.action === "rerun") {
+      setReview(null);
+      return handleRunTask(task);
+    }
     setTaskBusy(task.id, true);
     try {
       if (changes.action === "apply") {
         const result = await taskWorkspaceAction(task.id, "apply", changes.revision);
+        setReview(null);
         onTaskUpdated(result.task);
         if (project) refreshGitStatus(project.id);
         if (result.task.execution?.workspace?.applied) {
@@ -391,13 +438,20 @@ export function TaskModeWorkspace({
         }
         return;
       }
+      setReview(null);
       const result = await taskWorkspaceAction(task.id, "verify");
       onTaskUpdated(result.task);
       setNotice(result.results?.length && result.results.every(check => check.passed)
         ? { tone: "success", text: labels.passedChecks }
         : { tone: "danger", text: labels.failedChecks });
     } catch (error) {
-      setNotice({ tone: "danger", text: userError(error, locale, changes.action === "apply" ? undefined : labels.failedChecks) });
+      const text = userError(error, locale, changes.action === "apply" ? undefined : labels.failedChecks);
+      if (changes.action === "apply" && /冲突|conflict/i.test(text)) {
+        setReview({ ...changes, conflictError: text });
+      } else {
+        setReview(null);
+        setNotice({ tone: "danger", text });
+      }
     } finally {
       setTaskBusy(task.id, false);
     }
@@ -555,9 +609,20 @@ export function TaskModeWorkspace({
                     onClose={() => setReview(null)}
                     footer={<>
                       <ForgeButton onClick={() => setReview(null)}>{labels.closeChanges}</ForgeButton>
-                      <ForgeButton variant="ember" disabled={busyTaskIds.has(selectedTask.id) ||
-                        (review.action === "apply" && (review.truncated || !!selectedTask.execution?.pending.length ||
-                          !selectedTask.execution?.workspace || selectedTask.execution.workspace.applied))}
+                      {review.action === "apply" && (
+                        <ForgeButton
+                          variant={review.conflictError ? "ember" : "secondary"}
+                          disabled={busyTaskIds.has(selectedTask.id)}
+                          onClick={() => void rebaseFromApplyDialog(selectedTask, review)}
+                        >
+                          {review.conflictError ? labels.rebaseResolve : labels.rebase}
+                        </ForgeButton>
+                      )}
+                      <ForgeButton variant={review.action === "apply" && review.conflictError ? "secondary" : "ember"}
+                        disabled={busyTaskIds.has(selectedTask.id) ||
+                          (review.action === "apply" && (Boolean(review.conflictError) || review.truncated ||
+                            !!selectedTask.execution?.pending.length ||
+                            !selectedTask.execution?.workspace || selectedTask.execution.workspace.applied))}
                         onClick={() => void resolveReview(selectedTask, review)}>
                         {review.action === "apply" ? (review.complete ? labels.confirmApply : labels.applyToProject) :
                           review.action === "manual" ? labels.manualAccept :
@@ -565,6 +630,9 @@ export function TaskModeWorkspace({
                       </ForgeButton>
                     </>}>
                     <div className="acceptance-changes">
+                      {review.action === "apply" && review.conflictError && (
+                        <ForgeAlert tone="danger">{review.conflictError}</ForgeAlert>
+                      )}
                       {review.action !== "apply" && review.refreshed && <p role="alert">{labels.changedAgain}</p>}
                       <div>{review.action === "apply" ? (review.complete ? labels.applyHint : labels.applyOnlyHint) :
                         review.action === "manual" ? labels.manualHint :

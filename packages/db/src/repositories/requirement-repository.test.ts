@@ -322,4 +322,69 @@ describe("DecompositionResultRepository", () => {
       summary: "Edited split"
     });
   });
+
+  it("migrates legacy requirements tables idempotently and persists requirement workspace metadata", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "forge-req-ws-mig-"));
+    const dbPath = join(dir, "legacy.sqlite");
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE requirements (
+        id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        workflow_file_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error_message TEXT,
+        deleted_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO requirements (id, project_id, title, body, workflow_file_id, status, created_at, updated_at)
+      VALUES ('req_legacy', 'proj_1', 'Legacy Req', 'Body', 'wf_1', 'init', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+    `);
+    legacy.close();
+
+    // First upgrade + second idempotent migration
+    const firstRepo = createSqliteRequirementRepository(dbPath);
+    const secondRepo = createSqliteRequirementRepository(dbPath);
+
+    const existing = await firstRepo.getRequirement("req_legacy");
+    expect(existing?.isolated).toBeUndefined();
+    expect(existing?.workspace).toBeUndefined();
+
+    const created = await secondRepo.createRequirement({
+      projectId: "proj_1",
+      title: "Isolated Req",
+      body: "Run in isolated worktree",
+      workflowFileId: "wf_1",
+      isolated: true
+    });
+    expect(created.isolated).toBe(true);
+
+    const withWs = await secondRepo.updateRequirementWorkspace({
+      id: created.id,
+      isolated: true,
+      workspace: {
+        root: "/tmp/repo",
+        path: "/tmp/.forge/worktrees/req-123",
+        base: "abc12345",
+        verifiedTree: "def67890"
+      }
+    });
+    expect(withWs.workspace).toMatchObject({
+      root: "/tmp/repo",
+      path: "/tmp/.forge/worktrees/req-123",
+      base: "abc12345",
+      verifiedTree: "def67890"
+    });
+
+    const cleared = await secondRepo.updateRequirementWorkspace({
+      id: created.id,
+      isolated: false,
+      workspace: null
+    });
+    expect(cleared.isolated).toBeUndefined();
+    expect(cleared.workspace).toBeUndefined();
+  });
 });

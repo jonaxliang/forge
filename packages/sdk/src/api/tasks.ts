@@ -10,7 +10,7 @@ import type {
   StartTaskWorkflowRunRequest
 } from "../types/index.js";
 
-export { goalStrategy, inferParallelScopes, scopesOverlap, validScope } from "@forge/core";
+export { excerptVerificationLog, goalStrategy, inferParallelScopes, scopesOverlap, validScope } from "@forge/core";
 export { parseTaskImages, taskImageRef, taskImageLimit, taskImageBytes, taskImageTypes } from "@forge/core";
 
 export function taskImageUrl(projectId: string, id: string, baseUrl = "") {
@@ -131,11 +131,12 @@ export type TaskWorkspaceResult = {
   diff?: string;
   summary?: string;
   truncated?: boolean;
+  conflicts?: string[];
   results?: { command: string; passed: boolean; stdout: string; stderr: string }[];
 };
 
 export async function taskWorkspaceAction(taskId: string,
-  action: "diff" | "apply" | "discard" | "verify" | "clear" | "fork" | "restore", revision?: string, baseUrl = "", checkpoint?: string, title?: string) {
+  action: "diff" | "apply" | "discard" | "verify" | "clear" | "fork" | "restore" | "rebase", revision?: string, baseUrl = "", checkpoint?: string, title?: string) {
   const response = await fetch(apiUrl(baseUrl, `/tasks/${taskId}/workspace`), {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, revision, checkpoint, title })

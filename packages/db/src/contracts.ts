@@ -356,8 +356,20 @@ export type ExecutionSettingsRepository = {
   setDefaultModelConfig(id: string): Promise<ExecutionSettings>;
 };
 
+export type RequirementWorkspace = {
+  root: string;
+  path: string;
+  base: string;
+  applied?: boolean;
+  verifiedTree?: string;
+  checks?: { command: string; passed: boolean; stdout: string; stderr: string }[];
+  checkpoints?: { commit: string; createdAt: string; label: string }[];
+};
+
 export type Requirement = {
   workflowMode?: "dynamic" | "predefined";
+  isolated?: boolean;
+  workspace?: RequirementWorkspace;
   id: string;
   projectId: string | null;
   title: string;
@@ -376,6 +388,8 @@ export type Requirement = {
 
 export type CreateRequirementInput = {
   workflowMode?: "dynamic" | "predefined";
+  isolated?: boolean;
+  workspace?: RequirementWorkspace;
   projectId?: string | null;
   title: string;
   body: string;
@@ -383,6 +397,12 @@ export type CreateRequirementInput = {
   autoLoop?: boolean;
   triggerSource?: string | null;
   externalRef?: string | null;
+};
+
+export type UpdateRequirementWorkspaceInput = {
+  id: string;
+  isolated?: boolean;
+  workspace?: RequirementWorkspace | null;
 };
 
 export type UpdateRequirementStatusInput = {
@@ -413,6 +433,7 @@ export type RequirementRepository = {
   listRequirements(projectId?: string): Promise<Requirement[]>;
   updateRequirement(input: UpdateRequirementInput): Promise<Requirement>;
   updateRequirementLoop(input: UpdateRequirementLoopInput): Promise<Requirement>;
+  updateRequirementWorkspace(input: UpdateRequirementWorkspaceInput): Promise<Requirement>;
   updateRequirementStatus(
     input: UpdateRequirementStatusInput
   ): Promise<Requirement>;

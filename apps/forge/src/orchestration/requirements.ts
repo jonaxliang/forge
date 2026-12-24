@@ -54,6 +54,7 @@ export function createRequirementLoop({
     planner,
     getExecutorAssignment,
     getProjectDefaults,
+    ensureRequirementWorkspace,
     startTaskWorkflowExecution
   }: Services & ExecutorResolver & WorkflowStarter) {
   async function generateTasks(decomposition: DecompositionResult) {
@@ -212,13 +213,14 @@ export function createRequirementLoop({
     if (coordinator && !coordinator.claim(key)) return;
     void (async () => {
       try {
+        const ensured = await ensureRequirementWorkspace(input.requirement.id);
         const projectDefaults = await getProjectDefaults(input.requirement);
         const plannedDecomposition = await planner({
           executor: input.executor,
           requirement: input.requirement,
           settings: input.settings,
           workflowFile: input.requirement.workflowMode === "dynamic" ? { ...input.workflowFile, id: "" } : input.workflowFile,
-          workspacePath: projectDefaults?.workspacePath ?? null
+          workspacePath: ensured?.workspace?.path ?? projectDefaults?.workspacePath ?? null
         });
 
         const current = await requirements.getRequirement(input.requirement.id);
@@ -371,6 +373,13 @@ export function createRequirementLoop({
       });
       await dispatchProjectPublishers({
         branchSlug: finishedLoop.title,
+        ...(finishedLoop.workspace?.verifiedTree ? {
+          delivery: {
+            base: finishedLoop.workspace.base,
+            root: finishedLoop.workspace.root,
+            tree: finishedLoop.workspace.verifiedTree
+          }
+        } : {}),
         details: details.join("\n"),
         event: "requirement.completed",
         projectId: finishedLoop.projectId,
@@ -412,6 +421,9 @@ export function createRequirementLoop({
       prioritizeCriticalPaths(models, refreshedTasks);
     }
     const batch = parallel ? models.slice(0, slots) : ready.slice(0, 1);
+    if (activeRequirement.isolated && batch.length > 0) {
+      await ensureRequirementWorkspace(activeRequirement.id);
+    }
     for (const task of batch) {
       const current = await requirements.getRequirement(requirementId);
       if ((!current?.autoLoop && !current?.workflowMode) || current.loopStatus !== "running") return current;

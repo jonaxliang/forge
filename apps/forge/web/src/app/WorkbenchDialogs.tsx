@@ -75,6 +75,7 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
 
   const [mode, setMode] = useState<"dynamic" | "predefined">("dynamic");
   const [preview, setPreview] = useState(false);
+  const [isolated, setIsolated] = useState(false);
   const [templateId, setTemplateId] = useState("");
   const [busy, setBusy] = useState(false);
   const copy = t.workbench;
@@ -97,9 +98,15 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
       const draft = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "draft";
       setBusy(true);
       try {
-        if (await handleCreateRequirement(mode, selected?.id ?? "", draft ? "draft" : preview ? "preview" : "run")) {
+        if (await handleCreateRequirement(
+          mode,
+          selected?.id ?? "",
+          draft ? "draft" : preview ? "preview" : "run",
+          Boolean(selectedProject?.workspacePath && isolated)
+        )) {
           setMode("dynamic");
           setPreview(false);
+          setIsolated(false);
           setTemplateId("");
         }
       } finally { setBusy(false); }
@@ -147,6 +154,11 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
         <p className="form-helper">{selected?.workflow?.nodes.map(node => node.id).join(" → ")}</p>
       </>}
       <p className="form-helper">{!isModelConfigured ? copy.modelRequiredHelp : mode === "dynamic" ? copy.automatic : copy.fixed}</p>
+      {selectedProject?.workspacePath ? (
+        <label>
+          <ForgeCheckbox checked={isolated} onChange={e => setIsolated(e.target.checked)} /> {copy.isolatedWorkspace}
+        </label>
+      ) : null}
       <label><ForgeCheckbox checked={preview} onChange={e => setPreview(e.target.checked)} /> {copy.preview}</label>
       <div className="composer-actions">
         <ForgeButton variant="secondary" value="draft" disabled={busy} type="submit">{copy.draft}</ForgeButton>

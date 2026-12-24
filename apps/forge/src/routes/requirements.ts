@@ -7,12 +7,24 @@ import { isTaskWorkflowDefinition, parseRunnableWorkflowDefinition } from "../or
 import { buildDynamicWorkflow } from "../orchestration/dynamic-workflow.js";
 import { plannedTasksSchema } from "../execution/planning.js";
 import { isModelConfigured } from "../execution/providers.js";
+import { runVerifyCommands } from "../execution/verify-runner.js";
+import {
+  checkedDirectory,
+  checkWorkspace,
+  checkpoint,
+  gitTreeIfAvailable,
+  rebaseWorkspace,
+  removeWorkspace,
+  taskPatch,
+  workspaceTree
+} from "../workspace/task-workspace.js";
 import { type ExecutorResolver } from "../orchestration/executors.js";
 import { type Services } from "../server/services.js";
 import { type RequirementLoop } from "../orchestration/requirements.js";
 
 const createRequirementSchema = z.object({
   autoLoop: z.boolean().optional(),
+  isolated: z.boolean().optional(),
   externalRef: z.string().trim().nullable().optional(),
   projectId: z.string().trim().min(1).nullable().optional(),
   title: z.string().trim().min(1),
@@ -65,6 +77,7 @@ function getFinalTaskForRequirement(tasks: Task[]) {
 }
 
 export function registerRequirementRoutes(api: Hono, {
+    coordinator,
     workflowFiles,
     workflowRuns,
     executionSettings,
@@ -73,6 +86,7 @@ export function registerRequirementRoutes(api: Hono, {
     requirements,
     realtimeEvents,
     tasks,
+    verifyCommandRunner,
     getExecutorAssignment,
     getProjectDefaults,
     generateTasks,
@@ -96,7 +110,14 @@ export function registerRequirementRoutes(api: Hono, {
     let requirement;
 
     try {
-      const { workflowMode, workflowFileId, workflowSource } = payload.data;
+      const { workflowMode, workflowFileId, workflowSource, isolated } = payload.data;
+      if (isolated) {
+        const defaults = await getProjectDefaults({ projectId: payload.data.projectId ?? null });
+        const root = await checkedDirectory(defaults?.workspacePath);
+        if (!await gitTreeIfAvailable(root)) {
+          return c.json({ error: "Select a Git repository with at least one commit for isolated execution." }, 400);
+        }
+      }
       if (workflowSource && (workflowMode !== "predefined" || workflowFileId || readLegacyWorkflowScope(workflowSource) !== "task")) {
         return c.json({ error: "Invalid workflow source" }, 400);
       }
@@ -305,13 +326,193 @@ export function registerRequirementRoutes(api: Hono, {
     const requirementId = c.req.param("id");
 
     try {
+      const existing = await requirements.getRequirement(requirementId);
       const taskIds = await requirements.deleteRequirement(requirementId);
+      if (existing?.workspace?.path) {
+        await removeWorkspace(existing.workspace).catch(() => undefined);
+      }
       realtimeEvents.publish({ type: "tasks.deleted", requirementId, taskIds });
 
       return c.body(null, 204);
     } catch (error) {
       const message = getErrorMessage(error);
       return c.json({ error: message }, message.includes("not found") ? 404 : 409);
+    }
+  });
+
+  api.post("/requirements/:id/workspace", async (c) => {
+    const input = z.object({
+      action: z.enum(["diff", "apply", "discard", "verify", "rebase"]),
+      revision: z.string().optional()
+    }).safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({ error: "Invalid requirement workspace action" }, 400);
+
+    let reservedRoot: string | undefined;
+    try {
+      const requirement = await requirements.getRequirement(c.req.param("id"));
+      if (!requirement) return c.json({ error: "Requirement not found" }, 404);
+      const ws = requirement.workspace;
+      if (!ws?.path) return c.json({ error: "No isolated workspace." }, 409);
+      const linkedTasks = await tasks.listTasksForRequirement(requirement.id);
+      if (requirement.status === "decomposing" || linkedTasks.some(task => task.status === "running")) {
+        throw new Error("Wait for execution to finish.");
+      }
+      const projectDefaults = await getProjectDefaults(requirement);
+      await checkWorkspace(ws, projectDefaults?.workspacePath);
+
+      const { action, revision } = input.data;
+      const commands = projectDefaults?.taskDefaults?.commands
+        ?.split(/\r?\n/)
+        .map(cmd => cmd.trim())
+        .filter(Boolean) ?? [];
+
+      if (action === "apply") {
+        const root = await checkedDirectory(projectDefaults?.workspacePath);
+        if (coordinator && !coordinator.claim("directory:" + root)) {
+          throw new Error("Project directory in use. Wait or choose an isolated worktree.");
+        }
+        reservedRoot = root;
+        for (const other of await tasks.listTasks()) {
+          if (other.status !== "running" || other.execution?.isolated) continue;
+          const otherReq = other.requirementId && !other.requirementId.startsWith("direct:")
+            ? await requirements.getRequirement(other.requirementId)
+            : null;
+          if (otherReq?.workspace?.path) continue;
+          const otherPath = other.execution?.directory ?? (await getProjectDefaults(other))?.workspacePath;
+          if (otherPath && await checkedDirectory(otherPath).catch(() => null) === root) {
+            throw new Error("Project directory in use. Wait or choose an isolated worktree.");
+          }
+        }
+        if (!linkedTasks.length || linkedTasks.some(task => !isTaskExecutionFinished(task))) {
+          throw new Error("Requirement tasks have not finished.");
+        }
+        if (!ws.verifiedTree) {
+          throw new Error("Run verification before applying changes.");
+        }
+        const patch = await taskPatch(ws, "apply", revision, ws.verifiedTree);
+        const applied = await checkpoint(ws, "Applied", patch.tree);
+        const updated = await requirements.updateRequirementWorkspace({
+          id: requirement.id,
+          isolated: true,
+          workspace: {
+            ...ws,
+            base: applied.commit,
+            applied: true,
+            verifiedTree: patch.tree,
+            checkpoints: [...(ws.checkpoints ?? []), applied]
+          }
+        });
+        realtimeEvents.publish({ type: "requirement.updated", requirement: updated });
+        return c.json({ ...patch, requirement: updated });
+      }
+
+      if (action === "verify") {
+        const tree = await workspaceTree(ws.path);
+        const results = commands.length
+          ? await (verifyCommandRunner ?? runVerifyCommands)({ cwd: ws.path, commands })
+          : [];
+        if (results.length !== commands.length || results.some((result, i) => result.command !== commands[i])) {
+          throw new Error("Missing or mismatched verification result");
+        }
+        if (tree !== await workspaceTree(ws.path)) {
+          throw new Error("Files changed during verification.");
+        }
+        const checks = results.map(({ command, passed, stdout, stderr }) => ({
+          command, passed, stdout: stdout.slice(-8000), stderr: stderr.slice(-8000)
+        }));
+        const passed = results.every(r => r.passed);
+        const updated = await requirements.updateRequirementWorkspace({
+          id: requirement.id,
+          isolated: true,
+          workspace: {
+            ...ws,
+            checks,
+            verifiedTree: passed ? tree : undefined
+          }
+        });
+        realtimeEvents.publish({ type: "requirement.updated", requirement: updated });
+        return c.json({ results: checks, requirement: updated });
+      }
+
+      if (action === "rebase") {
+        const rebased = await rebaseWorkspace(ws);
+        const checkpoints = [
+          ...(ws.checkpoints ?? []),
+          ...(rebased.backup ? [rebased.backup] : [])
+        ];
+        if (rebased.conflicts.length > 0) {
+          const patch = await taskPatch(rebased.workspace, "diff");
+          const updated = await requirements.updateRequirementWorkspace({
+            id: requirement.id,
+            isolated: true,
+            workspace: {
+              ...rebased.workspace,
+              checks: undefined,
+              verifiedTree: undefined,
+              checkpoints
+            }
+          });
+          realtimeEvents.publish({ type: "requirement.updated", requirement: updated });
+          return c.json({ ...patch, conflicts: rebased.conflicts, requirement: updated });
+        }
+
+        const results = commands.length
+          ? await (verifyCommandRunner ?? runVerifyCommands)({ cwd: rebased.workspace.path, commands })
+          : [];
+        if (results.length !== commands.length || results.some((result, i) => result.command !== commands[i])) {
+          throw new Error("Missing or mismatched verification result");
+        }
+        if (rebased.tree !== await workspaceTree(rebased.workspace.path)) {
+          throw new Error("Files changed during verification.");
+        }
+        const checks = commands.length
+          ? results.map(({ command, passed, stdout, stderr }) => ({
+              command, passed, stdout: stdout.slice(-8000), stderr: stderr.slice(-8000)
+            }))
+          : ws.checks;
+        const passed = results.every(r => r.passed);
+        const wasVerified = ws.verifiedTree === rebased.preRebaseTree;
+        const verifiedTree = passed && (commands.length > 0 || wasVerified) ? rebased.tree : undefined;
+        if (rebased.changedBase && passed) {
+          checkpoints.push(await checkpoint(rebased.workspace, "Rebased", rebased.tree));
+        }
+        const updated = await requirements.updateRequirementWorkspace({
+          id: requirement.id,
+          isolated: true,
+          workspace: {
+            ...rebased.workspace,
+            checks,
+            verifiedTree,
+            checkpoints
+          }
+        });
+        realtimeEvents.publish({ type: "requirement.updated", requirement: updated });
+        const patch = await taskPatch(rebased.workspace, "diff");
+        return c.json({
+          ...patch,
+          conflicts: [] as string[],
+          ...(commands.length ? { results: checks } : {}),
+          requirement: updated
+        });
+      }
+
+      if (action === "discard") {
+        const patch = await taskPatch(ws, "discard", revision);
+        const updated = await requirements.updateRequirementWorkspace({
+          id: requirement.id,
+          isolated: false,
+          workspace: null
+        });
+        realtimeEvents.publish({ type: "requirement.updated", requirement: updated });
+        return c.json({ ...patch, requirement: updated });
+      }
+
+      const patch = await taskPatch(ws, "diff");
+      return c.json({ ...patch, requirement });
+    } catch (error) {
+      return c.json({ error: getErrorMessage(error) }, 409);
+    } finally {
+      if (reservedRoot) coordinator?.release("directory:" + reservedRoot);
     }
   });
 
@@ -364,6 +565,18 @@ export function registerRequirementRoutes(api: Hono, {
     const requirementId = c.req.param("id");
 
     try {
+      const existing = await requirements.getRequirement(requirementId);
+      if (existing?.workspace?.path) {
+        if (existing.status === "decomposing" || (await tasks.listTasksForRequirement(requirementId)).some(t => t.status === "running")) {
+          return c.json({ error: "Wait for running work to finish before resetting." }, 409);
+        }
+        await removeWorkspace(existing.workspace).catch(() => undefined);
+        await requirements.updateRequirementWorkspace({
+          id: requirementId,
+          isolated: Boolean(existing.isolated),
+          workspace: null
+        });
+      }
       const requirement = await requirements.updateRequirementStatus({
         errorMessage: null,
         id: requirementId,

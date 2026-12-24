@@ -10,6 +10,7 @@ import {
   getRequirementClarificationPrompt
 } from "../features/requirements/planning";
 import { RequirementDetails } from "../features/requirements/RequirementDetails";
+import { RequirementWorkspacePanel } from "../features/requirements/RequirementWorkspacePanel";
 import { getRequirementUnfinishedTaskCount, groupTasksByRequirement } from "../features/tasks";
 import type { Workbench } from "./useWorkbench";
 import { requirementControls } from "./requirementControls";
@@ -62,7 +63,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
       editedRequirementTitles, setEditedRequirementTitles, editedRequirementBodies,
       setEditedRequirementBodies, editingRequirementId, setEditingRequirementId, requirementStatus,
       autoLoopBusyRequirementIds, projectRequirements, decompositionResultByRequirementId,
-      setRequirementAcceptanceDialogRequirementId
+      setRequirementAcceptanceDialogRequirementId, setRequirements
     },
     requirementActions: {
       handleStartRequirementAutoLoop, handleStopRequirementAutoLoop, openDecompositionDialog,
@@ -273,6 +274,16 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
                     requirement={requirement}
                     linkedTasks={linkedTasks}
                     decompositionResult={decompositionResult}
+                  />
+                  <RequirementWorkspacePanel
+                    t={t}
+                    requirement={requirement}
+                    linkedTasks={linkedTasks}
+                    onUpdated={(updated) =>
+                      setRequirements((prev) =>
+                        prev.map((item) => (item.id === updated.id ? updated : item))
+                      )
+                    }
                   />
                   {canGenerateTasks && decompositionResult
                     ? renderDecompositionResultEditor(decompositionResult)

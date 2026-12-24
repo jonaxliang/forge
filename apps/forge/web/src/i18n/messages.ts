@@ -42,6 +42,7 @@ export type Messages = {
     resumeStep: string;
     retryTimeout: string;
     apply: string;
+    rebase: string;
     recheck: string;
     diff: string;
     fork: string;
@@ -62,6 +63,10 @@ export type Messages = {
     noChanges: string;
     applyToProject: string;
     applyOnlyHint: string;
+    rebase: string;
+    rebaseResolve: string;
+    rebasedClean: string;
+    rebaseConflicts: (files: string) => string;
     notRun: string;
     stoppedRun: string;
     resumeStep: string;
@@ -499,6 +504,7 @@ export type Messages = {
     saved: string;
     exportWorkflow: string;
     optionalTitle: string;
+    isolatedWorkspace: string;
     templateHint: string;
     defaultWorkflowHelp: string;
     modelRequiredHelp: string;

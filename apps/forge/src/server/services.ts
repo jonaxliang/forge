@@ -190,6 +190,10 @@ export function createServices({
     resolveWorkspacePath: async (task) => {
       if (task.execution?.workspace) return task.execution.workspace.path;
       if (task.execution?.directory) return task.execution.directory;
+      if (task.requirementId && !task.requirementId.startsWith("direct:")) {
+        const owner = await requirements.getRequirement(task.requirementId);
+        if (owner?.workspace?.path) return owner.workspace.path;
+      }
       if (!task.projectId) {
         return null;
       }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isTaskWorkflowDefinition, parseRunnableWorkflowDefinition } from "./workflow-definition.js";
 import { serializeExecutorAssignments, type ExecutorAssignment } from "./task-workflow-runner.js";
 import { isModelConfigured } from "../execution/providers.js";
+import { checkedDirectory, checkWorkspace, createTaskWorkspace } from "../workspace/task-workspace.js";
 import { type ExecutorSelection, type ExecutorResolver } from "./executors.js";
 import { type Services } from "../server/services.js";
 
@@ -17,6 +18,7 @@ export function createWorkflowStarter({
     coordinator,
     executionSettings,
     requirements,
+    realtimeEvents,
     tasks,
     workflowRuns,
     workflowFiles,
@@ -24,6 +26,34 @@ export function createWorkflowStarter({
     getExecutorAssignment,
     getProjectDefaults
   }: Services & ExecutorResolver) {
+  async function ensureRequirementWorkspace(requirementId: string) {
+    const requirement = await requirements.getRequirement(requirementId);
+    if (!requirement?.isolated) return requirement;
+    const projectDefaults = await getProjectDefaults(requirement);
+    const root = await checkedDirectory(projectDefaults?.workspacePath);
+    if (requirement.workspace?.path) {
+      await checkWorkspace(requirement.workspace, root);
+      if (requirement.workspace.applied) {
+        const reopened = await requirements.updateRequirementWorkspace({
+          id: requirement.id,
+          isolated: true,
+          workspace: { ...requirement.workspace, applied: false, verifiedTree: undefined }
+        });
+        realtimeEvents.publish({ type: "requirement.updated", requirement: reopened });
+        return reopened;
+      }
+      return requirement;
+    }
+    const created = await createTaskWorkspace(root, "snapshot", "req-");
+    const updated = await requirements.updateRequirementWorkspace({
+      id: requirement.id,
+      isolated: true,
+      workspace: created
+    });
+    realtimeEvents.publish({ type: "requirement.updated", requirement: updated });
+    return updated;
+  }
+
   async function start(input: {
     deferModelExecution?: boolean;
     nodeExecutorAssignments?: Array<z.infer<typeof nodeExecutorAssignmentSchema>>;
@@ -39,6 +69,9 @@ export function createWorkflowStarter({
     }
 
     const owner = await requirements.getRequirement(input.task.requirementId);
+    if (owner?.isolated) {
+      await ensureRequirementWorkspace(owner.id);
+    }
     if (workflowFile.projectId && workflowFile.projectId !== input.task.projectId) {
       throw new Error("Workflow does not match the project");
     }
@@ -167,7 +200,7 @@ export function createWorkflowStarter({
       coordinator.leave(key, (await tasks.getTask(input.task.id))?.status === "running");
     }
   }
-  return { startTaskWorkflowExecution };
+  return { ensureRequirementWorkspace, startTaskWorkflowExecution };
 }
 
 export type WorkflowStarter = ReturnType<typeof createWorkflowStarter>;

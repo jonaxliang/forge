@@ -13,6 +13,7 @@ import type {
 } from "../contracts.js";
 import {
   normalizeDecompositionItems,
+  serializeRequirementWorkspace,
   toRequirement,
   toDecompositionResult
 } from "../mappers/requirement-record.js";
@@ -38,12 +39,18 @@ export function createRequirementRepository(
         throw new Error(`Requirement already exists: ${title}`);
       }
 
+      const workspaceJson = serializeRequirementWorkspace({
+        isolated: input.isolated,
+        workspace: input.workspace
+      });
       const requirement: Requirement = {
         id: `req_${randomUUID()}`,
         projectId,
         title,
         body: input.body.trim(),
         ...(input.workflowMode ? { workflowMode: input.workflowMode } : {}),
+        ...(input.isolated || input.workspace ? { isolated: true } : {}),
+        ...(input.workspace ? { workspace: input.workspace } : {}),
         workflowFileId: input.workflowFileId,
         status: "init",
         autoLoop: Boolean(input.autoLoop),
@@ -60,7 +67,8 @@ export function createRequirementRepository(
         .insert(requirements)
         .values({
           ...requirement,
-          autoLoop: requirement.autoLoop ? 1 : 0
+          autoLoop: requirement.autoLoop ? 1 : 0,
+          workspaceJson
         })
         .run();
 
@@ -246,6 +254,43 @@ export function createRequirementRepository(
         .set({
           autoLoop: updated.autoLoop,
           loopStatus: updated.loopStatus,
+          updatedAt
+        })
+        .where(eq(requirements.id, input.id))
+        .run();
+
+      return toRequirement(updated);
+    },
+
+    async updateRequirementWorkspace(input) {
+      const row = await db
+        .select()
+        .from(requirements)
+        .where(and(eq(requirements.id, input.id), isNull(requirements.deletedAt)))
+        .get();
+
+      if (!row) {
+        throw new Error(`Requirement not found: ${input.id}`);
+      }
+
+      const current = toRequirement(row);
+      const nextWorkspace = input.workspace === undefined ? current.workspace : (input.workspace ?? undefined);
+      const nextIsolated = input.isolated === undefined ? Boolean(current.isolated || nextWorkspace) : input.isolated;
+      const workspaceJson = serializeRequirementWorkspace({
+        isolated: nextIsolated,
+        workspace: nextWorkspace
+      });
+      const updatedAt = nextTimestamp(row.updatedAt);
+      const updated = {
+        ...row,
+        workspaceJson,
+        updatedAt
+      };
+
+      await db
+        .update(requirements)
+        .set({
+          workspaceJson,
           updatedAt
         })
         .where(eq(requirements.id, input.id))

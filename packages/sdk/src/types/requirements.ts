@@ -17,12 +17,24 @@ export type RequirementStatus =
   | "tasks_generated"
   | "completed";
 
+export type RequirementWorkspace = {
+  root: string;
+  path: string;
+  base: string;
+  applied?: boolean;
+  verifiedTree?: string;
+  checks?: { command: string; passed: boolean; stdout: string; stderr: string }[];
+  checkpoints?: { commit: string; createdAt: string; label: string }[];
+};
+
 export type Requirement = {
   id: string;
   projectId: string | null;
   title: string;
   body: string;
   workflowMode?: "dynamic" | "predefined";
+  isolated?: boolean;
+  workspace?: RequirementWorkspace;
   workflowFileId: string;
   status: RequirementStatus;
   autoLoop?: boolean;
@@ -61,6 +73,7 @@ export type CreateRequirementRequest = {
   title: string;
   body: string;
   workflowMode?: "dynamic" | "predefined";
+  isolated?: boolean;
   workflowSource?: string;
   workflowFileId?: string;
   autoLoop?: boolean;

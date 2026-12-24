@@ -14,6 +14,7 @@ import {
   checkedDirectory,
   checkWorkspace,
   createTaskWorkspace,
+  rebaseWorkspace,
   taskPatch,
   checkpoint,
   restoreCheckpoint,
@@ -76,7 +77,7 @@ export function registerDirectTaskRoutes(api: Hono, {
 
   api.post("/tasks/:id/workspace", async (c) => {
     const input = z.object({
-      action: z.enum(["diff", "apply", "discard", "verify", "clear", "restore", "fork"]),
+      action: z.enum(["diff", "apply", "discard", "verify", "clear", "restore", "fork", "rebase"]),
       checkpoint: z.string().optional(),
       title: z.string().trim().min(1).optional(),
       revision: z.string().optional()
@@ -127,6 +128,69 @@ export function registerDirectTaskRoutes(api: Hono, {
         return c.json({ results, task: await tasks.getTask(task.id) });
       }
       if (!ws) throw new Error("No isolated workspace.");
+      if (action === "rebase") {
+        if (["analysis", "plan"].includes(task.execution.strategy)) throw new Error("Read-only task.");
+        const rebased = await rebaseWorkspace(ws);
+        const checkpoints = [
+          ...(task.execution.checkpoints ?? []),
+          ...(rebased.backup ? [rebased.backup] : [])
+        ];
+        if (rebased.conflicts.length > 0) {
+          const patch = await taskPatch(rebased.workspace, "diff");
+          let updated = await tasks.updateTask({
+            id: task.id,
+            execution: {
+              ...task.execution,
+              checks: undefined,
+              verifiedTree: undefined,
+              checkpoints,
+              workspace: rebased.workspace
+            }
+          });
+          if (["pending_acceptance", "completed"].includes(updated.status)) {
+            updated = await tasks.updateTaskStatus({ id: task.id, status: "failed" });
+          }
+          return c.json({ ...patch, conflicts: rebased.conflicts, task: updated });
+        }
+
+        const commands = task.verifyCommands ?? [];
+        const results = commands.length
+          ? await (verifyCommandRunner ?? runVerifyCommands)({ cwd: rebased.workspace.path, commands })
+          : [];
+        if (results.length !== commands.length || results.some((result, i) => result.command !== commands[i])) {
+          throw new Error("Missing or mismatched verification result");
+        }
+        const checks = commands.length
+          ? results.map(({ command, passed, stdout, stderr }) => ({
+              command, passed, stdout: stdout.slice(-8000), stderr: stderr.slice(-8000)
+            }))
+          : task.execution.checks;
+        const postVerifyTree = await workspaceTree(rebased.workspace.path);
+        if (postVerifyTree !== rebased.tree) {
+          throw new Error("Files changed during verification.");
+        }
+        const passed = results.every(r => r.passed);
+        const wasVerified = task.execution.verifiedTree === rebased.preRebaseTree;
+        const verifiedTree = passed && (commands.length > 0 || wasVerified) ? rebased.tree : undefined;
+        if (rebased.changedBase && passed) {
+          checkpoints.push(await checkpoint(rebased.workspace, "Rebased", rebased.tree));
+        }
+        let updated = await tasks.updateTask({
+          id: task.id,
+          execution: {
+            ...task.execution,
+            checks,
+            verifiedTree,
+            checkpoints,
+            workspace: rebased.workspace
+          }
+        });
+        if (!passed && ["pending_acceptance", "completed"].includes(updated.status)) {
+          updated = await tasks.updateTaskStatus({ id: task.id, status: "failed" });
+        }
+        const patch = await taskPatch(rebased.workspace, "diff");
+        return c.json({ ...patch, conflicts: [] as string[], ...(commands.length ? { results: checks } : {}), task: updated });
+      }
       if (action === "fork") {
         const point = await checkpoint(ws, "Fork");
         const copy = await createTaskWorkspace(ws.root, point.commit);

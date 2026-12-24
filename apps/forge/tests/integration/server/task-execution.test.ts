@@ -712,4 +712,94 @@ describe("Direct task execution", () => {
       await rm(root, { recursive: true, force: true });
     }
   }, 30000);
+
+  it("rebases an isolated task onto updated project files, re-verifies, and materializes conflicts with a restore point", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "forge-rebase-")));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    await writeFile(join(root, "shared.txt"), "one\ntwo\nthree\nfour\n");
+    await writeFile(join(root, "conflict.txt"), "base\n");
+    git("add", ".");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base");
+
+    let resolvedByAgent = false;
+    const app = createApp({
+      verifyCommandRunner: async ({ cwd, commands }) => commands.map(command => ({
+        command,
+        durationMs: 5,
+        exitCode: 0,
+        passed: Boolean(cwd),
+        stderr: "",
+        stdout: "ok"
+      })),
+      taskWorkflowNodeExecutor: async ({ workspacePath }) => {
+        if (!resolvedByAgent) {
+          await writeFile(join(workspacePath!, "shared.txt"), "one\ntwo\nthree\ntask-four\n");
+          await writeFile(join(workspacePath!, "conflict.txt"), "task-side\n");
+          return "initial work";
+        }
+        const raw = await readFile(join(workspacePath!, "conflict.txt"), "utf8");
+        expect(raw).toContain("<<<<<<<");
+        await writeFile(join(workspacePath!, "conflict.txt"), "merged-both\n");
+        return "resolved conflict";
+      }
+    });
+
+    try {
+      const task = await setup(app, {
+        title: "Isolated rebase task",
+        body: "Update shared and conflict",
+        isolated: true,
+        verifyCommands: ["pnpm test"]
+      }, root);
+      const finish = () => vi.waitFor(
+        async () => expect((await task.runs()).at(-1)?.workflowRun.status).toBe("succeeded"),
+        { timeout: 20000 }
+      );
+
+      expect((await task.run()).status).toBe(201);
+      await finish();
+
+      // Diverge root cleanly on shared.txt and conflictingly on conflict.txt
+      await writeFile(join(root, "shared.txt"), "local-one\ntwo\nthree\nfour\n");
+      await writeFile(join(root, "conflict.txt"), "local-side\n");
+      git("add", ".");
+      git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "upstream");
+
+      const conflictedBody = await task.action("rebase");
+      expect(conflictedBody.conflicts).toEqual(["conflict.txt"]);
+      expect(conflictedBody.task.status).toBe("failed");
+      expect(conflictedBody.task.execution.verifiedTree).toBeUndefined();
+      expect(conflictedBody.task.execution.checkpoints.some((pt: { label: string }) => pt.label === "Before rebase")).toBe(true);
+
+      // Non-conflicting file merged both local-one and task-four inside worktree!
+      const wsPath = conflictedBody.task.execution.workspace.path as string;
+      expect(await readFile(join(wsPath, "shared.txt"), "utf8")).toBe("local-one\ntwo\nthree\ntask-four\n");
+
+      // Follow-up agent run resolves conflict markers in-place and re-verifies
+      resolvedByAgent = true;
+      expect((await task.run({ feedback: "Resolve conflict.txt" })).status).toBe(201);
+      await finish();
+
+      // Also test clean rebase when root has uncommitted non-conflicting change
+      await writeFile(join(root, "extra.txt"), "uncommitted\n");
+      const cleanRebaseBody = await task.action("rebase");
+      expect(cleanRebaseBody.conflicts).toEqual([]);
+      expect(cleanRebaseBody.task.status).toBe("pending_acceptance");
+      expect(cleanRebaseBody.task.execution.verifiedTree).toBeTruthy();
+      expect(await readFile(join(wsPath, "extra.txt"), "utf8")).toBe("uncommitted\n");
+
+      // Now apply succeeds cleanly without conflicts!
+      const applied = await task.action("apply", { revision: cleanRebaseBody.revision });
+      expect(applied.task.execution.workspace.applied).toBe(true);
+      expect(await readFile(join(root, "shared.txt"), "utf8")).toBe("local-one\ntwo\nthree\ntask-four\n");
+      expect(await readFile(join(root, "conflict.txt"), "utf8")).toBe("merged-both\n");
+      expect(await readFile(join(root, "extra.txt"), "utf8")).toBe("uncommitted\n");
+
+      const diffAfter = await task.action("diff");
+      await task.action("discard", { revision: diffAfter.revision });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30000);
 });
