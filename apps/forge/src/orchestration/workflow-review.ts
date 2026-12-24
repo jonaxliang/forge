@@ -44,6 +44,14 @@ export function createReviewActions({ tasks, workflowRuns }: Pick<TaskWorkflowRu
       currentNodeRuns,
       targetNodeRun.nodeId
     );
+    if (input.workflowRun.hasDirectPlan) {
+      const failed = input.workflow.nodes.find(node => node.id === targetNodeRun.nodeId);
+      if (!failed?.instruction || currentNodeRuns.some(node =>
+        retryNodeIds.has(node.nodeId) && node.status === "succeeded")) {
+        throw new Error("Workflow Run is no longer retryable");
+      }
+      failed.instruction.text += "\n\nRetry this step only. Inspect existing work first. Preserve completed steps and do not repeat external side effects.";
+    }
     retryNodeIds.add(targetNodeRun.nodeId);
 
     for (const nodeRun of currentNodeRuns) {

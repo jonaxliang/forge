@@ -154,11 +154,13 @@ export function initializeSqliteSchema(db: BetterSQLite3Database, sqlite: Databa
       task_id TEXT NOT NULL,
       workflow_file_id TEXT NOT NULL,
       executor_assignments TEXT NOT NULL DEFAULT '{}',
+      direct_plan TEXT,
       status TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `);
+  ensureSqliteColumn(db, "workflow_runs", "direct_plan", "TEXT");
   ensureSqliteColumn(
     db,
     "workflow_runs",

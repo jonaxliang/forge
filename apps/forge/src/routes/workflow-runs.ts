@@ -5,6 +5,7 @@ import { getErrorMessage } from "../shared/errors.js";
 import { parseRunnableWorkflowDefinition } from "../orchestration/workflow-definition.js";
 import { type ExecutorResolver } from "../orchestration/executors.js";
 import { type Services } from "../server/services.js";
+import type { registerDirectTaskRoutes } from "./direct-task.js";
 import { nodeExecutorAssignmentSchema, type WorkflowStarter } from "../orchestration/workflow-start.js";
 
 const reviewNodeRunSchema = z.object({
@@ -22,7 +23,7 @@ export function registerWorkflowRunRoutes(api: Hono, {
     taskWorkflowRunner,
     resolveWorkflowRunExecutorAssignments,
     startTaskWorkflowExecution
-  }: Services & ExecutorResolver & WorkflowStarter) {
+  }: Services & ExecutorResolver & WorkflowStarter, retryDirectNode: ReturnType<typeof registerDirectTaskRoutes>) {
   api.post("/tasks/:id/workflow-runs", async (c) => {
     const payload = z
       .object({
@@ -87,6 +88,11 @@ export function registerWorkflowRunRoutes(api: Hono, {
 
       if (!workflowRun || workflowRun.taskId !== task.id) {
         return c.json({ error: "Workflow Run not found" }, 404);
+      }
+
+      if (!review && workflowRun.workflowFileId === "direct-task") {
+        const nodeRuns = await retryDirectNode(task, workflowRun, c.req.param("nodeRunId")!);
+        return c.json({ nodeRuns, task: await tasks.getTask(task.id), workflowRun: await workflowRuns.getWorkflowRun(workflowRun.id) });
       }
 
       const workflowFile = await workflowFiles.getWorkflowFileMetadata(

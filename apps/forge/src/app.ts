@@ -85,8 +85,8 @@ export function createApp(options: AppDependencies = {}) {
   registerRequirementRoutes(api, loop);
   registerTaskReadRoutes(api, tasks, workflowRuns, requirements);
   registerTaskRoutes(api, resolved);
-  registerDirectTaskRoutes(api, resolved);
-  registerWorkflowRunRoutes(api, workflows);
+  const retryDirectNode = registerDirectTaskRoutes(api, resolved);
+  registerWorkflowRunRoutes(api, workflows, retryDirectNode);
 
   app.route("/api", api);
   app.all("/api/*", (c) => c.json({ error: "API route not found" }, 404));

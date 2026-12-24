@@ -39,8 +39,10 @@ In the manual flow, a successful run leaves the task awaiting confirmation.
 Direct edits already affect the project directory. For isolated work, choose **View file changes**
 or select **Apply to project and complete** in the task header to review and apply the patch before completing the task.
 **Mark complete only** leaves the patch in the isolated directory. Use **Apply to project** in the header to apply it later.
-After a timeout, **Check changes and retry** starts a new run and asks the agent to inspect existing work.
-Multi-step tasks restart at step one. Check for side effects before retrying.
+For a failed sequential task with a saved plan, **Resume failed step** keeps successful steps and
+retries the failed step in the same run, with the original checks and remaining budget.
+Check for side effects before retrying. **Restart from beginning** starts a new run.
+For runs without a saved plan, **Check changes and retry** starts a new run after a timeout.
 Applying a patch does not commit it. Requirement acceptance remains a separate decision.
 For saved requirements, choose **Start requirement** to preview a plan by default or select immediate execution.
 **Confirm and run** saves your plan edits first. If saving fails, the drafts stay open and execution waits.

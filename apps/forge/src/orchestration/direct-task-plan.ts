@@ -1,9 +1,32 @@
-import type { WorkflowFile } from "@forge/core";
+import { workflowFileSchema, type WorkflowFile } from "@forge/core";
+import { createHash } from "node:crypto";
+import { z } from "zod";
 import type { Task, TaskCollaborationMode, TaskCollaborator } from "@forge/db";
 import type { ExecutorAssignment } from "./task-workflow-runner.js";
 import type { routeSmartTeam } from "./collaboration.js";
 import { contextChars, excerpt } from "../execution/context-budget.js";
 import { workContext } from "./task-findings.js";
+
+function taskRevision(task: Task, directory?: string | null) {
+  return createHash("sha256").update(JSON.stringify([
+    task.projectId, task.title, task.body, task.collaborationMode, task.collaborators,
+    task.executorType, task.localCliPreset, task.verifyCommands, task.execution?.strategy,
+    task.execution?.decisions, task.execution?.directory, task.execution?.workspace, directory
+  ])).digest("hex");
+}
+
+export function saveDirectPlan(task: Task, workflow: WorkflowFile, directory?: string | null) {
+  if (workflow.nodes.length < 2 || workflow.nodes.some((node, index) =>
+    node.type.startsWith("development-") || (index > 0 &&
+      (node.dependsOn.length !== 1 || node.dependsOn[0] !== workflow.nodes[index - 1]?.id)))) return;
+  return JSON.stringify({ revision: taskRevision(task, directory), workflow });
+}
+
+export function restoreDirectPlan(task: Task, plan: string, directory?: string | null) {
+  const saved = z.object({ revision: z.string(), workflow: workflowFileSchema }).parse(JSON.parse(plan));
+  if (saved.revision !== taskRevision(task, directory)) throw new Error("Task configuration changed. Start a new run.");
+  return saved.workflow;
+}
 
 export type DirectChatHistoryTurn = {
   user: string;

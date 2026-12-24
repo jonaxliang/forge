@@ -1,15 +1,18 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import type {
   CreateNodeRunInput, CreateWorkflowRunInput, WorkflowRunRepository, WorkflowRun, NodeRun
 } from "../contracts.js";
-import { executionSettings, workflowRuns, tasks, nodeRuns, type WorkflowRunRow } from "../schema/index.js";
+import { executionSettings, workflowRuns, tasks, nodeRuns } from "../schema/index.js";
 import { initializeSqliteSchema } from "../migrations/sqlite.js";
 import { toTask } from "../mappers/task-record.js";
 import { nextTimestamp } from "../timestamp.js";
-import { toWorkflowRun, toNodeRun } from "../mappers/workflow-run-record.js";
+import { toWorkflowRun, toNodeRun, type WorkflowRunRecord } from "../mappers/workflow-run-record.js";
+
+const { directPlan, ...runFields } = getTableColumns(workflowRuns);
+const runColumns = { ...runFields, hasDirectPlan: sql<number>`${directPlan} IS NOT NULL` };
 
 const localCliPresetNames: Record<string, string> = {
   claude: "Claude Code",
@@ -84,7 +87,7 @@ export function createWorkflowRunRepository(
   const db = drizzle(sqlite);
   initializeSqliteSchema(db, sqlite);
 
-  function withNodes(rows: WorkflowRunRow[]) {
+  function withNodes(rows: WorkflowRunRecord[]) {
     if (!rows.length) return [];
     const grouped = new Map<string, NodeRun[]>();
     const ids = JSON.stringify(rows.map((row) => row.id));
@@ -118,11 +121,12 @@ export function createWorkflowRunRepository(
       .insert(workflowRuns)
       .values({
         ...workflowRun,
+        directPlan: input.directPlan,
         executorAssignments: JSON.stringify(workflowRun.executorAssignments)
       })
       .run();
 
-    return workflowRun;
+    return input.directPlan ? { ...workflowRun, hasDirectPlan: true } : workflowRun;
   }
 
   function insertNodeRun(input: CreateNodeRunInput) {
@@ -174,13 +178,18 @@ export function createWorkflowRunRepository(
   }
 
   return {
+    async getDirectPlan(id) {
+      return db.select({ plan: workflowRuns.directPlan }).from(workflowRuns)
+        .where(eq(workflowRuns.id, id)).get()?.plan ?? null;
+    },
+
     async getWorkflowRun(id) {
-      const row = db.select().from(workflowRuns).where(eq(workflowRuns.id, id)).get();
+      const row = db.select(runColumns).from(workflowRuns).where(eq(workflowRuns.id, id)).get();
       return row ? toWorkflowRun(row) : null;
     },
 
     async listWorkflowRunsWithNodes(taskId) {
-      return sqlite.transaction(() => withNodes(db.select().from(workflowRuns)
+      return sqlite.transaction(() => withNodes(db.select(runColumns).from(workflowRuns)
         .where(eq(workflowRuns.taskId, taskId))
         .orderBy(asc(workflowRuns.createdAt), sql`rowid`).all()))();
     },
@@ -344,7 +353,7 @@ export function createWorkflowRunRepository(
       if (!taskIds.length) return [];
       const ids = JSON.stringify(taskIds);
       // A failed rerun must not hide the last successful output used by dependents.
-      return sqlite.transaction(() => withNodes(db.select().from(workflowRuns)
+      return sqlite.transaction(() => withNodes(db.select(runColumns).from(workflowRuns)
         .where(sql`rowid IN (
           SELECT (SELECT rowid FROM workflow_runs WHERE task_id = requested.value
                   ORDER BY created_at DESC, rowid DESC LIMIT 1) FROM json_each(${ids}) requested
@@ -357,7 +366,7 @@ export function createWorkflowRunRepository(
 
     async cancelWorkflowRun({ taskId, workflowRunId }) {
       return sqlite.transaction(() => {
-        const run = db.select().from(workflowRuns).where(eq(workflowRuns.taskId, taskId))
+        const run = db.select(runColumns).from(workflowRuns).where(eq(workflowRuns.taskId, taskId))
           .orderBy(desc(workflowRuns.createdAt), sql`rowid DESC`).get();
         if (run?.id !== workflowRunId || run.status !== "running") return null;
         const task = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
@@ -370,7 +379,7 @@ export function createWorkflowRunRepository(
         const now = nextTimestamp(latestNode && latestNode > run.updatedAt ? latestNode : run.updatedAt);
         const cancelled = db.update(workflowRuns)
           .set({ status: "cancelled", updatedAt: now })
-          .where(eq(workflowRuns.id, workflowRunId)).returning().get();
+          .where(eq(workflowRuns.id, workflowRunId)).returning(runColumns).get();
         db.update(nodeRuns).set({
           status: "skipped", errorMessage: "Cancelled by user", finishedAt: now, updatedAt: now
         }).where(and(eq(nodeRuns.workflowRunId, workflowRunId),
@@ -406,7 +415,7 @@ export function createWorkflowRunRepository(
     },
 
     async listWorkflowRuns(taskId) {
-      const query = db.select().from(workflowRuns);
+      const query = db.select(runColumns).from(workflowRuns);
       const rows = taskId
         ? await query.where(eq(workflowRuns.taskId, taskId)).orderBy(asc(workflowRuns.createdAt), sql`rowid`)
         : await query.orderBy(asc(workflowRuns.createdAt), sql`rowid`);
@@ -426,7 +435,7 @@ export function createWorkflowRunRepository(
 
     async updateWorkflowRunStatus(input) {
       const row = db
-        .select()
+        .select(runColumns)
         .from(workflowRuns)
         .where(eq(workflowRuns.id, input.id))
         .get();

@@ -78,6 +78,7 @@ export function createRealtimeWorkflowRunRepository(
 ): WorkflowRunRepository {
   return {
     getWorkflowRun: (id) => repository.getWorkflowRun(id),
+    getDirectPlan: id => repository.getDirectPlan(id),
     listDeliveryMetrics: ids => repository.listDeliveryMetrics(ids),
     listNodeUsage: (since) => repository.listNodeUsage(since),
     listLatestWorkflowRuns: (ids) => repository.listLatestWorkflowRuns(ids),

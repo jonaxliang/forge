@@ -1,11 +1,11 @@
 import { classifyRequest, getLocalCliPreset, isCheckedAdjustment, planWorkflowDag, parseTaskImages, taskImageLimit } from "@forge/core";
-import { type TaskCollaborationMode, type WorkflowFileMetadata } from "@forge/db";
+import { type Task, type TaskCollaborationMode, type WorkflowFileMetadata, type WorkflowRun } from "@forge/db";
 import { type Hono } from "hono";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { getErrorMessage } from "../shared/errors.js";
-import { type ExecutorAssignment } from "../orchestration/task-workflow-runner.js";
+import { readExecutorAssignments, type ExecutorAssignment } from "../orchestration/task-workflow-runner.js";
 import { runVerifyCommands } from "../execution/verify-runner.js";
 import { capturePreview, previewDir } from "../workspace/task-preview.js";
 import {
@@ -19,7 +19,7 @@ import {
   workspaceTree,
   gitTreeIfAvailable
 } from "../workspace/task-workspace.js";
-import { buildDirectTaskWorkflowPlan, type DirectChatHistoryTurn } from "../orchestration/direct-task-plan.js";
+import { buildDirectTaskWorkflowPlan, restoreDirectPlan, saveDirectPlan, type DirectChatHistoryTurn } from "../orchestration/direct-task-plan.js";
 import { resolveSettingsForExecutor, isModelConfigured } from "../execution/providers.js";
 import { readOnlyArgs } from "../execution/workflow-executor.js";
 import { runDirectTaskSchema } from "./task-inputs.js";
@@ -467,6 +467,9 @@ export function registerDirectTaskRoutes(api: Hono, {
         execution.smartReview = base ? { base, commands: verifyCommands } : undefined;
       }
       const { workflowRun, nodeRuns: createdNodeRuns } = await workflowRuns.createWorkflowRunWithNodes({
+        directPlan: saveDirectPlan({
+          ...task, execution, verifyCommands: phase && !readOnly ? verifyCommands : task.verifyCommands
+        }, directWorkflow, projectDefaults?.workspacePath),
         executorAssignments,
         taskId: task.id,
         workflowFileId: syntheticWorkflowFile.id,
@@ -517,4 +520,48 @@ export function registerDirectTaskRoutes(api: Hono, {
       if (starting) startingTasks.delete(starting);
     }
   });
+
+  return async function retryDirectNode(task: Task, workflowRun: WorkflowRun, nodeRunId: string) {
+    if (startingTasks.has(task.id)) throw new Error("Task already starting.");
+    startingTasks.add(task.id);
+    let reservedRoot: string | undefined;
+    try {
+      const execution = task.execution;
+      if (task.mode !== "direct" || task.status !== "failed" || !execution || execution.pending.length ||
+          workflowRun.status !== "failed") throw new Error("Workflow Run is no longer retryable");
+      const plan = await workflowRuns.getDirectPlan(workflowRun.id);
+      if (!plan) throw new Error("No saved execution plan. Start a new run.");
+      const directory = (await getProjectDefaults(task))?.workspacePath;
+      const workflow = restoreDirectPlan(task, plan, directory);
+      const settings = await executionSettings.getExecutionSettings();
+      const executorAssignments = readExecutorAssignments(workflowRun);
+      if (workflow.nodes.some(node => !executorAssignments[node.id]) ||
+          (workflow.nodes.some(node => node.exit.review === "model") && !resolvedExitEvaluator)) {
+        throw new Error("Saved executors or review unavailable.");
+      }
+      for (const executor of Object.values(executorAssignments)) {
+        const effective = resolveSettingsForExecutor(settings, executor);
+        if (executor.executorType === "model-api" && !isModelConfigured(effective)) {
+          throw new Error("Configure a Local CLI or Model API key in Settings before running tasks");
+        }
+      }
+      if (execution.workspace) await checkWorkspace(execution.workspace, directory);
+      else if (execution.directory) {
+        const root = await checkedDirectory(directory);
+        if (root !== execution.directory) throw new Error("Task workspace no longer matches this project.");
+        await reserveDirectory(root);
+        reservedRoot = root;
+      }
+      const workflowFile: WorkflowFileMetadata = {
+        id: workflowRun.workflowFileId, createdAt: workflowRun.createdAt, name: workflow.name,
+        nodeCount: workflow.nodes.length, templateType: "builtin", definition: JSON.stringify(workflow)
+      };
+      return await taskWorkflowRunner.retryFailedNodeRun({
+        task, workflowRun, nodeRunId, workflow, workflowFile, settings, executorAssignments, deferModelExecution: true
+      });
+    } finally {
+      startingTasks.delete(task.id);
+      if (reservedRoot) releaseDirectory(reservedRoot);
+    }
+  };
 }

@@ -2,11 +2,14 @@ import type { NodeRunStatus, WorkflowRunStatus } from "../domain.js";
 import type { WorkflowRun, NodeRun, NodeRunTraceItem } from "../contracts.js";
 import { type WorkflowRunRow, type NodeRunRow } from "../schema/index.js";
 
-export function toWorkflowRun(row: WorkflowRunRow): WorkflowRun {
+export type WorkflowRunRecord = Omit<WorkflowRunRow, "directPlan"> & { hasDirectPlan: number };
+
+export function toWorkflowRun(row: WorkflowRunRecord): WorkflowRun {
   return {
     id: row.id,
     taskId: row.taskId,
     workflowFileId: row.workflowFileId,
+    ...(row.hasDirectPlan ? { hasDirectPlan: true } : {}),
     executorAssignments: JSON.parse(row.executorAssignments || "{}") as Record<
       string,
       unknown

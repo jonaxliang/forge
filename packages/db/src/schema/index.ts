@@ -180,6 +180,7 @@ export const workflowRuns = sqliteTable("workflow_runs", {
   taskId: text("task_id").notNull(),
   workflowFileId: text("workflow_file_id").notNull(),
   executorAssignments: text("executor_assignments").notNull(),
+  directPlan: text("direct_plan"),
   status: text("status").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull()

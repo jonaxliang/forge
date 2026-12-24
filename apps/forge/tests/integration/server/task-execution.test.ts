@@ -30,6 +30,53 @@ async function setup(app: ReturnType<typeof createApp>, options = {}, workspaceP
 }
 
 describe("Direct task execution", () => {
+  it("retries a failed handoff in the original run without replaying success or dropping checks", async ({ onTestFinished }) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "forge-resume-")));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root });
+    git("init", "-q");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "base");
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const calls: string[] = [];
+    const verify = vi.fn(async () => [{ command: "check", durationMs: 1, passed: true, exitCode: 0, stdout: "", stderr: "" }]);
+    const app = createApp({ verifyCommandRunner: verify, taskWorkflowNodeExecutor: async ({ node, nodeRuns, executor, workspacePath }) => {
+      calls.push(node.id);
+      expect(executor?.localCliPreset).toBe("dsh");
+      if (node.id === "step-1") await writeFile(join(workspacePath!, "first.txt"), "saved");
+      if (calls.length === 2) throw new Error("Interrupted");
+      if (node.id === "step-2") {
+        expect(nodeRuns[0]?.output).toBe("first result");
+        expect(node.instruction?.text).toContain("Review toolbar");
+        expect(node.instruction?.text).toContain("Retry this step only");
+        expect(await readFile(join(workspacePath!, "first.txt"), "utf8")).toBe("saved");
+      }
+      return node.id === "step-1" ? "first result" : "done";
+    } });
+    const task = await setup(app, { collaborationMode: "sequential", strategy: "quick", isolated: true,
+      collaborators: ["Draft", "Review", "Finish"].map(role => ({ role, executorType: "local-cli", localCliPreset: "dsh" }))
+    }, root);
+    const response = await task.run({ feedback: "Review toolbar", verifyCommands: ["check"], maxRetries: 0 });
+    expect(response.status).toBe(201);
+    const { workflowRun, nodeRuns, task: started } = await response.json();
+    onTestFinished(() => rm(started.execution.workspace.path, { recursive: true, force: true }));
+    expect(workflowRun.hasDirectPlan).toBe(true);
+    expect(workflowRun).not.toHaveProperty("directPlan");
+    const retry = (index: number) => app.request(task.path + "/workflow-runs/" + workflowRun.id +
+      "/node-runs/" + nodeRuns[index].id + "/retry", { method: "POST" });
+    await vi.waitFor(async () => expect((await task.runs())[0].workflowRun.status).toBe("failed"), { timeout: 10000 });
+    expect((await retry(0)).status).toBe(400);
+    const edit = (body: string) => app.request(task.path, { method: "PATCH", body: JSON.stringify({ body }) });
+    expect((await edit("Changed scope")).status).toBe(200);
+    expect(await (await retry(1)).text()).toContain("Task configuration changed");
+    expect((await edit(started.body)).status).toBe(200);
+    const result = await retry(1);
+    expect(result.status, await result.text()).toBe(200);
+    await vi.waitFor(async () => expect((await task.runs())[0].workflowRun.status).toBe("succeeded"), { timeout: 10000 });
+    expect(await task.runs()).toHaveLength(1);
+    expect(calls).toEqual(["step-1", "step-2", "step-2", "step-3"]);
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect((await retry(1)).status).toBe(400);
+  }, 30000);
+
   it.for(["exact", "extra", "retry", "manual", "unknown", "wrong", "no-check"])(
     "reviews a checked numeric edit only with insufficient first-pass evidence or an explicit gate (%s)",
     async (scenario, { onTestFinished }) => {

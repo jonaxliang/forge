@@ -53,6 +53,7 @@ export type NodeStatus =
 export type WorkflowRunStatus = "running" | "succeeded" | "failed" | "cancelled";
 
 export type WorkflowRun = {
+  hasDirectPlan?: boolean;
   id: string;
   taskId: string;
   workflowFileId: string;

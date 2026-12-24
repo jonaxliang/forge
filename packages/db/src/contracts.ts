@@ -609,6 +609,7 @@ export type TaskRepository = {
 };
 
 export type WorkflowRun = {
+  hasDirectPlan?: boolean;
   id: string;
   taskId: string;
   workflowFileId: string;
@@ -651,6 +652,7 @@ export type NodeRun = {
 };
 
 export type CreateWorkflowRunInput = {
+  directPlan?: string;
   executorAssignments?: Record<string, unknown>;
   taskId: string;
   workflowFileId: string;
@@ -699,6 +701,7 @@ export type WorkflowRunRepository = {
     taskId: string; at: string; total: number; model?: string;
   }>>;
   listWorkflowRunsWithNodes(taskId: string): Promise<WorkflowRunWithNodes[]>;
+  getDirectPlan(runId: string): Promise<string | null>;
   createWorkflowRun(input: CreateWorkflowRunInput): Promise<WorkflowRun>;
   createWorkflowRunWithNodes(input: CreateWorkflowRunInput & {
     nodes: Omit<CreateNodeRunInput, "workflowRunId">[];

@@ -5,7 +5,7 @@ import { getMessages } from "../../i18n";
 import {
   AcceptanceReviewRequired, taskWorkspaceAction, type AcceptanceReview,
   acceptTask, cancelTaskWorkflowRun, deleteDirectTask, getProjectGitStatus,
-  listTaskWorkflowRuns, runDirectTask, submitTaskFeedback, updateDirectTask, type RunDirectTaskRequest,
+  listTaskWorkflowRuns, retryTaskWorkflowNodeRun, runDirectTask, submitTaskFeedback, updateDirectTask, type RunDirectTaskRequest,
   type DetectedLocalCli, type ExecutionSettings, type Project, type ProjectGitStatus,
   type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
@@ -321,6 +321,20 @@ export function TaskModeWorkspace({
     }
   }
 
+  async function resumeTask(task: Task, runId: string, nodeId: string) {
+    setTaskBusy(task.id, true);
+    setNotice(null);
+    try {
+      const resumed = await retryTaskWorkflowNodeRun(task.id, runId, nodeId);
+      onTaskUpdated(resumed.task);
+      onWorkflowRunsUpdated(task.id, [{ workflowRun: resumed.workflowRun, nodeRuns: resumed.nodeRuns }]);
+    } catch (error) {
+      setNotice({ tone: "danger", text: userError(error, locale) });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
+  }
+
   async function handleAcceptTask(task: Task, revision?: string) {
     setTaskBusy(task.id, true);
     setNotice(null);
@@ -574,6 +588,7 @@ export function TaskModeWorkspace({
                   <TaskReview key={selectedTask.id + latestRun?.workflowRun.id} task={selectedTask} run={latestRun} isZh={isZh}
                     projectShortId={project?.shortId}
                     parentNumber={tasks.find(task => task.id === selectedTask.execution?.parentId)?.taskNumber}
+                    onResume={resumeTask}
                     onFork={fork => { onTaskCreated(fork); handleSelectTaskThread(fork.id); }}
                     busy={busyTaskIds.has(selectedTask.id)}
                     setBusy={busy => setTaskBusy(selectedTask.id, busy)}

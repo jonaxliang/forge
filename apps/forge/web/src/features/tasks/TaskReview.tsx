@@ -37,6 +37,7 @@ type Props = {
   setBusy: (busy: boolean) => void;
   onFork: (task: Task) => void;
   onContinue: (feedback: string) => void;
+  onResume: (task: Task, runId: string, nodeId: string) => Promise<void>;
   onConsume: () => void;
 };
 
@@ -90,6 +91,7 @@ export function TaskReview({
   busy,
   setBusy,
   onContinue,
+  onResume,
   onConsume,
   onFork
 }: Props) {
@@ -97,7 +99,7 @@ export function TaskReview({
   const [patch, setPatch] = useState<TaskWorkspaceResult>();
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<{
-    action: "fork" | "restore" | "discard" | "apply";
+    action: "fork" | "restore" | "discard" | "apply" | "resume";
     commit?: string;
   }>();
   const [goal, setGoal] = useState("");
@@ -267,6 +269,8 @@ export function TaskReview({
 
   const showFixWithLogs =
     !running && task.mode === "direct" && task.status === "failed";
+  const canResume = showFixWithLogs && !pending.length && run?.workflowRun.hasDirectPlan &&
+    run.workflowRun.status === "failed" && failed;
   const timedOut = /^(Workflow Node|Local CLI) ".+" timed out after /.test(failed?.errorMessage ?? "");
   const showVerifyAgain =
     !running && Boolean(task.verifyCommands?.length && task.execution);
@@ -337,9 +341,16 @@ export function TaskReview({
       actions={
         hasFooterActions ? (
           <>
+            {canResume && (
+              <ForgeButton size="sm" variant="ember" disabled={busy} aria-haspopup="dialog"
+                data-forge-hint={taskHints.resumeStep}
+                onClick={() => setConfirmation({ action: "resume" })}>
+                {taskViews.resumeStep}
+              </ForgeButton>
+            )}
             {showFixWithLogs ? (
               <ForgeButton
-                data-forge-hint={timedOut ? taskHints.retryTimeout : taskHints.fix}
+                data-forge-hint={canResume || timedOut ? taskHints.retryTimeout : taskHints.fix}
                 disabled={busy}
                 onClick={() =>
                   onContinue(
@@ -362,9 +373,9 @@ export function TaskReview({
                   )
                 }
                 size="sm"
-                variant="ember"
+                variant={canResume ? "secondary" : "ember"}
               >
-                {timedOut ? taskViews.retryTimeout : zh("根据日志修复", "Fix with logs")}
+                {canResume ? taskViews.restartSteps : timedOut ? taskViews.retryTimeout : zh("根据日志修复", "Fix with logs")}
               </ForgeButton>
             ) : null}
             {showWorktreeActions &&
@@ -679,6 +690,7 @@ export function TaskReview({
 
   const { action, commit } = confirmation;
   const label = {
+    resume: taskViews.resumeStep,
     fork: zh("从这里新建任务", "Start a new task here"),
     restore: zh("恢复", "Restore"),
     discard: zh("删除独立目录", "Delete isolated directory"),
@@ -688,6 +700,14 @@ export function TaskReview({
   const confirm = () => {
     if (busy || (action === "fork" && !goal.trim())) return;
     cancel();
+    if (action === "resume") {
+      if (canResume && run && failed) {
+        setPatch(undefined);
+        setError("");
+        void onResume(task, run.workflowRun.id, failed.id);
+      }
+      return;
+    }
     void act(action, commit, action === "fork" ? goal.trim() : undefined);
   };
 
@@ -726,6 +746,10 @@ export function TaskReview({
               />
             </label>
           ) : {
+            resume: failed && run && zh(
+              `从第 ${failed.sortOrder + 1} 步重新执行，共 ${run.nodeRuns.length} 步。保留已成功步骤的结果，沿用本轮的模型和验证命令。请确认失败步骤没有已发送的消息或已发布的内容等不可重复的操作。`,
+              `Retry step ${failed.sortOrder + 1} of ${run.nodeRuns.length} with the original agents and checks. Successful steps stay complete. Check whether the failed step already sent messages or published changes before retrying.`
+            ),
             restore: zh(
               "仅恢复独立目录。恢复前会自动备份，任务将回到待执行状态。",
               "Restore the isolated directory? Forge saves a backup and resets the task to queued."

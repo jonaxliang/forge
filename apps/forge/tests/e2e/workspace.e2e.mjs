@@ -1159,6 +1159,45 @@ test("acceptance shows the latest document diff and requires renewed confirmatio
   assert.deepEqual(errors, []);
 });
 
+test("resume a failed direct step after reload without repeating successful steps", async t => {
+  const calls = [];
+  const { context, project, open, errors } = await setupWorkspace(t, ["dsh"], undefined, undefined, {
+    taskWorkflowNodeExecutor: async ({ node }) => {
+      calls.push(node.id);
+      if (calls.length === 2) throw new Error("Interrupted");
+      return "Delivered " + node.id;
+    }
+  });
+  const workspacePath = await mkdtemp(join(tmpdir(), "forge-test-workspace-"));
+  t.after(() => rm(workspacePath, { recursive: true, force: true }));
+  await context.request.patch("/api/projects/" + project.id, { data: { workspacePath } });
+  const response = await context.request.post("/api/tasks", { data: {
+    projectId: project.id, title: "Resume handoff", body: "Inspect", strategy: "quick", collaborationMode: "sequential",
+    collaborators: ["Inspect", "Improve", "Review"].map(role => ({ role, executorType: "local-cli", localCliPreset: "dsh" }))
+  } });
+  const { task } = await response.json();
+  const started = await context.request.post("/api/tasks/" + task.id + "/run", { data: { maxRetries: 0 } });
+  assert.equal(started.status(), 201);
+  const page = await open("/tasks", 1400);
+  const resume = page.getByRole("button", { name: "Resume failed step", exact: true });
+  await resume.waitFor();
+  await page.reload();
+  await resume.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/Retry step 2 of 3/).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(calls, ["step-1", "step-2"]);
+  await page.setViewportSize({ width: 320, height: 850 });
+  await resume.click();
+  await dialog.getByRole("button", { name: "Resume failed step" }).click();
+  await page.getByRole("button", { name: "Mark complete", exact: true }).waitFor();
+  assert.deepEqual(calls, ["step-1", "step-2", "step-2", "step-3"]);
+  assert.equal(await page.locator(".codex-chat-turn").count(), 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  assert.deepEqual(errors, []);
+});
+
 test("failed task recovery distinguishes stopped handoffs and preserves text follow-ups", async t => {
   const { context, project, open, errors } = await setupWorkspace(t);
   const response = await context.request.post("/api/tasks", {
