@@ -446,6 +446,49 @@ describe("Direct task execution", () => {
     } finally { release(); }
   });
 
+  it.for(["pass", "fail"])("rechecks unrelated smart task edits without replaying the team (%s)", async (outcome, { onTestFinished }) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "forge-smart-accept-")));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root });
+    git("init", "-q");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "base");
+    const other = join(root, "other.ts");
+    const delivered = join(root, "main.ts");
+    await writeFile(other, "pre-existing edit");
+    const execute = vi.fn(async ({ node }: { node: { id: string } }) => {
+      if (node.id === "execute") await writeFile(delivered, "reviewed");
+      return "done";
+    });
+    const review = vi.fn(async () => ({ passed: true, feedback: "", summary: "ok", failedCriteria: [] }));
+    const app = createApp({ taskWorkflowNodeExecutor: execute, exitEvaluator: review });
+    const task = await setup(app, { strategy: "quick", body: "数据库迁移", collaborationMode: "smart",
+      verifyCommands: ["test -s other.ts"], collaborators: [{ ...team[0], duty: "execute" },
+        { ...team[1], duty: "review", condition: "risk" }, { ...team[2], duty: "plan" }] }, root);
+    const accept = () => app.request(task.path + "/acceptance", { method: "POST" });
+    expect((await task.run()).status).toBe(201);
+    await vi.waitFor(async () => expect((await task.runs())[0]?.workflowRun.status).toBe("succeeded"), { timeout: 10000 });
+    await writeFile(other, outcome === "pass" ? "other task" : "");
+    expect(await (await accept()).json()).toMatchObject({ review: { action: "verify", files: ["other.ts"] } });
+    const result = await task.action("verify");
+    if (outcome === "fail") {
+      expect(result.task.status).toBe("failed");
+      expect((await accept()).status).toBe(409);
+    } else {
+      expect(result.task.status).toBe("pending_acceptance");
+      await writeFile(other, "another edit");
+      expect(await (await accept()).json()).toMatchObject({ review: { action: "verify" } });
+      await writeFile(delivered, "unreviewed");
+      await task.action("verify");
+      expect(await (await accept()).json()).toMatchObject({ review: { action: "rerun" } });
+      await writeFile(delivered, "reviewed");
+      await task.action("verify");
+      expect((await accept()).status).toBe(200);
+    }
+    expect(await task.runs()).toHaveLength(1);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(review).toHaveBeenCalledTimes(1);
+  }, 20000);
+
   it.each([
     ["README.md", "manual"],
     ["main.ts", "rerun"],

@@ -276,7 +276,7 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
         if (!verified) return c.json({ error: "Run again to verify this version." }, 409);
         const current = await workspaceTree(path);
         if (current !== verified) {
-          const quick = canRecheckTask(task);
+          const quick = await canRecheckTask(task, path, current);
           const commands = task.verifyCommands?.length;
           const { manual, ...changes } = await acceptanceChanges(path, verified, current,
             quick && !commands && !ws?.applied ? ws?.base : undefined);

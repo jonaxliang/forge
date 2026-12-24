@@ -229,6 +229,12 @@ rules to opt in. Use an isolated worktree without a local snapshot, based on
 the target branch tracked under origin. Forge publishes the verified tree only,
 without switching the project branch or staging local edits.
 
+For quick smart-team Tasks in a shared Git directory, Forge compares the files
+changed during execution with later edits. If only other files changed, run
+the configured checks again and confirm completion without repeating planning,
+implementation or model review. Changes to delivered files, missing evidence
+or required browser checks still require a new run.
+
 ## Project directories
 
 When creating a Project, specify a case-sensitive Project ID (`shortId`) for task links

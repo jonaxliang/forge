@@ -87,10 +87,25 @@ export async function workspaceTree(path: string) {
   }
 }
 
-export function canRecheckTask(task: Task) {
+export async function canRecheckTask(task: Task, path: string, current: string) {
   const execution = task.execution;
-  return execution?.strategy === "quick" && !execution.previewSelector && !execution.previewUrl &&
-    task.collaborationMode !== "smart" && task.collaborationMode !== "development";
+  if (execution?.strategy !== "quick" || execution.previewSelector || execution.previewUrl ||
+      task.collaborationMode === "development") return false;
+  const scope = execution.smartReview;
+  if (!scope) return task.collaborationMode !== "smart";
+  if (execution.workspace || !execution.verifiedTree || !scope.commands.length ||
+      scope.commands.length !== task.verifyCommands?.length ||
+      scope.commands.some((command, index) => command !== task.verifyCommands?.[index])) return false;
+  // Rechecks advance verifiedTree, but must never expand the original review's scope.
+  const reviewed = scope.reviewed ?? execution.verifiedTree;
+  const files = async (from: string, to: string) =>
+    (await git(path, ["diff", "--no-renames", "--name-only", "-z", from, to])).split("\0").slice(0, -1);
+  try {
+    const delivered = new Set(await files(scope.base, reviewed));
+    return delivered.size > 0 && (await files(reviewed, current)).every(file => !delivered.has(file));
+  } catch {
+    return false;
+  }
 }
 
 export async function acceptanceChanges(path: string, verified: string, current: string, base?: string) {

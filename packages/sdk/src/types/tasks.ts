@@ -51,6 +51,7 @@ export type TaskExecution = TaskEnvironment & {
   parentId?: string;
   context?: { user: string; assistant: string }[];
   verifiedTree?: string;
+  smartReview?: { base: string; reviewed?: string; commands: string[] };
   directory?: string;
   checkpoints?: { commit: string; createdAt: string; label: string }[];
   preview?: { before?: string; after?: string; errors: string[]; checked?: boolean };

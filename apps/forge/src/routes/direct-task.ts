@@ -111,10 +111,12 @@ export function registerDirectTaskRoutes(api: Hono, {
         const checks = results.map(({ command, passed, stdout, stderr }) => ({
           command, passed, stdout: stdout.slice(-8000), stderr: stderr.slice(-8000)
         }));
+        const rechecked = tree && results.length && results.every(r => r.passed) && await canRecheckTask(task, cwd, tree);
         if (tree && tree !== await workspaceTree(cwd)) throw new Error("Files changed during verification.");
         if ((await tasks.getTask(task.id))?.updatedAt !== task.updatedAt) throw new Error("Task changed. Refresh before acceptance.");
-        const rechecked = results.length && results.every(r => r.passed) && canRecheckTask(task);
+        const scope = task.execution.smartReview;
         await tasks.updateTask({ id: task.id, execution: { ...task.execution, checks,
+          smartReview: rechecked && scope && !scope.reviewed ? { ...scope, reviewed: task.execution.verifiedTree } : scope,
           verifiedTree: rechecked ? tree : task.execution.verifiedTree } });
         if (["pending_acceptance", "completed"].includes(task.status) && results.some(r => !r.passed)) {
           await tasks.updateTaskStatus({ id: task.id, status: "failed" });
@@ -459,6 +461,11 @@ export function registerDirectTaskRoutes(api: Hono, {
         templateType: "builtin"
       };
 
+      if (!readOnly) {
+        const base = collaborationMode === "smart" && execution.strategy === "quick" && reservedRoot && verifyCommands.length
+          ? await gitTreeIfAvailable(reservedRoot) : undefined;
+        execution.smartReview = base ? { base, commands: verifyCommands } : undefined;
+      }
       const { workflowRun, nodeRuns: createdNodeRuns } = await workflowRuns.createWorkflowRunWithNodes({
         executorAssignments,
         taskId: task.id,
