@@ -37,8 +37,9 @@ export function managed(item, action) {
     if (!pid) return false;
     try {
       run("lsof", ["-nP", "-a", "-p", pid, "-iTCP:" + port, "-sTCP:LISTEN"]);
+      // A synchronous build can outlast the server's keep-alive timeout between probes.
       const response = await fetch("http://127.0.0.1:" + port + "/api/health", {
-        signal: AbortSignal.timeout(1000)
+        signal: AbortSignal.timeout(1000), redirect: "error", headers: { connection: "close" }
       });
       const data = await response.json();
       return data.service === "forge" && data.ok;

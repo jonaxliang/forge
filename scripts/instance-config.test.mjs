@@ -125,7 +125,9 @@ test("managed service uses its own plist, refuses busy rollback and switches idl
   { skip: process.platform !== "darwin" }, async t => {
     const { cwd, run, asyncRun } = fixture(t);
     let busy = true;
+    const healthConnections = [];
     const server = createServer((req, res) => {
+      if (req.url === "/api/health") healthConnections.push(req.headers.connection);
       res.end(JSON.stringify(req.url === "/api/health"
         ? { service: "forge", ok: true } : { port: server.address().port, busy }));
     });
@@ -189,6 +191,7 @@ esac
 fi`);
     await asyncRun("restart", "stable");
     assert.equal(readFileSync(archived, "utf8").trim(), revision);
+    assert.deepEqual(new Set(healthConnections), new Set(["close"]));
     const updated = JSON.parse(readFileSync(state));
     assert.equal(updated.previous, previous);
     assert.equal(readFileSync(join(updated.current, ".forge-revision"), "utf8"), revision);
