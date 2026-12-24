@@ -5,7 +5,7 @@ import type { getMessages } from "../../i18n";
 import { MascotLaneEmpty, getNodeRunTone, type StatusTone } from "../../shared/components/Feedback";
 import { formatManagementTimestamp } from "../../shared/time";
 import { getOrderedWorkflowRuns, getWorkflowTemplateDisplayName } from "../workflows";
-import { areTaskDependenciesSatisfied, canStartTaskWorkflow } from "./board";
+import { areTaskDependenciesSatisfied, canStartTaskWorkflow, hasSucceededWorkflowRun } from "./board";
 import { getStatusText } from "./task-presentation";
 
 const taskStatuses = [
@@ -97,7 +97,7 @@ export function TaskBoard({
   const runs = getOrderedWorkflowRuns(
     workflowRunsByTaskId[task.id] ?? []
   );
-  const dependencyLabels = task.dependsOn.map((id) => taskTitles.get(id) ?? id);
+  const visibleIds = new Set(visibleTaskBoardTasks.map(item => item.id));
   const dependenciesSatisfied =
     areTaskDependenciesSatisfied(
       task,
@@ -108,7 +108,7 @@ export function TaskBoard({
     getSelectedTaskWorkflowId(task.id);
 
   const dialog = (
-    <ForgeDialog open className="workflow-task-drawer" title={task.title}
+    <ForgeDialog key={task.id} open className="workflow-task-drawer" title={task.title}
       eyebrow={t.workspace.taskDetails} closeLabel={t.workbench.close} onClose={close}>
       <div className="task-card-header">
         <div>
@@ -118,9 +118,26 @@ export function TaskBoard({
             <dd>{sourceRequirement ?? task.requirementId}</dd>
             <dt>{t.workspace.executorLabel}</dt>
             <dd>{task.executorLabel}</dd>
-            {dependencyLabels.length > 0 && <>
+            {task.dependsOn.length > 0 && <>
               <dt>{t.workspace.taskDependenciesLabel}</dt>
-              <dd>{dependencyLabels.join(", ")}</dd>
+              <dd className="task-dependencies">
+                {task.dependsOn.map(id => {
+                  const title = taskTitles.get(id) ?? id;
+                  const satisfied = hasSucceededWorkflowRun(id, workflowRunsByTaskId);
+                  return (
+                    <div key={id}>
+                      {visibleIds.has(id) ? (
+                        <ForgeButton variant="secondary" size="xs" onClick={() => onDetail(id)}>
+                          {title}
+                        </ForgeButton>
+                      ) : <span>{title}</span>}
+                      <StatusBadge tone={satisfied ? "success" : "warning"} showBeacon={false}>
+                        {satisfied ? t.workspace.dependencyMet : t.workspace.dependencyUnmet}
+                      </StatusBadge>
+                    </div>
+                  );
+                })}
+              </dd>
             </>}
           </dl>
         </div>
@@ -188,6 +205,7 @@ export function TaskBoard({
         ) : (
           runs.map((run, runIndex) => {
             const isLatestRun = runIndex === 0;
+            const scope = isLatestRun ? t.workspace.latestWorkflowRun : t.workspace.historyWorkflowRun;
 
             return (
               <div
@@ -213,9 +231,7 @@ export function TaskBoard({
                       </strong>
                     </div>
                     <span className="run-group-scope">
-                      {isLatestRun
-                        ? t.workspace.latestWorkflowRun
-                        : t.workspace.historyWorkflowRun}
+                      {scope}
                     </span>
                   </div>
                   <div className="run-group-meta">
@@ -227,6 +243,7 @@ export function TaskBoard({
                     </span>
                     <ForgeButton variant="secondary" size="sm"
                       className="run-detail-button"
+                      aria-label={`${t.workspace.viewWorkflowRunDetails} · ${scope} · ${run.workflowRun.id}`}
                       onClick={() => {
                         close();
                         setWorkflowRunDetailDialog({ taskId: task.id, workflowRunId: run.workflowRun.id });

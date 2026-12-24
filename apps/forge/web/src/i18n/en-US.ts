@@ -570,6 +570,8 @@ export const en: Messages = {
     rerunWorkflow: "Rerun Workflow",
     noRunsForTask: "No runs started for this Task.",
     taskDependenciesLabel: "Depends on",
+    dependencyMet: "Met",
+    dependencyUnmet: "Unmet",
     taskDependenciesBlocked: "Waiting for dependency Task completion.",
     workflowRun: "Task Workflow",
     latestWorkflowRun: "Latest run",

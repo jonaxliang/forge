@@ -12,7 +12,7 @@ type AttentionInboxPanelProps = {
   onRequestChangesNode: (item: AttentionInboxItem, feedback: string) => Promise<void>;
   onRetryNode: (item: AttentionInboxItem) => Promise<void>;
   onAcceptTask: (item: AttentionInboxItem) => Promise<void>;
-  onOpenRequirements: () => void;
+  onOpenClarification: (item: AttentionInboxItem) => void;
 };
 
 export function AttentionInboxPanel({
@@ -24,7 +24,7 @@ export function AttentionInboxPanel({
   onRequestChangesNode,
   onRetryNode,
   onAcceptTask,
-  onOpenRequirements
+  onOpenClarification
 }: AttentionInboxPanelProps) {
   const isZh = locale === "zh";
   const [feedbackById, setFeedbackById] = useState<Record<string, string>>({});
@@ -173,10 +173,11 @@ export function AttentionInboxPanel({
                 ) : (
                   <ForgeButton
                     variant="secondary"
-                    onClick={onOpenRequirements}
+                    aria-label={copy.workspace.answerClarificationAriaLabel(item.requirementTitle)}
+                    onClick={() => onOpenClarification(item)}
                     type="button"
                   >
-                    {isZh ? "查看需求" : "Open Requirements"}
+                    {copy.workspace.answerClarification}
                   </ForgeButton>
                 )}
               </div>

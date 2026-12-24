@@ -555,6 +555,8 @@ export const zh: Messages = {
     rerunWorkflow: "重新运行工作流",
     noRunsForTask: "这个任务还没有启动任务工作流。",
     taskDependenciesLabel: "前置依赖",
+    dependencyMet: "已满足",
+    dependencyUnmet: "未满足",
     taskDependenciesBlocked: "正在等待前置任务完成。",
     workflowRun: "任务工作流",
     latestWorkflowRun: "最新运行",

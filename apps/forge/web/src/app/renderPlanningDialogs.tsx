@@ -269,13 +269,14 @@ export function renderPlanningDialogs(
       >
         <MotionModalPanel
           aria-labelledby="clarification-dialog-title"
+          onDismiss={closeClarificationDialog}
           aria-modal="true"
           className="modal-panel clarification-dialog"
           role="dialog"
         >
           <div className="modal-heading-row">
             <div>
-              <p className="eyebrow">{t.workspace.requirementsEyebrow}</p>
+              <p className="eyebrow">{activeClarificationRequirement.title}</p>
               <h2 id="clarification-dialog-title">
                 {t.workspace.clarificationDialogTitle}
               </h2>

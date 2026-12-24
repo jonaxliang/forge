@@ -66,6 +66,80 @@ async function assertStableHover(target) {
   assert.deepEqual(await target.boundingBox(), before, target.toString());
 }
 
+test("blocked workflow Tasks link to prerequisites without starting a run", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t);
+  const now = new Date().toISOString();
+  const base = { projectId: project.id, createdAt: now, updatedAt: now, deletedAt: null };
+  const requirements = [{
+    ...base, id: "req_source", title: "Publish report", body: "Prepare report",
+    status: "tasks_generated", workflowFileId: "plan", errorMessage: null
+  }];
+  const tasks = ["Draft report", "Publish document"].map((title, index) => ({
+    ...base, id: "task_" + index, title, body: title + " details", mode: "workflow",
+    requirementId: "req_source", dependsOn: index ? ["task_0"] : [],
+    executorLabel: "Model API", executorType: "model-api", status: index ? "init" : "failed"
+  }));
+  await context.route("**/api/requirements", route => route.fulfill({ json: { requirements } }));
+  await context.route("**/api/tasks", route => route.fulfill({ json: { tasks } }));
+  const starts = [];
+  context.on("request", request => {
+    if (request.method() === "POST" && request.url().includes("/workflow-runs")) starts.push(request.url());
+  });
+  for (const width of [1400, 320]) {
+    const page = await open("/main", width);
+    const row = page.locator(".workflow-task-row").filter({ hasText: "Publish document" });
+    await row.click();
+    const dialog = page.getByRole("dialog", { name: "Publish document" });
+    const link = dialog.getByRole("button", { name: /Draft report/ });
+    await dialog.locator(":focus").waitFor();
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press("Tab");
+    assert.ok(await link.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("Enter");
+    const prerequisite = page.getByRole("dialog", { name: "Draft report" });
+    await prerequisite.getByText("Draft report details").waitFor();
+    await prerequisite.locator(":focus").waitFor();
+    assert.ok(await prerequisite.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press("Escape");
+    await prerequisite.waitFor({ state: "hidden" });
+    assert.ok(await row.evaluate(el => el === document.activeElement));
+    await page.close();
+  }
+  assert.deepEqual(starts, []);
+  assert.deepEqual(errors, []);
+});
+
+test("inbox opens the matching clarification without leaving the workflow overview", async t => {
+  const { context, project, open, errors } = await setupWorkspace(t);
+  const now = new Date().toISOString();
+  const requirements = ["Prepare report", "Export invoice"].map((title, index) => ({
+    id: "req_" + index, title, projectId: project.id, createdAt: now, updatedAt: now,
+    status: "decomposition_failed", body: title, deletedAt: null, workflowFileId: "plan",
+    errorMessage: index ? "- Which currency?" : "- Which format?"
+  }));
+  const items = [{
+    id: "question", kind: "requirement_clarification", requirementId: requirements[1].id,
+    requirementTitle: requirements[1].title, summary: requirements[1].title, projectId: project.id, updatedAt: now
+  }];
+  await context.route("**/api/requirements", route => route.fulfill({ json: { requirements } }));
+  await context.route("**/api/attention-inbox**", route => route.fulfill({ json: { items } }));
+  for (const width of [1400, 320]) {
+    const page = await open("/main", width);
+    const trigger = page.getByTestId("attention-inbox").getByRole("button", { name: /Export invoice/ });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Which currency?").waitFor();
+    assert.equal(new URL(page.url()).pathname, "/main");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await trigger.evaluate(el => el === document.activeElement));
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("shared attention opens the matching direct Task at both widths", async t => {
   const { context, project, open, errors } = await setupWorkspace(t);
   const response = await context.request.post("/api/tasks", {

@@ -510,6 +510,8 @@ export type Messages = {
     rerunWorkflow: string;
     noRunsForTask: string;
     taskDependenciesLabel: string;
+    dependencyMet: string;
+    dependencyUnmet: string;
     taskDependenciesBlocked: string;
     workflowRun: string;
     latestWorkflowRun: string;

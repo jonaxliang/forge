@@ -10,6 +10,14 @@
 }
 .workflow-task-meta dt { color: var(--forge-ink-muted); }
 .workflow-task-meta dd { color: var(--forge-ink-secondary); margin: 0; }
+.task-dependencies { display: grid; gap: 6px; min-width: 0; }
+.task-dependencies > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .workflow-task-drawer .task-card-header p { margin: 0 0 12px; line-height: 1.6; }
 .workflow-task-drawer .task-card-header > div { flex: 1 1 180px; }
 .workflow-task-drawer .run-group,

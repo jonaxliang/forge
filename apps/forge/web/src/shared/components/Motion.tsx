@@ -10,6 +10,7 @@ type MotionModalBackdropProps = {
   role?: AriaRole;
 };
 type MotionModalPanelProps = {
+  onDismiss?: () => void;
   "aria-labelledby"?: string;
   "aria-modal"?: boolean | "false" | "true";
   children?: ReactNode;
@@ -124,9 +125,21 @@ export function MotionModalBackdrop({
 
 export function MotionModalPanel({
   children,
+  onDismiss,
   ...props
 }: MotionModalPanelProps) {
   const shouldReduceMotion = useReducedMotion();
+  const panel = useRef<HTMLElement>(null);
+  const dismissible = Boolean(onDismiss);
+  useViewEffect(() => {
+    if (!dismissible || !panel.current) return;
+    const trigger = document.activeElement;
+    const element = panel.current;
+    if (!element.contains(trigger)) element.querySelector<HTMLElement>(".modal-close")?.focus();
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [dismissible]);
 
   if (!canUseDomMotion()) {
     return (
@@ -139,6 +152,13 @@ export function MotionModalPanel({
   return (
     <motion.section
       {...props}
+      ref={panel}
+      onKeyDown={event => {
+        if (onDismiss && event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+          event.stopPropagation();
+          onDismiss();
+        }
+      }}
       animate={shouldReduceMotion ? false : { opacity: 1, scale: 1, y: 0 }}
       data-motion-scope="modal-panel"
       exit={shouldReduceMotion ? undefined : { opacity: 0, scale: 0.98, y: 4 }}

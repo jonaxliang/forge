@@ -1,4 +1,5 @@
 import { ForgeButton } from "@forge/ui";
+import { getRequirementClarificationPrompt } from "../features/requirements/planning";
 import { AttentionInboxPanel } from "../features/workflows/AttentionInboxPanel";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
 import { isIdleStatus, StatusMascotMessage } from "../shared/components/Feedback";
@@ -40,7 +41,14 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
               );
             }
           }}
-          onOpenRequirements={() => handleNavigatePage("requirements")}
+          onOpenClarification={item => {
+            const requirement = workbench.planning.projectRequirements.find(row => row.id === item.requirementId);
+            if (requirement && getRequirementClarificationPrompt(requirement)) {
+              workbench.requirementActions.openClarificationDialog(requirement);
+            } else {
+              handleNavigatePage("requirements");
+            }
+          }}
           onRequestChangesNode={async (item, feedback) => {
             if (item.taskId && item.workflowRunId && item.nodeRunId) {
               await handleReviewWorkflowNodeRun(

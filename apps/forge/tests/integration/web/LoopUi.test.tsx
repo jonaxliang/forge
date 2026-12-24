@@ -225,7 +225,7 @@ describe("P0 & P2 Web UI components", () => {
         locale="zh"
         onAcceptTask={vi.fn()}
         onApproveNode={vi.fn()}
-        onOpenRequirements={vi.fn()}
+        onOpenClarification={vi.fn()}
         onRequestChangesNode={vi.fn()}
         onRetryNode={vi.fn()}
       />

@@ -1,8 +1,59 @@
+import type { Task } from "@forge/sdk";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../../web/src/App";
+import { TaskBoard } from "../../../web/src/features/tasks/TaskBoard";
+import { getMessages } from "../../../web/src/i18n";
 
 describe("Workflow Runs", () => {
+  it.each(["en", "zh"] as const)("links only visible dependencies and identifies runs in %s", locale => {
+    const timestamp = "2026-06-14T00:00:00.000Z";
+    const dates = { createdAt: timestamp, updatedAt: timestamp };
+    const task: Task = {
+      ...dates, id: "b", title: "Publish", body: "", dependsOn: ["a", "c", "hidden", "missing"],
+      projectId: "p", requirementId: "r", sourceItemId: "i", deletedAt: null,
+      executorLabel: "Model API", executorType: "model-api", status: "init"
+    };
+    const visible = [task, { ...task, id: "a", title: "Build", dependsOn: [] },
+      { ...task, id: "c", title: "Check", dependsOn: [] }];
+    const run = (taskId: string, id: string, updatedAt = timestamp) => ({
+      nodeRuns: [],
+      workflowRun: {
+        ...dates, updatedAt, id, taskId, workflowFileId: "wf", executorAssignments: {}, status: "succeeded" as const
+      }
+    });
+    const t = getMessages(locale);
+    const markup = renderToStaticMarkup(
+      <TaskBoard compact detailId="b" t={t} onDetail={vi.fn()}
+        visibleTaskBoardTasks={visible}
+        projectTasks={[...visible, { ...task, id: "hidden", title: "Prepare" }]}
+        projectRequirements={[{
+          ...dates, id: "r", projectId: "p", title: "Release", body: "", status: "tasks_generated",
+          workflowMode: "dynamic", workflowFileId: "wf", deletedAt: null, errorMessage: null
+        }]}
+        workflowRunsByTaskId={{
+          c: [run("c", "passed")],
+          b: [run("b", "old"), run("b", "latest", "2026-06-14T00:01:00.000Z")]
+        }}
+        taskWorkflowFiles={[]} getSelectedTaskWorkflowId={() => ""}
+        handleSelectTaskWorkflow={vi.fn()} handleOpenWorkflowRunExecutorDialog={vi.fn()}
+        setWorkflowRunDetailDialog={vi.fn()}
+      />
+    );
+    const dependencies = markup.split('class="task-dependencies">')[1].split("</dd>")[0];
+    expect(dependencies).toContain(">Build</button>");
+    expect(dependencies).toContain(">Check</button>");
+    expect(dependencies).toContain("<span>Prepare</span>");
+    expect(dependencies).toContain("<span>missing</span>");
+    expect(dependencies.match(/forge-status-badge__label">[^<]+/g)?.map(label => label.split(">")[1]))
+      .toEqual(locale === "zh" ? ["未满足", "已满足", "未满足", "未满足"] : ["Unmet", "Met", "Unmet", "Unmet"]);
+    expect(markup).toContain(`disabled="">${t.workspace.rerunWorkflow}</button>`);
+    expect(markup).toContain(locale === "zh"
+      ? 'aria-label="查看详情 · 最新运行 · latest"' : 'aria-label="View details · Latest run · latest"');
+    expect(markup).toContain(locale === "zh"
+      ? 'aria-label="查看详情 · 历史运行 · old"' : 'aria-label="View details · History · old"');
+  });
+
   it("renders Node Run id and status in separate layout targets", () => {
     const timestamp = "2026-06-14T00:00:00.000Z";
     const markup = renderToStaticMarkup(
