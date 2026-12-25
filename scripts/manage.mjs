@@ -26,7 +26,7 @@ async function execute(item, action) {
     }
     return await runAction(item, action);
   } catch (error) {
-    if (!["restart", "upgrade", "rollback"].includes(action)) throw error;
+    if (!["start", "share", "restart", "upgrade", "rollback"].includes(action)) throw error;
     const info = await runAction(item, "inspect").catch(() => ({ status: "error" }));
     throw new Error(renderFailure(item, action, info, error.message), { cause: error });
   }

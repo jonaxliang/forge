@@ -317,3 +317,42 @@ test("managed service falls back to detached daemon on Linux when systemd user i
     assert.equal(existsSync(pidFile), false);
     assert.match(run("status", "fallback"), /stopped/);
   });
+
+test("dev start fails fast before building when the original database is open and cleans up failed releases",
+  { skip: !["darwin", "linux"].includes(process.platform) }, async t => {
+    const { cwd, asyncRun } = fixture(t);
+    const dbDir = join(cwd, "apps/forge/.forge");
+    mkdirSync(dbDir, { recursive: true });
+    writeFileSync(join(dbDir, "forge.sqlite"), "");
+    const built = join(cwd, "built");
+    const mock = (name, body) => writeFileSync(join(cwd, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 });
+    mock("lsof", 'if [ "$1" = "-t" ]; then echo 4242; exit 0; fi\nexit 1');
+    mock("git", 'case "$1" in rev-parse) echo "0123456789012345678901234567890123456789" ;; archive) echo 1 > "$HOME/built" ;; *) exit 2 ;; esac');
+    mock("tar", "exit 0");
+    mock("corepack", "exit 0");
+    mock("pnpm", "exit 1");
+
+    await assert.rejects(asyncRun("start", "dev"), error => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /【启动失败】.*dev.*stop main/s);
+      return true;
+    });
+    assert.equal(existsSync(built), false);
+    assert.equal(existsSync(join(cwd, ".forge/bootstrap/releases")), false);
+
+    mock("lsof", "exit 1");
+    mock("pnpm", `if test "$3" = deploy; then
+  mkdir -p deployment/dist/web
+  touch deployment/dist/index.js deployment/dist/web/index.html
+fi`);
+    await assert.rejects(asyncRun("start", "dev"), error => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /【启动失败】.*Release lacks multi-instance support/s);
+      return true;
+    });
+    assert.equal(existsSync(built), true);
+    assert.deepEqual(
+      execFileSync("ls", ["-A", join(cwd, ".forge/bootstrap/releases")], { encoding: "utf8" }).trim(),
+      ""
+    );
+  });

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { checkIdle, withPnpm } from "./instance.mjs";
-import { prepareWorkspace } from "./share-workspace.mjs";
+import { assertWorkspaceReady, prepareWorkspace } from "./share-workspace.mjs";
 import { pathsFor, repo } from "./instance-config.mjs";
 import { consolePath, instanceLogs } from "./logs.mjs";
 
@@ -392,10 +392,12 @@ export function managed(item, action) {
       if (port !== target || await healthIssue(port)) throw new Error("Check service status and stop before restarting.");
       return console.log("Already running", url);
     }
+    if (adopting) assertWorkspaceReady(original, join(root, "data/forge.sqlite"), sharedDatabase);
     for (const dir of ["data", "releases", "skills"]) mkdirSync(join(root, dir), { recursive: true, mode: 0o700 });
     if (shared) mkdirSync(resolve(sharedDatabase, ".."), { recursive: true });
     if (!existsSync(config)) writeFileSync(config, JSON.stringify({ skillsRoot: join(root, "skills") }));
     let current = saved.current;
+    let builtRelease;
     if (action === "rollback") {
       if (!saved.previous) throw new Error("No previous release.");
       current = saved.previous;
@@ -411,30 +413,38 @@ export function managed(item, action) {
             await checkIdle(port);
           }
           current = build(revision, action === "share");
+          builtRelease = current;
         }
       }
       if (action === "restart" && current === saved.current) console.log("复用已安装版本", basename(current));
     }
-    if (shared && !existsSync(join(current, "dist/server/instances.js"))) {
-      throw new Error("Release lacks multi-instance support. Run ./forge.sh bootstrap share to migrate.");
-    }
-    const previous = !saved.independent ? undefined : current === saved.current ? saved.previous : saved.current;
-    const next = { current, workspace: item.workspace, port: target, previous, shared, independent: true };
-    const running = Boolean(driver.job());
-    if (running && action === "start") throw new Error("Service already started.");
-    if (running) await stop(port);
     try {
-      if (adopting) {
-        prepareWorkspace(original, join(root, "data/forge.sqlite"), sharedDatabase);
+      if (shared && !existsSync(join(current, "dist/server/instances.js"))) {
+        throw new Error("Release lacks multi-instance support. Run ./forge.sh bootstrap share to migrate.");
       }
-      await start(next);
-      if (legacy && shared && !existsSync(workspace)) symlinkSync(sharedDatabase, workspace);
+      const previous = !saved.independent ? undefined : current === saved.current ? saved.previous : saved.current;
+      const next = { current, workspace: item.workspace, port: target, previous, shared, independent: true };
+      const running = Boolean(driver.job());
+      if (running && action === "start") throw new Error("Service already started.");
+      if (running) await stop(port);
+      try {
+        if (adopting) {
+          prepareWorkspace(original, join(root, "data/forge.sqlite"), sharedDatabase);
+        }
+        await start(next);
+        if (legacy && shared && !existsSync(workspace)) symlinkSync(sharedDatabase, workspace);
+      } catch (error) {
+        if (running && saved.current) await start(saved);
+        throw error;
+      }
+      writeFileSync(state + ".tmp", JSON.stringify(next));
+      renameSync(state + ".tmp", state);
     } catch (error) {
-      if (running && saved.current) await start(saved);
+      if (builtRelease && builtRelease !== saved.current) {
+        rmSync(builtRelease, { recursive: true, force: true });
+      }
       throw error;
     }
-    writeFileSync(state + ".tmp", JSON.stringify(next));
-    renameSync(state + ".tmp", state);
     console.log("Forge " + item.id + " ready at http://localhost:" + target);
   }
   return main();

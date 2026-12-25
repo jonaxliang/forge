@@ -39,19 +39,24 @@ const unmatchedQuery = `SELECT EXISTS (
   UNION ALL SELECT 1 FROM project_publishers
 );`;
 
-// Adopt only a verified subset. Never replace either pre-existing database.
-export function prepareWorkspace(source, legacy, target) {
+export function assertWorkspaceReady(source, legacy, target) {
   if (existsSync(target)) throw new Error("Shared database already exists. Refusing to overwrite it.");
   if (!existsSync(source)) {
     if (existsSync(legacy)) throw new Error("Missing original Forge database.");
-    return;
+    return false;
   }
   try {
     execFileSync("lsof", ["-t", source], { stdio: ["ignore", "pipe", "pipe"] });
-    throw new Error("Stop the original Forge server before sharing.");
+    throw new Error("原数据库正被其他 Forge 进程占用，请先停止正式服务（./forge.sh stop main），完成开发服务启动后再重新启动 main。");
   } catch (error) {
     if (error.status !== 1 || error.stderr.length) throw error;
   }
+  return true;
+}
+
+// Adopt only a verified subset. Never replace either pre-existing database.
+export function prepareWorkspace(source, legacy, target) {
+  if (!assertWorkspaceReady(source, legacy, target)) return;
 
   const sqlite = loadNodeSqlite();
   const temp = mkdtempSync(join(dirname(target), "snapshot-"));
