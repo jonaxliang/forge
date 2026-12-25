@@ -62,7 +62,7 @@
     height: 1px;
   }
 
-  .template-thin-row:focus-within .template-node-count,
+  .template-card:focus-within .template-node-count,
   .project-artifact-file:focus-visible .artifact-file-extension {
     animation: forgeBadgeLight 420ms var(--forge-ease);
   }
@@ -148,7 +148,7 @@
   }
 
   @media (hover: hover) {
-    .template-thin-row:hover .template-node-count,
+    .template-card:hover .template-node-count,
     .project-artifact-file:hover .artifact-file-extension {
       animation: forgeBadgeLight 420ms var(--forge-ease);
     }

@@ -400,7 +400,13 @@ export type Messages = {
     importModeLabel: string;
     importModeSource: string;
     importModeFile: string;
-    defaultTemplateDescriptions: Record<DefaultWorkflowTemplateKey, string>;
+    defaultTemplates: Record<DefaultWorkflowTemplateKey, {
+      name: string;
+      example: string;
+      steps: Record<string, string>;
+    }>;
+    exampleLabel: string;
+    builtinCriteria?: Record<string, string>;
     templateTypeLabels: {
       builtin: string;
       custom: string;
@@ -417,6 +423,9 @@ export type Messages = {
     previewTitle: string;
     previewDescription: string;
     previewGraphLabel: string;
+    templateResources: string;
+    reviewModes: Record<"model" | "human" | "none", string>;
+    verifyCommands: string;
     noPreviewTitle: string;
     noPreviewBody: string;
     workflowNameLabel: string;
@@ -430,9 +439,7 @@ export type Messages = {
     dependsOn: (dependencies: string) => string;
     retryBudget: (count: number) => string;
     startPointLabel: string;
-    startPointDescription: (count: number) => string;
     endPointLabel: string;
-    endPointDescription: (count: number) => string;
     startNodeBadge: string;
     endNodeBadge: string;
     inputsLabel: string;
@@ -441,10 +448,8 @@ export type Messages = {
     artifactTypesLabel: string;
     exitCriteriaLabel: string;
     reviewLabel: string;
-    reviewMode: (mode: string) => string;
     humanReviewLabel: string;
     humanReviewRequired: string;
-    usesLabel: string;
     nodeInputsLabel: string;
     noOutputs: string;
     templateSummary: (count: number) => string;

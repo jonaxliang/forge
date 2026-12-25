@@ -400,7 +400,7 @@ export const en: Messages = {
   },
   templatePage: {
     eyebrow: "Workflow templates",
-    title: "Workflow templates management",
+    title: "Workflow templates",
     description:
       "Import, inspect, and organize .wf templates separately from workspace settings.",
     newWorkflow: "New Workflow",
@@ -439,13 +439,38 @@ export const en: Messages = {
     importModeLabel: "Workflow import modes",
     importModeSource: "Paste source",
     importModeFile: "Upload .wf",
-    defaultTemplateDescriptions: {
-      "creative-writing-task":
-        "Outline, draft, revise, and approve a creative writing Task.",
-      "research-writing-task":
-        "Research, outline, draft, and edit an evidence-backed writing Task.",
-      "software-change-task":
-        "Plan, implement, verify, review, and hand off a task template with 5 nodes."
+    exampleLabel: "Example",
+    defaultTemplates: {
+      "software-change-task": {
+        name: "Software change",
+        example: "Add CSV export to the order list and test access permissions.",
+        steps: { plan: "Plan", implement: "Implement", verify: "Test", review: "Review", handoff: "Deliver" }
+      },
+      "research-writing-task": {
+        name: "Research and writing",
+        example: "Compare three note-taking apps in a buying guide with sources.",
+        steps: { research: "Research", outline: "Outline", draft: "Draft", edit: "Edit" }
+      },
+      "creative-writing-task": {
+        name: "Creative writing",
+        example: "Write a mystery with a twist set on the last train home.",
+        steps: { outline: "Outline", draft: "Draft", revise: "Revise", approve: "Finalize" }
+      },
+      "bug-fix-task": {
+        name: "Bug fix",
+        example: "Fix filters that disappear when users switch pages.",
+        steps: { reproduce: "Reproduce", diagnose: "Diagnose", fix: "Fix", verify: "Retest" }
+      },
+      "option-comparison-task": {
+        name: "Option comparison",
+        example: "Compare self-hosted and managed search and recommend one.",
+        steps: { scope: "Set criteria", fit: "Features", costs: "Costs", recommend: "Recommend" }
+      },
+      "release-notes-task": {
+        name: "Release notes",
+        example: "Turn this week’s merged changes into release notes with upgrade tips.",
+        steps: { collect: "Collect", assess: "Assess impact", draft: "Draft", review: "Review" }
+      }
     },
     templateTypeLabels: {
       builtin: "System template",
@@ -462,10 +487,12 @@ export const en: Messages = {
     emptyTitle: "No Workflow templates yet",
     emptyBody: "Import a .wf file to make it available in this Project.",
     previewEyebrow: "Preview",
-    previewTitle: "Last imported template nodes",
-    previewDescription:
-      "Review node order, Skill usage, retry budget, outputs, and dependencies.",
-    previewGraphLabel: "Workflow templates node preview",
+    previewTitle: "Workflow preview",
+    previewDescription: "Select a node to see details",
+    previewGraphLabel: "Workflow template node preview",
+    templateResources: "Template resources",
+    reviewModes: { model: "Model review", human: "Human review", none: "No review" },
+    verifyCommands: "Verification commands",
     noPreviewTitle: "No template preview",
     noPreviewBody: "Import a Workflow templates to inspect its nodes here.",
     workflowNameLabel: "Workflow name",
@@ -478,13 +505,9 @@ export const en: Messages = {
     workflowRenameHelp:
       "Workflow names are automatically numbered when a duplicate exists.",
     dependsOn: (dependencies) => `Depends on ${dependencies}`,
-    retryBudget: (count) => `${count} retries`,
+    retryBudget: (count) => count === 1 ? "1 retry" : `${count} retries`,
     startPointLabel: "Start",
-    startPointDescription: (count) =>
-      `${count} ${count === 1 ? "entry node" : "entry nodes"}`,
     endPointLabel: "End",
-    endPointDescription: (count) =>
-      `${count} ${count === 1 ? "terminal node" : "terminal nodes"}`,
     startNodeBadge: "Start node",
     endNodeBadge: "End node",
     inputsLabel: "Inputs",
@@ -493,13 +516,11 @@ export const en: Messages = {
     artifactTypesLabel: "Artifact Types",
     exitCriteriaLabel: "Exit Criteria",
     reviewLabel: "Review",
-    reviewMode: (mode) => `Review: ${mode}`,
     humanReviewLabel: "Human",
     humanReviewRequired: "Human review required",
-    usesLabel: "Uses",
     nodeInputsLabel: "Node inputs",
     noOutputs: "No declared outputs",
-    templateSummary: (count) => `${count} nodes`
+    templateSummary: (count) => count === 1 ? "1 node" : `${count} nodes`
   },
   workbench: {
     eyebrow: "Workbench",

@@ -427,13 +427,90 @@ export const zh: Messages = {
     importModeLabel: "Workflow 导入方式",
     importModeSource: "粘贴源码",
     importModeFile: "上传 .wf",
-    defaultTemplateDescriptions: {
-      "creative-writing-task":
-        "为创意写作任务编排大纲、初稿、修订和确认。",
-      "research-writing-task":
-        "为调研写作任务编排调研、提纲、草稿和编辑。",
-      "software-change-task":
-        "用 5 个节点编排软件任务的计划、实现、验证、评审和交付。"
+    exampleLabel: "示例",
+    builtinCriteria: {
+      "Plan names target files, risks, and the narrow verification path.":
+        "计划列出要修改的文件、主要风险和必要的验证步骤。",
+      "Patch implements the Task without unrelated refactors.":
+        "补丁完成任务要求，且不包含无关重构。",
+      "Verification output lists commands run and any skipped checks.":
+        "验证记录列出实际执行的命令和跳过的检查。",
+      "Review identifies blocking issues or explicitly clears the change.":
+        "评审指出阻碍交付的问题，或明确说明改动可以通过。",
+      "Handoff summarizes changed behavior, verification, and residual risk.":
+        "交付说明概括行为变化、验证结果和剩余风险。",
+      "Notes include relevant evidence, source gaps, and constraints.":
+        "调研笔记包含相关证据、来源缺口和限制条件。",
+      "Outline matches the audience, thesis, and required sections.":
+        "提纲符合目标读者的需求，围绕核心论点展开并覆盖必需章节。",
+      "Draft follows the outline and distinguishes evidence from interpretation.":
+        "初稿遵循提纲，清楚区分证据和解读。",
+      "Editorial review names required revisions or clears the draft.":
+        "审校意见列出必须修改的内容，或明确说明初稿可以通过。",
+      "Outline names the creative premise, structure, and tone guardrails.":
+        "大纲明确创作设定、结构和基调要求。",
+      "Draft follows the outline and preserves the requested voice.":
+        "初稿遵循大纲并保持指定的叙述风格。",
+      "Revision addresses clarity, pacing, and instruction fit.":
+        "修订稿表意清楚、节奏合适，符合创作要求。",
+      "Final output is ready for handoff with no unresolved editorial blockers.":
+        "影响交付的编辑问题都已解决，定稿可以交付。",
+      "Reproduction lists the minimal steps, expected behavior and observed failure with evidence.":
+        "复现记录列出最少操作步骤、预期行为、实际故障和相关证据。",
+      "Diagnosis traces the failure to a specific code path and proposes a regression test.":
+        "定位到导致故障的具体代码路径，并提出回归测试方案。",
+      "Patch addresses the root cause and includes a regression test for the reported case.":
+        "补丁修复根因，并包含覆盖原始问题的回归测试。",
+      "Report includes the original case, passing regression results, commands run and any skipped checks.":
+        "报告列出原始用例、回归通过的证据、执行的命令和跳过的检查。",
+      "Criteria identify the alternatives, constraints, priorities and unknowns from the Task.":
+        "根据任务列出候选方案、限制条件、优先级和待确认信息。",
+      "Compare each alternative against the same requirements with evidence and unresolved gaps.":
+        "按相同需求对比各方案，列出证据和尚未解决的差距。",
+      "Compare adoption effort, ongoing costs and migration risks with assumptions made explicit.":
+        "比较引入工作量、持续成本和迁移风险，明确列出假设。",
+      "Recommend an option using both reports and explain what would change the decision.":
+        "结合两份报告推荐方案，说明哪些条件变化会影响选型。",
+      "Inventory identifies the release scope and links each included change to supplied evidence.":
+        "变更清单明确发布范围，每项变更都能追溯到提供的证据。",
+      "Identify affected users, behavior changes and required upgrade actions for each change.":
+        "逐项说明受影响的用户、行为变化和必要的升级操作。",
+      "Draft groups new features, fixes and upgrade steps by relevance to the reader.":
+        "按读者需求组织新功能、修复内容和升级步骤。",
+      "Final notes match the inventory, explain upgrade actions and contain only supported claims.":
+        "定稿与变更清单一致，说明升级操作，所有表述均有依据。"
+    },
+    defaultTemplates: {
+      "software-change-task": {
+        name: "代码编写模板",
+        example: "为订单列表增加 CSV 导出，补齐权限测试。",
+        steps: { plan: "制定计划", implement: "编写代码", verify: "运行测试", review: "代码评审", handoff: "交付" }
+      },
+      "research-writing-task": {
+        name: "调研写作模板",
+        example: "调研三款笔记工具，写一份带来源的选购指南。",
+        steps: { research: "收集资料", outline: "列提纲", draft: "撰写初稿", edit: "审校" }
+      },
+      "creative-writing-task": {
+        name: "创意写作模板",
+        example: "以末班地铁为背景，写一篇有反转的悬疑短篇。",
+        steps: { outline: "构思大纲", draft: "创作初稿", revise: "修订", approve: "定稿" }
+      },
+      "bug-fix-task": {
+        name: "缺陷修复模板",
+        example: "修复切换分页后筛选条件丢失的问题。",
+        steps: { reproduce: "复现问题", diagnose: "定位根因", fix: "修复", verify: "回归测试" }
+      },
+      "option-comparison-task": {
+        name: "方案对比模板",
+        example: "比较自建和托管搜索服务，给出选型建议。",
+        steps: { scope: "确定标准", fit: "功能对比", costs: "成本分析", recommend: "给出建议" }
+      },
+      "release-notes-task": {
+        name: "发布说明模板",
+        example: "根据本周合并的改动，整理更新日志和升级提示。",
+        steps: { collect: "收集变更", assess: "评估影响", draft: "起草说明", review: "核对定稿" }
+      }
     },
     templateTypeLabels: {
       builtin: "系统内置",
@@ -450,17 +527,19 @@ export const zh: Messages = {
     emptyTitle: "暂无工作流模板",
     emptyBody: "导入 .wf 文件后，会在这里作为项目可用模板展示。",
     previewEyebrow: "预览",
-    previewTitle: "最近导入模板的节点",
-    previewDescription:
-      "查看节点顺序、Skill 使用、重试次数、输出和依赖关系。",
+    previewTitle: "工作流预览",
+    previewDescription: "选择节点查看详情",
     previewGraphLabel: "工作流模板节点预览",
+    templateResources: "模板资源",
+    reviewModes: { model: "模型评审", human: "人工评审", none: "不评审" },
+    verifyCommands: "验证命令",
     noPreviewTitle: "暂无模板预览",
     noPreviewBody: "导入工作流模板后，会在这里检查节点。",
     workflowNameLabel: "Workflow 名称",
     editWorkflow: "编辑",
     editWorkflowAria: "编辑 Workflow",
     renameWorkflow: "重命名 Workflow",
-    previewWorkflow: "预览 Workflow",
+    previewWorkflow: "预览工作流",
     cancelWorkflowEdit: "取消",
     saveWorkflowName: "保存 Workflow 名称",
     workflowRenameHelp:
@@ -468,9 +547,7 @@ export const zh: Messages = {
     dependsOn: (dependencies) => `依赖 ${dependencies}`,
     retryBudget: (count) => `${count} 次重试`,
     startPointLabel: "起始",
-    startPointDescription: (count) => `${count} 个起始节点`,
     endPointLabel: "结束",
-    endPointDescription: (count) => `${count} 个终止节点`,
     startNodeBadge: "起始节点",
     endNodeBadge: "终止节点",
     inputsLabel: "输入",
@@ -479,13 +556,11 @@ export const zh: Messages = {
     artifactTypesLabel: "产物",
     exitCriteriaLabel: "验收条件",
     reviewLabel: "评审",
-    reviewMode: (mode) => `评审：${mode}`,
     humanReviewLabel: "人工",
     humanReviewRequired: "需要人工评审",
-    usesLabel: "使用",
     nodeInputsLabel: "节点输入",
     noOutputs: "未声明输出",
-    templateSummary: (count) => `包含 ${count} 个节点`
+    templateSummary: (count) => `${count} 个节点`
   },
   workbench: {
     eyebrow: "工作台",

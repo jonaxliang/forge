@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { SegmentedControl, ForgeCheckbox, ForgeButton, ForgeSelect, ForgeForm, ForgeInput, ForgeTextarea } from "@forge/ui";
+import { SegmentedControl, ForgeCheckbox, ForgeButton, ForgeDialog, ForgeSelect, ForgeForm, ForgeInput, ForgeTextarea } from "@forge/ui";
 import { ProjectManagerModal } from "../features/projects/ProjectManagerModal";
 import { AnimatePresence } from "motion/react";
 import { WorkflowPreviewGraph } from "../features/workflows/WorkflowPreviewGraph";
 import { WorkflowBuilderForm, WorkflowImportForm } from "../features/workflows/WorkflowTemplateForms";
 import { defaultWorkflowTemplates } from "../features/workflows/default-workflow-templates";
+import { workflowStepSummary } from "../features/workflows/workflow-dag-layout";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { isIdleStatus, StatusMascotMessage } from "../shared/components/Feedback";
 import { parseWorkflowDefinition, isTaskWorkflowTemplate, getWorkflowTemplateDisplayName, templateScope, templateScopeLabels } from "../features/workflows/templates";
@@ -58,6 +59,7 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
         workflowFile.id === selectedPreviewWorkflowId &&
         isTaskWorkflowTemplate(workflowFile)
     ) ?? null;
+  const previewCopy = selectedBuiltinTemplate && t.templatePage.defaultTemplates[selectedBuiltinTemplate.key];
   const parsedSelectedWorkflow = selectedWorkflowFile
     ? parseWorkflowDefinition(selectedWorkflowFile.definition)
     : null;
@@ -83,10 +85,12 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
     const labels = templateScopeLabels(t);
     return [
       ...workbench.templates.visibleStoredWorkflowTemplates.map(file => ({
-        id: file.id, name: file.name, group: labels[templateScope(file)], workflow: parseWorkflowDefinition(file.definition)
+        id: file.id, name: file.name, group: labels[templateScope(file)], workflow: parseWorkflowDefinition(file.definition),
+        steps: undefined
       })),
       ...defaultWorkflowTemplates.map(template => ({
-        id: "builtin:" + template.key, name: template.workflow.name, group: labels.builtin, workflow: template.workflow
+        id: "builtin:" + template.key, name: t.templatePage.defaultTemplates[template.key].name,
+        group: labels.builtin, workflow: template.workflow, steps: t.templatePage.defaultTemplates[template.key].steps
       }))
     ];
   }, [workflowFiles, t]);
@@ -151,7 +155,9 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
                 <option value={option.id} key={option.id}>{option.name}</option>)}
             </optgroup>)}
         </ForgeSelect>
-        <p className="form-helper">{selected?.workflow?.nodes.map(node => node.id).join(" → ")}</p>
+        {selected?.workflow && (
+          <p className="form-helper">{workflowStepSummary(selected.workflow, selected.steps)}</p>
+        )}
       </>}
       <p className="form-helper">{!isModelConfigured ? copy.modelRequiredHelp : mode === "dynamic" ? copy.automatic : copy.fixed}</p>
       {selectedProject?.workspacePath ? (
@@ -343,50 +349,23 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
         </MotionModalBackdrop>
       ) : null}
 
-      {selectedWorkflowPreview ? (
-        <MotionModalBackdrop
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setSelectedPreviewWorkflowId("");
-            }
-          }}
+      {selectedWorkflowPreview && (
+        <ForgeDialog
+          key={selectedPreviewWorkflowId}
+          open
+          size="lg"
+          className="workflow-preview-modal"
+          eyebrow={t.templatePage.previewTitle}
+          title={previewCopy?.name ?? (selectedWorkflowFile
+            ? getWorkflowTemplateDisplayName(t, selectedWorkflowFile)
+            : selectedWorkflowPreview.name)}
+          description={previewCopy?.example}
+          closeLabel={`${t.workbench.close} ${t.templatePage.previewTitle}`}
+          onClose={() => setSelectedPreviewWorkflowId("")}
         >
-          <MotionModalPanel
-            aria-labelledby="workflow-preview-modal-heading"
-            aria-modal="true"
-            className="requirement-modal workflow-preview-modal"
-            role="dialog"
-          >
-            <div className="modal-heading">
-              <div className="section-heading">
-                <p className="studio-label">{t.templatePage.previewEyebrow}</p>
-                <h2 id="workflow-preview-modal-heading">
-                  {selectedBuiltinTemplate?.workflow.name ??
-                    (selectedWorkflowFile
-                      ? getWorkflowTemplateDisplayName(t, selectedWorkflowFile)
-                      : selectedWorkflowPreview.name)}
-                </h2>
-                <p>{t.templatePage.previewDescription}</p>
-              </div>
-              <ForgeButton variant="secondary"
-                aria-label={`${t.workbench.close} ${t.templatePage.previewTitle}`}
-                className="modal-close"
-                onClick={() => setSelectedPreviewWorkflowId("")}
-                type="button"
-              >
-                {t.workbench.close}
-              </ForgeButton>
-            </div>
-            <WorkflowPreviewGraph
-              preview={selectedWorkflowPreview}
-              title={selectedWorkflowFile
-                ? getWorkflowTemplateDisplayName(t, selectedWorkflowFile)
-                : selectedWorkflowPreview.name}
-              t={t}
-            />
-          </MotionModalPanel>
-        </MotionModalBackdrop>
-      ) : null}
+          <WorkflowPreviewGraph preview={selectedWorkflowPreview} labels={previewCopy?.steps} t={t} />
+        </ForgeDialog>
+      )}
     </AnimatePresence>
   );
 }

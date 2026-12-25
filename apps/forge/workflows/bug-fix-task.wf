@@ -1,0 +1,60 @@
+name: "缺陷修复模板"
+scope: task
+version: "1.1"
+inputs:
+  - { id: task, type: task, required: true }
+skills:
+  - { id: verification, ref: "skill:verification" }
+  - { id: coding, ref: "skill:code-change" }
+agents:
+  - { id: tester, role: verification-engineer }
+  - { id: coder, role: software-engineer }
+artifacts:
+  - { id: reproduction, type: report, path: reproduction.md }
+  - { id: diagnosis, type: markdown, path: diagnosis.md }
+  - { id: patch, type: patch, path: fix.patch }
+  - { id: regression, type: report, path: regression.md }
+nodes:
+  - id: reproduce
+    type: bug-reproduction
+    uses: skill:verification
+    inputs: task
+    outputs: [{ artifact: reproduction }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Reproduction lists the minimal steps, expected behavior and observed failure with evidence.
+      retryInstruction: Isolate the failing case or identify what is missing to reproduce it.
+  - id: diagnose
+    type: root-cause-analysis
+    dependsOn: reproduce
+    uses: skill:coding
+    inputs: [task, "artifact:reproduction"]
+    outputs: [{ artifact: diagnosis }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Diagnosis traces the failure to a specific code path and proposes a regression test.
+      retryInstruction: Support the diagnosis with a trace or a failing test.
+  - id: fix
+    type: code-change
+    dependsOn: diagnose
+    uses: skill:coding
+    inputs: [task, "artifact:reproduction", "artifact:diagnosis"]
+    outputs: [{ artifact: patch }]
+    exit:
+      maxRetries: 2
+      criteria:
+        - Patch addresses the root cause and includes a regression test for the reported case.
+      retryInstruction: Narrow the patch to the failing path and include the regression test.
+  - id: verify
+    type: regression-test
+    dependsOn: fix
+    uses: skill:verification
+    inputs: ["artifact:reproduction", "artifact:patch"]
+    outputs: [{ artifact: regression }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Report includes the original case, passing regression results, commands run and any skipped checks.
+      retryInstruction: Recheck the original case and record actual test outcomes and remaining gaps.

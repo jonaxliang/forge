@@ -1,0 +1,60 @@
+name: "方案对比模板"
+scope: task
+version: "1.1"
+inputs:
+  - { id: task, type: task, required: true }
+skills:
+  - { id: research, ref: "skill:research" }
+  - { id: writing, ref: "skill:writing" }
+agents:
+  - { id: analyst, role: researcher }
+  - { id: writer, role: technical-writer }
+artifacts:
+  - { id: criteria, type: markdown, path: criteria.md }
+  - { id: fit, type: report, path: fit.md }
+  - { id: costs, type: report, path: costs.md }
+  - { id: decision, type: markdown, path: decision.md }
+nodes:
+  - id: scope
+    type: decision-criteria
+    uses: skill:research
+    inputs: task
+    outputs: [{ artifact: criteria }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Criteria identify the alternatives, constraints, priorities and unknowns from the Task.
+      retryInstruction: Clarify which constraints are mandatory and list all candidate options.
+  - id: fit
+    type: capability-comparison
+    dependsOn: scope
+    uses: skill:research
+    inputs: [task, "artifact:criteria"]
+    outputs: [{ artifact: fit }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Compare each alternative against the same requirements with evidence and unresolved gaps.
+      retryInstruction: Supply evidence for each comparison or label it as unverified.
+  - id: costs
+    type: cost-and-risk-analysis
+    dependsOn: scope
+    uses: skill:research
+    inputs: [task, "artifact:criteria"]
+    outputs: [{ artifact: costs }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Compare adoption effort, ongoing costs and migration risks with assumptions made explicit.
+      retryInstruction: Separate supported estimates from missing cost data.
+  - id: recommend
+    type: decision-brief
+    dependsOn: [fit, costs]
+    uses: skill:writing
+    inputs: ["artifact:criteria", "artifact:fit", "artifact:costs"]
+    outputs: [{ artifact: decision }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Recommend an option using both reports and explain what would change the decision.
+      retryInstruction: Reconcile conflicts between functional fit and costs, citing both reports.

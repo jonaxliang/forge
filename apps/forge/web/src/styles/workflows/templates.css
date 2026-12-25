@@ -1,4 +1,4 @@
-/* 3. Workflow Templates Page, Thin List Rows & Badges (/workflow-templates) */
+/* Workflow template library */
 
 .template-library-summary {
   display: flex;
@@ -41,17 +41,24 @@
   }
 }
 
-.template-thin-row .template-row-title { min-width: 0; overflow-wrap: anywhere; }
-.template-thin-row .template-row-actions { flex-wrap: wrap; align-items: center; }
-
 .template-library-summary h3 {
   margin: 0;
   color: var(--forge-ink-heading);
   font-size: 15px;
 }
 
+.template-library-totals {
+  display: flex;
+  gap: 16px;
+  margin-inline-start: auto;
+}
+
+.template-library-totals strong {
+  margin-inline-start: 3px;
+  color: var(--forge-ink-primary);
+}
+
 .template-import-panel,
-.template-library-panel,
 .template-preview-panel {
   border: 1px solid var(--forge-border-subtle);
   border-radius: var(--forge-radius-panel);
@@ -59,95 +66,145 @@
   box-shadow: none;
 }
 
-.template-library-panel-thin,
-.template-library-panel-thin .template-thin-list {
-  padding: 0;
+.template-library-panel {
   background: transparent;
   border: 0;
-  box-shadow: none;
-  border-radius: 0;
+  padding: 0;
 }
 
-.template-library-panel-thin .template-thin-list {
-  border-top: 1px solid var(--forge-border-subtle);
+.template-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 368px), 1fr));
+  gap: 16px;
+  min-width: 0;
 }
 
-.template-thin-row .template-row-title h3 { font-size: 15px; }
-.template-thin-row .template-row-title p { font-size: 13px; line-height: 1.5; margin: 0; }
-.template-row-main .template-node-count {
+.template-card-list > :not(.template-card) {
+  grid-column: 1 / -1;
+  padding-block: 24px;
+}
+
+.template-card {
+  container: template / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 14px;
+  padding: 18px;
+  background: linear-gradient(135deg, var(--forge-surface-raised), var(--forge-surface-subtle));
+  border: 1px solid var(--forge-border-subtle);
+  box-shadow: var(--forge-specular-top);
+  overflow-wrap: anywhere;
+  transition: border-color var(--forge-duration-fast) var(--forge-ease);
+}
+
+.template-card:is(:hover, :focus-within) {
+  border-color: var(--forge-border-strong);
+}
+
+.template-card-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.template-card-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--forge-ink-secondary);
+  background: var(--forge-surface-inset);
+  border-radius: var(--forge-radius-control);
+}
+
+.template-card-heading h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--forge-ink-heading);
+}
+
+.template-card p {
+  margin: 0;
   color: var(--forge-ink-muted);
-  background: transparent;
-  border: 0;
-  font-weight: 400;
-  min-height: 0;
-  padding: 0;
+  font-size: 13px;
+  line-height: 1.5;
 }
+
+.template-example strong {
+  margin-inline-end: 8px;
+  color: var(--forge-ink-secondary);
+  font-size: 12px;
+}
+
+.template-card .template-steps {
+  margin-block-start: auto;
+  color: var(--forge-ink-secondary);
+  font-weight: 550;
+  word-spacing: 2px;
+  word-break: keep-all;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.template-card-footer,
+.workflow-rename-form {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--forge-border-subtle);
+}
+
+.template-card-footer,
+.template-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.template-card-footer {
+  justify-content: space-between;
+}
+
+.template-node-count {
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow-rename-form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+@container template (max-width: 320px) {
+  .template-card-heading { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; }
+  .template-type-badge { grid-column: 2; }
+  .template-row-actions { width: 100%; }
+  .template-row-actions .forge-btn { flex: 1 0 auto; }
+}
+
 @media (min-width: 760px) {
   :is(.workflow-templates-page, .requirements-page) .template-page-heading-row {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
 }
+
 @media (max-width: 760px) {
-  .workflow-templates-page .template-page-actions,
-  .template-thin-row .template-row-actions {
+  .workflow-templates-page .template-page-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-start;
   }
-  .workflow-templates-page :is(.template-page-actions, .template-row-actions) button { width: auto; }
-  .template-thin-row .template-row-main { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-  .template-thin-row .template-row-title { width: 100%; }
+  .workflow-templates-page .template-page-actions button { width: auto; }
+  .template-library-totals { gap: 10px; }
+  .template-card { padding: 14px; gap: 12px; }
 }
 
-.template-card:hover {
-  border-color: var(--forge-border-strong);
-  box-shadow: var(--forge-shadow-card-hover);
-}
-
-.template-card p {
-  color: var(--forge-ink-muted);
-}
-
-/* Flush dark list container — eliminates white background corner bleed ("白边") */
-.template-thin-list {
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--forge-border-default);
-  border-radius: var(--forge-radius-card);
-  background: var(--forge-surface-raised);
-  box-shadow: var(--forge-specular-top);
-}
-
-.template-card.template-thin-row,
-.template-thin-row {
-  border: 0;
-  border-bottom: 1px solid var(--forge-border-subtle);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 12px 16px;
-  transition: background var(--forge-duration-fast) var(--forge-ease);
-}
-
-.template-card.template-thin-row:last-child,
-.template-thin-row:last-child {
-  border-bottom: 0;
-}
-
-.template-card.template-thin-row:hover,
-.template-thin-row:hover {
-  background: var(--forge-surface-hover);
-  border-color: var(--forge-border-subtle);
-  box-shadow: none;
-}
-
-.template-row-title h3 {
-  color: var(--forge-ink-heading);
-}
-
-.template-node-count,
-.template-card-actions > span,
 .node-meta span {
   min-height: 26px;
   border: 1px solid var(--forge-neutral-border);
@@ -163,18 +220,6 @@
 .template-type-badge .workspace-icon {
   width: 14px;
   height: 14px;
-}
-
-.template-card-button {
-  color: var(--forge-ink-primary);
-}
-
-.template-card-button:hover:not(:disabled),
-.template-card-button[aria-pressed="true"] {
-  border-color: var(--forge-accent-border);
-  background: var(--forge-accent-soft);
-  color: var(--forge-ink-heading);
-  box-shadow: none;
 }
 
 /* 4. Workflow Builder, Import Mode Switcher & DAG Preview Modal */
@@ -244,62 +289,6 @@
   font-family: var(--forge-font-mono);
 }
 
-.workflow-preview-summary {
-  border: 1px solid var(--forge-border-default);
-  border-radius: var(--forge-radius-card);
-  background: var(--forge-surface-inset);
-}
-
-.workflow-preview-summary strong {
-  color: var(--forge-ink-heading);
-}
-
-.workflow-preview-summary p {
-  color: var(--forge-ink-muted);
-}
-
-.workflow-preview-summary span {
-  border: 1px solid var(--forge-neutral-border);
-  background: var(--forge-neutral-bg);
-  color: var(--forge-ink-secondary);
-  font-weight: 650;
-}
-
-.workflow-contract-stat {
-  border: 1px solid var(--forge-border-subtle);
-  border-radius: var(--forge-radius-card);
-  background: var(--forge-surface-raised);
-  box-shadow: var(--forge-specular-top);
-}
-
-.workflow-contract-stat span {
-  color: var(--forge-ink-subtle);
-}
-
-.workflow-contract-stat strong {
-  color: var(--forge-ink-heading);
-}
-
-.workflow-contract-stat p {
-  color: var(--forge-ink-secondary);
-}
-
-.workflow-dag-map {
-  border: 1px solid var(--forge-border-default);
-  border-radius: var(--forge-radius-panel);
-  background: var(--forge-surface-inset);
-}
-
-.workflow-dag-edges path {
-  stroke: rgba(255, 255, 255, 0.28);
-}
-
-.workflow-dag-edges marker path {
-  fill: rgba(255, 255, 255, 0.36);
-}
-
-.workflow-dag-card,
-.workflow-graph-node,
 .workflow-node {
   border: 1px solid var(--forge-border-default);
   border-radius: var(--forge-radius-card);
@@ -314,57 +303,253 @@
   transform: none;
 }
 
-.workflow-graph-node::after {
-  border-top-color: var(--forge-border-strong);
+.forge-dialog.workflow-preview-modal {
+  max-width: 1020px;
+  max-height: min(94dvh, 820px);
+  overflow-wrap: anywhere;
 }
 
-.workflow-dag-card-start,
-.workflow-dag-card-end {
-  border-color: var(--forge-accent-border);
-  background: linear-gradient(180deg, rgba(255, 107, 26, 0.12) 0%, var(--forge-surface-raised) 100%);
+.workflow-preview-graph,
+.workflow-preview-content,
+.workflow-step-detail {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workflow-preview-graph {
+  flex: none;
+  color: var(--forge-ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workflow-preview-caption,
+.workflow-step-detail header,
+.workflow-resources summary,
+.workflow-step-criteria h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+
+.workflow-preview-caption {
+  margin-bottom: -6px;
+  justify-content: space-between;
+}
+
+.workflow-preview-caption span,
+.workflow-step-detail header span,
+.workflow-preview-graph dt,
+.workflow-resources summary span {
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+}
+
+.workflow-dag-map {
+  container: workflow-map / inline-size;
+  min-width: 0;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: radial-gradient(var(--forge-border-subtle) 0.75px, transparent 1px) 0 0 / 14px 14px,
+    var(--forge-surface-inset);
+}
+
+.workflow-dag-layers {
+  display: flex;
+  gap: 36px;
+  padding: 22px 18px;
+  max-width: 100%;
+}
+
+.workflow-dag-layer {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: center;
+}
+
+.workflow-dag-slot {
+  position: relative;
+  min-width: 0;
+  padding-block: 6px;
+}
+
+.workflow-dag-edges {
+  position: absolute;
+  width: 36px;
+  height: 100%;
+  right: 100%;
+  top: 0;
+  fill: none;
+  stroke: var(--forge-ink-subtle);
+  stroke-width: 1.5;
+}
+
+.workflow-dag-edges ~ .workflow-dag-slot::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 4px);
+  right: 100%;
+  border: 4px solid transparent;
+  border-left: 7px solid var(--forge-ink-subtle);
+  border-right: 0;
+}
+
+.workflow-dag-slot .workflow-dag-node {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  width: 100%;
+  padding: 12px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-muted);
+  border: 1px solid var(--forge-border-default);
+  border-radius: var(--forge-radius-card);
   box-shadow: var(--forge-specular-top);
 }
 
-.workflow-node-copy h3 {
+.workflow-dag-slot .workflow-dag-node:hover:not(:disabled) {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-hover);
+  box-shadow: var(--forge-specular-top);
+}
+
+.workflow-dag-slot .workflow-dag-node[aria-pressed="true"],
+.workflow-dag-slot .workflow-dag-node[aria-pressed="true"]:hover {
+  background: linear-gradient(var(--forge-accent-soft), var(--forge-accent-soft)), var(--forge-surface-base);
+  border-color: var(--forge-accent);
+}
+
+.workflow-dag-node:focus-visible {
+  outline: 3px solid var(--forge-accent-ring);
+  outline-offset: 2px;
+}
+
+.workflow-step-index {
+  font: 650 12px var(--forge-font-mono);
+}
+
+.workflow-dag-node[aria-pressed="true"] .workflow-step-index {
+  color: var(--forge-accent-hover);
+}
+
+.workflow-dag-node strong,
+.workflow-step-file {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workflow-dag-node strong {
   color: var(--forge-ink-heading);
+  font-size: 15px;
+  margin-top: 6px;
 }
 
-.workflow-node-copy p,
-.workflow-node-type-pill,
-.workflow-node-description {
-  color: var(--forge-ink-muted);
+.workflow-step-marker {
+  grid-area: 1 / 2;
+  font-size: 11px;
 }
 
-.workflow-node-kv-grid,
-.workflow-node-contract span {
-  color: var(--forge-ink-secondary);
+.workflow-step-marker[data-human="true"] { color: var(--forge-warning-fg); }
+.workflow-step-relation { grid-column: 2 / -1; overflow-wrap: anywhere; }
+
+.workflow-step-detail {
+  gap: 14px;
+  align-content: start;
 }
 
-.workflow-node-kv-label {
-  color: var(--forge-ink-subtle);
+.workflow-step-detail :is(h3, h4, p),
+.workflow-preview-graph :is(dl, dd) {
+  margin: 0;
 }
 
-.workflow-node-index {
-  border: 1px solid var(--forge-accent-border);
-  background: var(--forge-accent-soft);
-  color: #ffb085;
+.workflow-step-detail h3 { font-size: 16px; }
+.workflow-step-criteria h4 { font-size: 13px; gap: 6px; }
+.workflow-step-criteria p { margin-top: 5px; }
+.workflow-step-detail code { display: block; white-space: pre-wrap; }
+
+.workflow-preview-graph dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 18px;
 }
 
-.workflow-node-badges span {
-  border: 1px solid var(--forge-info-border);
-  background: var(--forge-info-bg);
-  color: var(--forge-info-fg);
+.workflow-preview-graph dd { margin-top: 2px; }
+
+.workflow-resources {
+  border-top: 1px solid var(--forge-border-subtle);
+  padding-top: 14px;
 }
 
-.workflow-dag-card .workflow-node-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.workflow-resources summary { font-weight: 600; }
+.workflow-resources summary span { font-weight: 400; }
+.workflow-resources dl { margin-top: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (min-width: 824px) {
+  .workflow-preview-content[data-stacked="true"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+
+  .workflow-preview-content[data-stacked="true"] .workflow-step-detail {
+    position: sticky;
+    top: 0;
+  }
 }
 
-.workflow-node-meta span,
-.workflow-node-dependency {
-  border: 1px solid var(--forge-border-subtle);
-  background: var(--forge-surface-inset);
-  color: var(--forge-ink-secondary);
+@container workflow-map (max-width: 758px) {
+  .workflow-dag-layers { flex-direction: column; gap: 14px; padding: 10px; }
+  .workflow-dag-layer { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  .workflow-dag-slot { padding: 0; }
+  .workflow-step-file { display: none; }
+  .workflow-dag-edges {
+    width: 100%;
+    height: 14px;
+    top: -14px;
+    right: 0;
+  }
+  /* Swap axes to connect the same nodes from top to bottom. */
+  .workflow-dag-edges path { transform: matrix(0, 1, 1, 0, 0, 0); }
+  .workflow-dag-edges ~ .workflow-dag-slot::before {
+    top: -7px;
+    right: calc(50% - 4px);
+    transform: rotate(90deg);
+  }
+  .workflow-preview-content[data-stacked="true"] .workflow-dag-layer {
+    grid-auto-flow: row;
+    grid-auto-rows: auto;
+  }
+
+  .workflow-dag-slot .workflow-dag-node {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 8px;
+    column-gap: 6px;
+  }
+
+  .workflow-dag-node strong { grid-area: 1 / 2; font-size: 13px; margin: 0; }
+  .workflow-step-marker { grid-area: 1 / 3; }
+}
+
+@media (max-width: 823px) {
+  .workflow-preview-content[data-stacked="true"] .workflow-dag-map {
+    max-height: 36dvh;
+    overflow-y: auto;
+  }
+  .workflow-preview-graph dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow-preview-modal .forge-dialog__body { padding: 14px; }
+  .workflow-preview-modal .forge-dialog__header { padding: 14px; }
+  .workflow-preview-graph, .workflow-preview-content { gap: 14px; }
+  .workflow-resources summary span { display: none; }
 }

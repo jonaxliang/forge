@@ -16,9 +16,14 @@ describe("Workflow Templates", () => {
     expect(markup).toContain("template-scope-filter");
     expect(markup).toContain("All scopes");
     expect(markup).toContain("System template");
-    expect(markup).toContain("代码编写模板");
-    expect(markup).toContain("调研写作模板");
-    expect(markup).toContain("创意写作模板");
+    expect(markup).toContain("Software change");
+    expect(markup).toContain("Research and writing");
+    expect(markup).toContain("Creative writing");
+    expect(markup).toContain("Bug fix");
+    expect(markup).toContain("Option comparison");
+    expect(markup).toContain("Release notes");
+    expect(markup.match(/class="template-example"/g)).toHaveLength(6);
+    expect(markup).toContain("Set criteria → Features ∥ Costs → Recommend");
     expect(markup).toContain("Preview");
     expect(markup).not.toContain("Use built-in template");
     expect(markup).not.toContain("Built-in templates");
@@ -56,15 +61,15 @@ describe("Workflow Templates", () => {
       />
     );
 
-    expect(markup).toContain("4");
-    expect(markup).toContain("<h3>代码编写模板</h3>");
-    expect(markup).toContain("<h3>调研写作模板</h3>");
-    expect(markup).toContain("<h3>创意写作模板</h3>");
+    expect(markup).toContain("Total templates <strong>7</strong>");
+    expect(markup).toContain("<h3>Software change</h3>");
+    expect(markup).toContain("<h3>Research and writing</h3>");
+    expect(markup).toContain("<h3>Creative writing</h3>");
     expect(markup).toContain("<h3>Project QA workflow</h3>");
     expect(markup).toContain("System template");
     expect(markup).toContain("Current project");
     expect(markup).toContain("qa.wf");
-    expect(markup.match(/data-scope="builtin"/g)).toHaveLength(3);
+    expect(markup.match(/data-scope="builtin"/g)).toHaveLength(6);
     expect(markup).toContain('data-scope="project"');
   });
 
@@ -96,9 +101,9 @@ describe("Workflow Templates", () => {
       />
     );
 
-    expect(markup).toContain("4");
+    expect(markup).toContain("Total templates <strong>7</strong>");
     expect(markup).toContain("<h3>旅行攻略模板</h3>");
-    expect(markup.match(/data-scope="builtin"/g)).toHaveLength(4);
+    expect(markup.match(/data-scope="builtin"/g)).toHaveLength(7);
     expect(markup).toContain("System template");
   });
 
@@ -113,9 +118,9 @@ describe("Workflow Templates", () => {
     expect(markup).not.toContain("需求拆解模板");
     expect(markup).not.toContain("调研写作拆解模板");
     expect(markup).not.toContain("创意写作拆解模板");
-    expect(markup).toContain("代码编写模板");
-    expect(markup).toContain("调研写作模板");
-    expect(markup).toContain("创意写作模板");
+    expect(markup).toContain("Software change");
+    expect(markup).toContain("Research and writing");
+    expect(markup).toContain("Creative writing");
     expect(markup).toContain("No Project selected; templates will be saved globally.");
     expect(markup).not.toContain("Bind a local project directory to enable project templates.");
   });
@@ -257,7 +262,7 @@ describe("Workflow Templates", () => {
       />
     );
 
-    expect(markup).toContain("8");
+    expect(markup).toContain("Total templates <strong>11</strong>");
     expect(markup).not.toContain("Scope:");
     expect(markup).not.toContain("作用域");
     expect(markup).not.toContain("Business function:");
@@ -380,7 +385,7 @@ describe("Workflow Templates", () => {
     );
 
     expect(markup).toContain("<h3>Research Analysis</h3>");
-    expect(markup).toContain("1 nodes");
+    expect(markup).toContain("1 node");
     expect(markup).not.toContain("Scope:");
     expect(markup).not.toContain("Scope: requirement");
     expect(markup).not.toContain("<h3>需求拆解模板</h3>");
@@ -452,7 +457,7 @@ describe("Workflow Templates", () => {
     expect(markup).toContain("Research Analysis");
     expect(markup).not.toContain("Scope:");
     expect(markup).not.toContain("Business function:");
-    expect(markup).toContain("1 nodes");
+    expect(markup).toContain("1 node");
     expect(markup).toContain('aria-label="Edit Workflow Research Analysis"');
     expect(markup).toContain('aria-label="Preview Workflow Research Analysis"');
     expect(markup).not.toContain("Workflow name");

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../../web/src/App";
 import { createWorkflowSourceFromBuilder } from "../../../web/src/features/workflows/workflow-builder";
 import { defaultWorkflowTemplates } from "../../../web/src/features/workflows/default-workflow-templates";
+import { getMessages, supportedLocales } from "../../../web/src/i18n";
 
 describe("Workflow Builder", () => {
   it("generates Workflow File Skill declarations from selected builder tools", () => {
@@ -84,7 +85,7 @@ describe("Workflow Builder", () => {
   });
 
   it("derives default template previews from parsed workflow source", () => {
-    expect(defaultWorkflowTemplates).toHaveLength(3);
+    expect(defaultWorkflowTemplates).toHaveLength(6);
 
     for (const template of defaultWorkflowTemplates) {
       const parsedWorkflow = parseWorkflowFile(template.source);
@@ -97,6 +98,18 @@ describe("Workflow Builder", () => {
       expect(parsedWorkflow.agents.length).toBeGreaterThan(0);
       expect(parsedWorkflow.artifacts.length).toBeGreaterThan(0);
       expect(parsedWorkflow.nodes.length).toBeGreaterThanOrEqual(4);
+      for (const { code } of supportedLocales) {
+        const { defaultTemplates, builtinCriteria } = getMessages(code).templatePage;
+        const copy = defaultTemplates[template.key];
+        expect(copy.example).toBeTruthy();
+        expect(Object.keys(copy.steps).sort()).toEqual(parsedWorkflow.nodes.map(node => node.id).sort());
+        if (code === "zh") {
+          expect(copy.name).toBe(parsedWorkflow.name);
+          for (const node of parsedWorkflow.nodes) {
+            for (const criterion of node.exit.criteria) expect(builtinCriteria?.[criterion]).toBeTruthy();
+          }
+        }
+      }
       expect(
         parsedWorkflow.nodes.every((node) => node.exit.criteria.length > 0)
       ).toBe(true);
@@ -123,9 +136,11 @@ describe("Workflow Builder", () => {
     expect(markup).toContain("Agent Roles");
     expect(markup).toContain("Artifact Types");
     expect(markup).toContain("Exit Criteria");
-    expect(markup).toContain("workflow-node-kv-label");
+    expect(markup).toContain("Plan names target files, risks, and the narrow verification path.");
+    expect(markup).toContain("plan.md");
+    expect(markup).toContain("1 retry");
     expect(markup).toContain("Review");
-    expect(markup).toContain("model");
+    expect(markup).toContain("Model review");
   });
 
   it("opens the source import Workflow form as a modal without default templates", () => {
@@ -195,12 +210,13 @@ describe("Workflow Builder", () => {
     );
 
     expect(markup).toContain('role="dialog"');
-    expect(markup).toContain('id="workflow-preview-modal-heading"');
+    expect(markup).toContain("Workflow preview");
     expect(markup).toContain("workflow-preview-graph");
     expect(markup).toContain("workflow-dag-map");
-    expect(markup).toContain("workflow-node-type-pill");
-    expect(markup).toContain("workflow-node-kv-grid");
-    expect(markup).toContain("workflow-node-kv-label");
+    expect(markup.match(/class="workflow-dag-node"/g)).toHaveLength(4);
+    expect(markup.match(/class="workflow-dag-edges"/g)).toHaveLength(2);
+    expect(markup.match(/vector-effect="non-scaling-stroke"/g)).toHaveLength(4);
+    expect(markup.match(/class="workflow-step-detail"/g)).toHaveLength(1);
     expect(markup).toContain("Code Implementation");
     expect(markup).toContain("Start");
     expect(markup).toContain("End");
@@ -214,9 +230,8 @@ describe("Workflow Builder", () => {
     expect(markup).toContain("verification.md");
     expect(markup).toContain("Depends on plan");
     expect(markup).toContain("Depends on code, verify");
-    expect(markup).toContain('aria-label="Start to plan"');
-    expect(markup).toContain('aria-label="code to handoff"');
-    expect(markup).toContain('aria-label="verify to handoff"');
+    expect(markup).toContain('aria-label="plan, Start node"');
+    expect(markup).toContain('aria-label="handoff, Depends on code, verify, End node"');
     expect(markup).not.toContain("agent:coder");
   });
 
@@ -250,7 +265,7 @@ describe("Workflow Builder", () => {
       />
     );
 
-    expect(markup).not.toContain('id="workflow-preview-modal-heading"');
+    expect(markup).not.toContain('role="dialog"');
     expect(markup).not.toContain("workflow-preview-graph");
     expect(markup).not.toContain("Requirement Planning");
     expect(markup).not.toContain("split");

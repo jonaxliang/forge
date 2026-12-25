@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import { readStoredTaskBoardRequirementId, readStoredTaskWorkflowSelections } from "./app/preferences";
+import { defaultWorkflowTemplates } from "./features/workflows/default-workflow-templates";
 
 describe("App workbench layout", () => {
   it("marks the app shell as a motion scope", () => {
@@ -109,11 +110,10 @@ describe("App workbench layout", () => {
       />
     );
 
-    expect(markup).toContain("<span>Workflow templates</span>");
+    expect(markup).toContain(`<span>Workflow templates</span><strong>${defaultWorkflowTemplates.length + 1}</strong>`);
     expect(markup.match(/class="progress-item progress-item-button"/g)).toHaveLength(4);
     expect(markup).toContain('src="/brand/forge.svg"');
     expect(markup).toContain('id="task-board"');
-    expect(markup).toContain("<strong>4</strong>");
     expect(markup).toContain('class="progress-item progress-item-button"');
     expect(markup).toContain("<span>Artifacts</span>");
     expect(markup).not.toContain("<span>Recipes</span>");

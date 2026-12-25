@@ -254,10 +254,6 @@
     text-align: center;
   }
 
-  .workflow-contract-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
 }
 
 @media (max-width: 640px) {
@@ -391,16 +387,14 @@
   }
 
   .requirement-row-actions,
-  .compact-record-actions,
-  .template-row-actions {
+  .compact-record-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
   }
 
   .requirement-row-actions button,
-  .compact-record-actions button,
-  .template-row-actions button {
+  .compact-record-actions button {
     width: 100%;
   }
 
@@ -432,60 +426,8 @@
     width: 100%;
   }
 
-  .template-card {
+  .template-import-modes {
     grid-template-columns: 1fr;
-  }
-
-  .template-import-modes,
-  .workflow-contract-grid,
-  .workflow-preview-summary {
-    grid-template-columns: 1fr;
-  }
-
-  .template-thin-row,
-  .template-row-main,
-  .workflow-rename-form-inline {
-    grid-template-columns: 1fr;
-  }
-
-  .template-node-count {
-    justify-self: start;
-  }
-
-  .workflow-dag-map {
-    overflow-x: visible;
-  }
-
-  .workflow-dag-canvas {
-    display: grid;
-    gap: 10px;
-    width: 100%;
-    min-width: 0;
-    height: auto;
-  }
-
-  .workflow-dag-edges {
-    display: none;
-  }
-
-  .workflow-dag-card {
-    position: static;
-    width: 100%;
-    height: auto;
-  }
-
-  .workflow-dag-card-start,
-  .workflow-dag-card-end {
-    transform: none;
-  }
-
-  .workflow-graph-lane {
-    grid-auto-flow: row;
-    grid-auto-columns: auto;
-  }
-
-  .workflow-graph-node::after {
-    display: none;
   }
 
   .record-header {

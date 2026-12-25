@@ -367,8 +367,15 @@ Forge imports `.wf` files as Workflow Templates. A Workflow File can declare
 Workflow Nodes, inputs, outputs, dependencies, Skills, Artifacts, Agent roles,
 Exit Criteria, retry instructions, and optional human review.
 
-Example templates are available through the Web console. Parsing, validation,
-DAG planning, and workflow state transitions live in `packages/core`.
+The Templates page includes six system examples covering software changes,
+bug fixes, research and writing, creative writing, option comparisons and release
+notes. Choose **Preview** and select a node to inspect its dependencies, files,
+review mode, retries and Exit Criteria. Steps separated by ∥ can run in parallel.
+For example, Option comparison evaluates features and costs independently
+before combining them into a recommendation.
+
+Parsing, validation, DAG planning, and workflow state transitions live in
+`packages/core`.
 
 ## Repository layout
 

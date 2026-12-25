@@ -1998,6 +1998,80 @@ test("mode and tab indicators follow navigation and respect reduced motion", asy
   assert.deepEqual(errors, []);
 });
 
+test("template previews fit the dialog and expose node details on desktop and mobile", async t => {
+  const { open, errors } = await setupWorkspace(t);
+  const page = await open("/workflow-templates", 1334);
+  const dialog = page.getByRole("dialog");
+  const graph = dialog.locator(".workflow-dag-map");
+  const details = dialog.locator(".workflow-step-detail");
+  const fits = el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight;
+  for (const width of [1334, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 850 : 774 });
+    const trigger = page.getByRole("button", { name: "Preview Workflow Software change" });
+    await assertStableHover(trigger);
+    await trigger.click();
+    await dialog.locator(":focus").waitFor();
+    assert.equal(await graph.getByRole("button").count(), 5);
+    assert.ok(await graph.evaluate(fits));
+    assert.ok(await dialog.locator(".forge-dialog__body").evaluate(fits));
+    const implement = graph.getByRole("button", { name: /Implement, Depends on Plan/ });
+    await implement.focus();
+    await page.keyboard.press("Enter");
+    await details.getByText("diff.patch").waitFor();
+    assert.equal(await implement.getAttribute("aria-pressed"), "true");
+    assert.equal(await graph.locator('[aria-pressed="true"]').count(), 1);
+    await details.getByText("2 retries").waitFor();
+    await dialog.locator("summary").click();
+    await dialog.getByText(/software-engineer/).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await trigger.evaluate(el => document.activeElement === el));
+
+    const compare = page.getByRole("button", { name: "Preview Workflow Option comparison" });
+    await compare.click();
+    await dialog.locator(":focus").waitFor();
+    assert.ok(await graph.evaluate(fits));
+    const branches = graph.locator(".workflow-dag-layer").nth(1);
+    assert.equal(await branches.getByRole("button").count(), 2);
+    await graph.getByRole("button", { name: /Recommend, Depends on Features, Costs/ }).click();
+    await details.getByText("Features, Costs").waitFor();
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.mouse.click(3, 3);
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await compare.evaluate(el => document.activeElement === el));
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("long template previews preserve dependencies and human review gates", async t => {
+  const { open, context, errors } = await setupWorkspace(t);
+  const source = JSON.stringify({
+    name: "Extended review", version: "1.1", scope: "task",
+    nodes: Array.from({ length: 8 }, (_, i) => ({
+      id: "stage-" + i, type: "review",
+      dependsOn: i === 7 ? ["stage-1", "stage-6"] : i ? ["stage-" + (i - 1)] : [],
+      exit: { review: i === 7 ? "human" : "model", maxRetries: 1 },
+      ...(i === 7 && { humanReview: { required: true, reason: "Check final approval" } })
+    }))
+  });
+  const response = await context.request.post("/api/workflow-files/import", { data: { source } });
+  assert.equal(response.status(), 201);
+  const page = await open("/workflow-templates", 1400);
+  const dialog = page.getByRole("dialog");
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.getByRole("button", { name: "Preview Workflow Extended review" }).click();
+    await dialog.getByRole("button", { name: /stage-7, Depends on stage-1, stage-6.*Human review required/ }).click();
+    await dialog.getByText("Check final approval").waitFor();
+    await dialog.getByText("stage-1, stage-6", { exact: true }).waitFor();
+    assert.ok(await dialog.locator(".workflow-dag-map").evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.ok(await dialog.locator(".forge-dialog__body").evaluate(el => el.scrollWidth <= el.clientWidth));
+    await dialog.getByRole("button", { name: "Close Workflow preview" }).click();
+    await dialog.waitFor({ state: "hidden" });
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("template scope controls creation, copying and filtering on desktop and mobile", async t => {
   const root = await mkdtemp(join(tmpdir(), "forge-template-"));
   t.after(() => rm(root, { force: true, recursive: true }));
@@ -2026,7 +2100,7 @@ test("template scope controls creation, copying and filtering on desktop and mob
   await selectScope("Global");
   await page.getByText("No templates in this scope").waitFor();
   await selectScope("Current project");
-  const rows = page.locator(".template-thin-row");
+  const rows = page.locator(".template-card");
   assert.equal(await rows.count(), 1);
   await page.setViewportSize({ width: 320, height: 850 });
   await button("Save a copy").click();
@@ -2043,10 +2117,10 @@ test("template scope controls creation, copying and filtering on desktop and mob
   assert.equal(await rows.locator("h3").innerText(), "Team Review");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await selectScope("System template");
-  assert.equal(await rows.count(), 3);
-  assert.equal(await rows.locator('[data-scope="builtin"] svg').count(), 3);
+  assert.equal(await rows.count(), 6);
+  assert.equal(await rows.locator('[data-scope="builtin"] svg').count(), 6);
   await selectScope("All scopes");
-  assert.equal(await rows.count(), 5);
+  assert.equal(await rows.count(), 8);
   assert.equal(await rows.locator('[data-scope="project"] svg, [data-scope="global"] svg').count(), 0);
   assert.ok(await filter.evaluate(el => el.scrollWidth <= el.clientWidth));
   assert.deepEqual(errors, []);

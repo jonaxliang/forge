@@ -1,320 +1,164 @@
-import type { WorkflowFile } from "@forge/sdk";
-import type { CSSProperties } from "react";
-import type { getMessages } from "../../i18n";
-import { createWorkflowDagLayout } from "./workflow-dag-layout";
+import type { WorkflowFile, WorkflowNode } from "@forge/sdk";
+import { ForgeButton, ForgeDetails, ForgeSummary, StatusBadge } from "@forge/ui";
+import { useId, useState } from "react";
+import type { Messages } from "../../i18n/messages";
+import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { getWorkflowOutputLabel } from "./templates";
+import { workflowLayers } from "./workflow-dag-layout";
 
-function getWorkflowContractCountLabel(
-  count: number,
-  singular: string,
-  plural: string
-) {
-  return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
+function LayerEdges({ from, to }: { from: WorkflowNode[]; to: WorkflowNode[] }) {
+  // Each slot takes the same share of its column, regardless of the number of branches.
+  return (
+    <svg className="workflow-dag-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      {to.flatMap((target, i) => from.map((source, j) => {
+        if (!target.dependsOn.includes(source.id)) return null;
+        const start = (j + 0.5) * 100 / from.length;
+        const end = (i + 0.5) * 100 / to.length;
+        return (
+          <path key={source.id + ":" + target.id} vectorEffect="non-scaling-stroke"
+            d={`M0 ${start} C50 ${start}, 50 ${end}, 100 ${end}`} />
+        );
+      }))}
+    </svg>
+  );
 }
 
-function getWorkflowContractValues(values: string[], fallback: string) {
-  return values.length > 0 ? values.join(", ") : fallback;
+function WorkflowResources({ preview, t }: { preview: WorkflowFile; t: Messages }) {
+  const copy = t.templatePage;
+  const groups = [
+    { label: copy.inputsLabel, items: preview.inputs?.map(input => input.id) },
+    { label: copy.skillsLabel, items: preview.skills?.map(skill => skill.ref) },
+    { label: copy.agentRolesLabel, items: preview.agents?.map(agent => agent.role) },
+    { label: copy.artifactTypesLabel, items: [...new Set(preview.artifacts?.map(artifact => artifact.type))] }
+  ].filter(group => group.items?.length);
+  if (!groups.length) return null;
+
+  return (
+    <ForgeDetails className="workflow-resources">
+      <ForgeSummary>
+        {copy.templateResources}
+        {groups.map(({ label, items }) => <span key={label}>{label} {items.length}</span>)}
+      </ForgeSummary>
+      <dl>
+        {groups.map(({ label, items }) => (
+          <div key={label}><dt>{label}</dt><dd>{items.join(", ")}</dd></div>
+        ))}
+      </dl>
+    </ForgeDetails>
+  );
 }
 
 export function WorkflowPreviewGraph({
-  preview, title, t
+  preview, labels, t
 }: {
   preview: WorkflowFile;
-  title: string;
-  t: ReturnType<typeof getMessages>;
+  labels?: Record<string, string>;
+  t: Messages;
 }) {
-  const workflowInputs = preview.inputs ?? [];
-  const workflowSkills = preview.skills ?? [];
-  const workflowAgents = preview.agents ?? [];
-  const workflowArtifacts = preview.artifacts ?? [];
-  const workflowArtifactTypes = [
-    ...new Set(workflowArtifacts.map((artifact) => artifact.type))
+  const copy = t.templatePage;
+  const detailId = useId();
+  const [selectedId, setSelectedId] = useState("");
+  const layers = workflowLayers(preview);
+  const ordered = layers.flat();
+  const selected = ordered.find(node => node.id === selectedId) ?? ordered[0];
+  if (!selected) return <p>{copy.noPreviewTitle}</p>;
+
+  const predecessors = new Set(ordered.flatMap(node => node.dependsOn ?? []));
+  const indices = new Map(ordered.map((node, i) => [node.id, String(i + 1).padStart(2, "0")]));
+  const stacked = layers.length > 5 || layers.some((layer, i) =>
+    layer.length > 2 || layer.some(node => node.dependsOn?.some(id =>
+      !layers[i - 1]?.some(parent => parent.id === id)
+    ))
+  );
+  const paths = new Map(preview.artifacts?.map(artifact => ["artifact:" + artifact.id, artifact.path]));
+  const fileName = (ref: string) => paths.get(ref) ?? ref;
+  const outputs = (node: WorkflowNode) => (node.outputs ?? []).map(getWorkflowOutputLabel).map(fileName);
+  const label = (id: string) => labels?.[id] ?? id;
+  const dependencies = (node: WorkflowNode) => (node.dependsOn ?? []).map(label).join(", ");
+  const exit = selected.exit;
+  const values = [
+    [t.workspace.workflowRunDependsOnLabel, dependencies(selected) || t.workspace.noDependency],
+    [copy.nodeInputsLabel, selected.inputs?.map(fileName).join(", ")],
+    [t.workspace.workflowRunOutputsLabel, outputs(selected).join(", ") || copy.noOutputs],
+    [copy.skillsLabel, selected.uses?.join(", ")],
+    [copy.reviewLabel, copy.reviewModes[exit?.review ?? "model"]],
+    [copy.builderRetriesLabel, copy.retryBudget(exit?.maxRetries ?? 0)]
   ];
-  const workflowDagLayout = createWorkflowDagLayout(preview);
 
   return (
-    <div
-      aria-label={t.templatePage.previewGraphLabel}
-      className="workflow-preview-graph"
-    >
-      <div className="workflow-preview-summary">
-        <div>
-          <strong>{title}</strong>
-          <p>{t.templatePage.templateSummary(preview.nodes.length)}</p>
-        </div>
+    <div className="workflow-preview-graph">
+      <div className="workflow-preview-caption">
+        <strong>{copy.templateSummary(ordered.length)}</strong>
+        <span>{copy.previewDescription}</span>
       </div>
-      <div className="workflow-contract-grid">
-        <article className="workflow-contract-stat">
-          <span>{t.templatePage.inputsLabel}</span>
-          <strong>
-            {getWorkflowContractCountLabel(
-              workflowInputs.length,
-              "input",
-              "inputs"
-            )}
-          </strong>
-          <p>
-            {getWorkflowContractValues(
-              workflowInputs.map((input) => input.id),
-              t.templatePage.noOutputs
-            )}
-          </p>
-        </article>
-        <article className="workflow-contract-stat">
-          <span>{t.templatePage.skillsLabel}</span>
-          <strong>
-            {getWorkflowContractCountLabel(
-              workflowSkills.length,
-              "skill",
-              "skills"
-            )}
-          </strong>
-          <p>
-            {getWorkflowContractValues(
-              workflowSkills.map((skill) => skill.ref),
-              t.templatePage.noOutputs
-            )}
-          </p>
-        </article>
-        <article className="workflow-contract-stat">
-          <span>{t.templatePage.agentRolesLabel}</span>
-          <strong>
-            {getWorkflowContractCountLabel(
-              workflowAgents.length,
-              "role",
-              "roles"
-            )}
-          </strong>
-          <p>
-            {getWorkflowContractValues(
-              workflowAgents.map((agent) => agent.role),
-              t.templatePage.noOutputs
-            )}
-          </p>
-        </article>
-        <article className="workflow-contract-stat">
-          <span>{t.templatePage.artifactTypesLabel}</span>
-          <strong>
-            {getWorkflowContractCountLabel(
-              workflowArtifactTypes.length,
-              "type",
-              "types"
-            )}
-          </strong>
-          <p>
-            {getWorkflowContractValues(
-              workflowArtifactTypes,
-              t.templatePage.noOutputs
-            )}
-          </p>
-        </article>
-      </div>
-      <div className="workflow-dag-map">
-        <div
-          className="workflow-dag-canvas"
-          style={
-            {
-              "--workflow-dag-height": `${workflowDagLayout.height}px`,
-              "--workflow-dag-width": `${workflowDagLayout.width}px`
-            } as CSSProperties
-          }
-        >
-          <svg
-            aria-hidden="true"
-            className="workflow-dag-edges"
-            height={workflowDagLayout.height}
-            viewBox={`0 0 ${workflowDagLayout.width} ${workflowDagLayout.height}`}
-            width={workflowDagLayout.width}
-          >
-            <defs>
-              <marker
-                id="workflow-dag-arrow"
-                markerHeight="8"
-                markerWidth="8"
-                orient="auto"
-                refX="7"
-                refY="4"
-                viewBox="0 0 8 8"
-              >
-                <path d="M0 0L8 4L0 8Z"></path>
-              </marker>
-            </defs>
-            {workflowDagLayout.edges.map((edge) => {
-              const controlOffset = Math.max(
-                36,
-                Math.min(84, (edge.toX - edge.fromX) / 2)
-              );
-              const fromLabel =
-                edge.from === "__start"
-                  ? t.templatePage.startPointLabel
-                  : edge.from;
-              const toLabel =
-                edge.to === "__end"
-                  ? t.templatePage.endPointLabel
-                  : edge.to;
-              const path =
-                `M ${edge.fromX} ${edge.fromY} ` +
-                `C ${edge.fromX + controlOffset} ${edge.fromY}, ` +
-                `${edge.toX - controlOffset} ${edge.toY}, ` +
-                `${edge.toX} ${edge.toY}`;
-
-              return (
-                <path
-                  aria-label={`${fromLabel} to ${toLabel}`}
-                  d={path}
-                  key={`${edge.from}-${edge.to}`}
-                  markerEnd="url(#workflow-dag-arrow)"
-                />
-              );
-            })}
-          </svg>
-          {workflowDagLayout.cards.map((card) => {
-            const node = card.node;
-            const nodeInputs = node?.inputs ?? [];
-            const nodeOutputs = node?.outputs ?? [];
-            const nodeSkills = node?.uses ?? [];
-            const nodeDependencies = node?.dependsOn ?? [];
-            const exitCriteriaCount = node?.exit?.criteria?.length ?? 0;
-            const reviewMode = node?.exit?.review ?? "model";
-            const retryBudget = node?.exit?.maxRetries ?? 0;
-            const cardStyle = {
-              left: `${card.x}px`,
-              top: `${card.y}px`
-            };
-
-            if (card.kind !== "node") {
-              const isStart = card.kind === "start";
-
-              return (
-                <article
-                  className={`workflow-dag-card workflow-dag-card-${card.kind}`}
-                  key={card.id}
-                  style={cardStyle}
-                >
-                  <div className="workflow-node-index">
-                    {isStart ? "S" : "E"}
-                  </div>
-                  <div className="workflow-node-copy">
-                    <h3>
-                      {isStart
-                        ? t.templatePage.startPointLabel
-                        : t.templatePage.endPointLabel}
-                    </h3>
-                    <p>
-                      {isStart
-                        ? t.templatePage.startPointDescription(card.childCount)
-                        : t.templatePage.endPointDescription(
-                            workflowDagLayout.cards.filter(
-                              (item) => item.kind === "node" && item.isTerminal
-                            ).length
-                          )}
-                    </p>
-                  </div>
-                </article>
-              );
-            }
-
-            return (
-              <article
-                className="workflow-dag-card workflow-dag-card-node"
-                key={card.id}
-                style={cardStyle}
-              >
-                <div className="workflow-node-index">
-                  {String(
-                    preview.nodes.findIndex((item) => item.id === node?.id) +
-                      1
-                  ).padStart(2, "0")}
-                </div>
-                <div className="workflow-node-copy">
-                  <div className="workflow-node-title-row">
-                    <div>
-                      <h3>{node?.id}</h3>
-                      <span className="workflow-node-type-pill">
-                        {node?.type}
-                      </span>
+      <div className="workflow-preview-content" data-stacked={stacked}>
+        <div className="workflow-dag-map" role="group" aria-label={copy.previewGraphLabel}>
+          <div className="workflow-dag-layers">
+            {layers.map((layer, i) => (
+              <div key={i} className="workflow-dag-layer">
+                {!stacked && i > 0 && <LayerEdges from={layers[i - 1]} to={layer} />}
+                {layer.map(node => {
+                  const files = outputs(node);
+                  const start = !node.dependsOn?.length;
+                  const terminal = !predecessors.has(node.id);
+                  const human = node.humanReview?.required || node.exit?.review === "human";
+                  const relation = start ? copy.startNodeBadge : copy.dependsOn(dependencies(node));
+                  return (
+                    <div className="workflow-dag-slot" key={node.id}>
+                      <ForgeButton
+                        variant="custom"
+                        className="workflow-dag-node"
+                        aria-pressed={selected.id === node.id}
+                        aria-controls={detailId}
+                        aria-label={[label(node.id), relation, terminal && copy.endNodeBadge, human && copy.humanReviewRequired].filter(Boolean).join(", ")}
+                        onClick={() => setSelectedId(node.id)}
+                      >
+                        <span className="workflow-step-index">{indices.get(node.id)}</span>
+                        <strong>{label(node.id)}</strong>
+                        <span className="workflow-step-file">{files.join(", ") || node.type}</span>
+                        {stacked && !start && <span className="workflow-step-relation">{relation}</span>}
+                        {(start || terminal || human) && (
+                          <span className="workflow-step-marker" data-human={human}>
+                            {human ? copy.humanReviewLabel : start ? copy.startPointLabel : copy.endPointLabel}
+                          </span>
+                        )}
+                      </ForgeButton>
                     </div>
-                    <div className="workflow-node-badges">
-                      {card.isEntry ? (
-                        <span>{t.templatePage.startNodeBadge}</span>
-                      ) : null}
-                      {card.isTerminal ? (
-                        <span>{t.templatePage.endNodeBadge}</span>
-                      ) : null}
-                    </div>
-                  </div>
-                  {node?.description ? (
-                    <p className="workflow-node-description">
-                      {node.description}
-                    </p>
-                  ) : null}
-                  <div className="workflow-node-meta">
-                    <span>
-                      <strong>{t.templatePage.retryBudget(retryBudget)}</strong>
-                    </span>
-                    <span>
-                      <strong>
-                        {nodeOutputs.length > 0
-                          ? nodeOutputs
-                              .map(getWorkflowOutputLabel)
-                              .join(", ")
-                          : t.templatePage.noOutputs}
-                      </strong>
-                    </span>
-                  </div>
-                  <div className="workflow-node-kv-grid">
-                    <span className="workflow-node-kv-label">
-                      {t.templatePage.usesLabel}
-                    </span>
-                    <span>
-                      {getWorkflowContractValues(
-                        nodeSkills,
-                        t.templatePage.noOutputs
-                      )}
-                    </span>
-                    <span className="workflow-node-kv-label">
-                      {t.templatePage.nodeInputsLabel}
-                    </span>
-                    <span>
-                      {getWorkflowContractValues(
-                        nodeInputs,
-                        t.templatePage.noOutputs
-                      )}
-                    </span>
-                    <span className="workflow-node-kv-label">
-                      {t.templatePage.exitCriteriaLabel}
-                    </span>
-                    <span>
-                      {getWorkflowContractCountLabel(
-                        exitCriteriaCount,
-                        "criterion",
-                        "criteria"
-                      )}
-                    </span>
-                    <span className="workflow-node-kv-label">
-                      {t.templatePage.reviewLabel}
-                    </span>
-                    <span>{reviewMode}</span>
-                    {node?.humanReview?.required ? (
-                      <>
-                        <span className="workflow-node-kv-label">
-                          {t.templatePage.humanReviewLabel}
-                        </span>
-                        <span>{t.templatePage.humanReviewRequired}</span>
-                      </>
-                    ) : null}
-                  </div>
-                  <p className="workflow-node-dependency">
-                    {nodeDependencies.length > 0
-                      ? t.templatePage.dependsOn(nodeDependencies.join(", "))
-                      : t.workspace.noDependency}
-                  </p>
-                </div>
-              </article>
-            );
-          })}
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
+        <section className="workflow-step-detail" id={detailId} aria-live="polite">
+          <header>
+            <h3>{label(selected.id)}</h3>
+            <span>{labels && `${selected.id} · `}{selected.type}</span>
+            {selected.humanReview?.required && (
+              <StatusBadge tone="warning" showBeacon={false}>{copy.humanReviewRequired}</StatusBadge>
+            )}
+          </header>
+          {selected.description && <p>{selected.description}</p>}
+          {selected.humanReview?.reason && <p>{selected.humanReview.reason}</p>}
+          <dl>
+            {values.map(([key, value]) => (
+              <div key={key}><dt>{key}</dt><dd>{value || t.workspace.workflowRunNoNodeMetadata}</dd></div>
+            ))}
+          </dl>
+          {!!exit?.criteria?.length && (
+            <div className="workflow-step-criteria">
+              <h4><WorkspaceIcon name="checklist" />{copy.exitCriteriaLabel}</h4>
+              {exit.criteria.map((criterion, index) => (
+                <p key={index}>{labels ? copy.builtinCriteria?.[criterion] ?? criterion : criterion}</p>
+              ))}
+            </div>
+          )}
+          {!!exit?.verifyCommands?.length && (
+            <div><h4>{copy.verifyCommands}</h4>{exit.verifyCommands.map((command, i) => <code key={i}>{command}</code>)}</div>
+          )}
+        </section>
       </div>
+      <WorkflowResources preview={preview} t={t} />
     </div>
   );
 }

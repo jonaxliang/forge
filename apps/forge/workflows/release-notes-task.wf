@@ -1,0 +1,63 @@
+name: "发布说明模板"
+scope: task
+version: "1.1"
+inputs:
+  - { id: task, type: task, required: true }
+skills:
+  - { id: research, ref: "skill:research" }
+  - { id: writing, ref: "skill:writing" }
+  - { id: review, ref: "skill:editorial-review" }
+agents:
+  - { id: writer, role: technical-writer }
+  - { id: reviewer, role: editor }
+artifacts:
+  - { id: changes, type: markdown, path: changes.md }
+  - { id: impact, type: report, path: impact.md }
+  - { id: draft, type: draft, path: draft.md }
+  - { id: notes, type: markdown, path: release-notes.md }
+nodes:
+  - id: collect
+    type: change-inventory
+    uses: skill:research
+    inputs: task
+    outputs: [{ artifact: changes }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Inventory identifies the release scope and links each included change to supplied evidence.
+      retryInstruction: Remove out-of-scope changes and identify missing references.
+  - id: assess
+    type: user-impact
+    dependsOn: collect
+    uses: skill:research
+    inputs: [task, "artifact:changes"]
+    outputs: [{ artifact: impact }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Identify affected users, behavior changes and required upgrade actions for each change.
+      retryInstruction: Check for breaking changes and flag uncertain upgrade steps.
+  - id: draft
+    type: release-draft
+    dependsOn: assess
+    uses: skill:writing
+    inputs: ["artifact:changes", "artifact:impact"]
+    outputs: [{ artifact: draft }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Draft groups new features, fixes and upgrade steps by relevance to the reader.
+      retryInstruction: Rewrite internal implementation details as concrete user-facing changes.
+  - id: review
+    type: editorial-review
+    dependsOn: draft
+    uses: skill:review
+    inputs: ["artifact:changes", "artifact:impact", "artifact:draft"]
+    instruction:
+      text: Return the verified release notes as a Markdown document. Do not publish or deploy anything.
+    outputs: [{ artifact: notes }]
+    exit:
+      maxRetries: 1
+      criteria:
+        - Final notes match the inventory, explain upgrade actions and contain only supported claims.
+      retryInstruction: Resolve discrepancies against the inventory before returning the final document.
