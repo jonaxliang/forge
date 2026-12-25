@@ -71,6 +71,15 @@ export function isIdleStatus(status: StatusMessage) {
 
 export const FORGE_BRAND_MARK_SRC = "/brand/forge.svg";
 
+const MASCOT_VARIANT_SRC: Record<MascotVariant, string> = {
+  guide: "/brand/forge-guide.svg",
+  info: "/brand/forge-info.svg",
+  thinking: "/brand/forge-thinking.svg",
+  success: "/brand/forge-success.svg",
+  warning: "/brand/forge-warning.svg",
+  blocked: "/brand/forge-blocked.svg"
+};
+
 export function MascotCue({
   className = "",
   variant
@@ -84,7 +93,7 @@ export function MascotCue({
       aria-hidden="true"
       className={`mascot-cue mascot-cue-${variant} ${className}`.trim()}
       height="96"
-      src={FORGE_BRAND_MARK_SRC}
+      src={MASCOT_VARIANT_SRC[variant]}
       width="96"
     />
   );

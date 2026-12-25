@@ -271,6 +271,15 @@
   animation: forgeCatPurr 0.45s ease-in-out infinite;
 }
 
+.forge-cat-hammer {
+  transform-origin: 90px 52px;
+  transition: transform 220ms var(--forge-ease);
+}
+
+.forge-cat-stage.mood-dispatching .forge-cat-hammer {
+  animation: forgeCatHammerForge 0.72s ease-in-out infinite;
+}
+
 .forge-cat-eyes {
   transform-origin: 60px 36.5px;
   animation: forgeCatBlink 5.2s ease-in-out infinite;
@@ -423,6 +432,15 @@
   }
 }
 
+@keyframes forgeCatHammerForge {
+  0%, 100% {
+    transform: rotate(-16deg);
+  }
+  45% {
+    transform: rotate(22deg);
+  }
+}
+
 @keyframes forgeCatBlink {
   0%, 44%, 48%, 94%, 98%, 100% {
     transform: scaleY(1);
@@ -458,5 +476,11 @@
   }
   100% {
     background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forge-cat-stage.mood-dispatching .forge-cat-hammer {
+    animation: none;
   }
 }

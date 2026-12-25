@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="ember-info" x2=".4" y2="1">
+      <stop stop-color="#ffb257"/>
+      <stop offset="1" stop-color="#ff6b1a"/>
+    </linearGradient>
+  </defs>
+  <rect width="96" height="96" rx="24" fill="url(#ember-info)"/>
+  <g fill="#101015">
+    <path d="M21 45C16 55 8 61 8 72Q8 84 21 84H47V73H41Q38 73 38 68Q38 56 33 45Z"/>
+    <path transform="translate(1 2) scale(.91 .96)" d="M8 34 10 15Q10 11 14 14L24 21Q30 20 35 22L46 16Q50 14 49 19L48 38Q46 53 27 53Q8 52 8 34"/>
+    <path d="M44 78.5H55C73 78.5 84 68 84 54C84 32 53 31 53 49" fill="none" stroke="#101015" stroke-linecap="round" stroke-width="11"/>
+  </g>
+  <g fill="#ffcf70">
+    <path d="M18 35Q18 33 20 33H23Q25 33 25 35V36C25 41 18 41 18 36Z"/>
+    <path d="M32 35Q32 33 34 33H37Q39 33 39 35V36C39 41 32 41 32 36Z"/>
+  </g>
+  <path d="M26 43h5l-2.5 3Z" fill="#ff8940"/>
+  <g transform="rotate(17 66 54)">
+    <rect x="63" y="24" width="7.5" height="42" rx="3" fill="#fff0c8"/>
+    <path fill="#101015" d="M57 18H77Q80 18 80 21V26Q80 28 78 28H55Q52 28 53 25L55 20Q55.5 18 57 18Z"/>
+  </g>
+  <path d="M53 49C53 58 63 62 69 55" fill="none" stroke="#101015" stroke-linecap="round" stroke-width="11"/>
+  <g>
+    <circle cx="54" cy="17" r="8.5" fill="#101015"/>
+    <circle cx="54" cy="13.2" r="1.6" fill="#64d2ff"/>
+    <rect x="52.5" y="16.4" width="3" height="6.2" rx="1.5" fill="#64d2ff"/>
+  </g>
+</svg>
