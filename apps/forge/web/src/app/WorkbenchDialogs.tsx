@@ -7,7 +7,7 @@ import { WorkflowBuilderForm, WorkflowImportForm } from "../features/workflows/W
 import { defaultWorkflowTemplates } from "../features/workflows/default-workflow-templates";
 import { workflowStepSummary } from "../features/workflows/workflow-dag-layout";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
-import { isIdleStatus, StatusMascotMessage } from "../shared/components/Feedback";
+import { FORGE_BRAND_MARK_SRC, isIdleStatus, StatusMascotMessage } from "../shared/components/Feedback";
 import { parseWorkflowDefinition, isTaskWorkflowTemplate, getWorkflowTemplateDisplayName, templateScope, templateScopeLabels } from "../features/workflows/templates";
 import type { Workbench } from "./useWorkbench";
 import { renderProjectForm } from "./renderProjectForm";
@@ -19,7 +19,7 @@ function CatActionIcon({ className = "" }: { className?: string }) {
       aria-hidden="true"
       className={`cat-action-icon ${className}`.trim()}
       height="24"
-      src="/brand/mascot/forge-cat-mascot-guide.png"
+      src={FORGE_BRAND_MARK_SRC}
       width="24"
     />
   );

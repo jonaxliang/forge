@@ -69,6 +69,8 @@ export function isIdleStatus(status: StatusMessage) {
   return status.kind === "status" && idleStatusKeys.has(status.key);
 }
 
+export const FORGE_BRAND_MARK_SRC = "/brand/forge.svg";
+
 export function MascotCue({
   className = "",
   variant
@@ -82,7 +84,7 @@ export function MascotCue({
       aria-hidden="true"
       className={`mascot-cue mascot-cue-${variant} ${className}`.trim()}
       height="96"
-      src={`/brand/mascot/forge-cat-mascot-${variant}.png`}
+      src={FORGE_BRAND_MARK_SRC}
       width="96"
     />
   );

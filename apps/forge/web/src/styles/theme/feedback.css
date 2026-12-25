@@ -162,7 +162,7 @@ button.button-danger:hover:not(:disabled),
   border: none;
   border-radius: 6px;
   background: transparent;
-  box-shadow: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
 }
 
 .form-error {

@@ -56,6 +56,11 @@ when starting from the repository root. Apply them together with this guide.
   together. Prefer a one-time migration for existing user data. If there is a
   concrete reason to retain an old interface or format, ask the owner before
   adding compatibility code. The data safety rules below still apply.
+- Brand mark: always use the canonical Forge black cat with hammer mark
+  (`apps/forge/web/public/brand/forge.svg` / `/brand/forge.svg`, and
+  `/brand/forge-touch.png` for touch icons) wherever a Forge logo, icon or
+  mascot cue is shown. Never reintroduce or reference the retired yellow/orange
+  cat assets.
 
 - Read callers, tests and existing changes first. State important assumptions and define how to verify the result.
 - Prefer small changes using existing helpers. Avoid speculative abstractions, incidental cleanup and unrelated formatting.

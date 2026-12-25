@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./apps/forge/web/public/brand/forge-cat-logo-256.png" alt="Forge logo" width="88" />
+  <img src="./apps/forge/web/public/brand/forge.svg" alt="Forge logo" width="88" />
   <h1>Forge</h1>
   <p>Give Forge a goal. Come back to review the results.</p>
   <p>

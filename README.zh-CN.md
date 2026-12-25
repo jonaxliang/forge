@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./apps/forge/web/public/brand/forge-cat-logo-256.png" alt="Forge 标志" width="88" />
+  <img src="./apps/forge/web/public/brand/forge.svg" alt="Forge 标志" width="88" />
   <h1>Forge</h1>
   <p>给 Forge 一个目标，回来验收结果。</p>
   <p>

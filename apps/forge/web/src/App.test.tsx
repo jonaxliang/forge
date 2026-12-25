@@ -45,9 +45,26 @@ describe("App workbench layout", () => {
     expect(markup).toContain("first-project-options");
     expect(markup).toContain("Three quick steps");
     expect(markup).toContain("Forge Server SQLite database");
+    expect(markup).toContain('class="mascot-cue mascot-cue-guide first-project-mascot" height="96" src="/brand/forge.svg"');
+    expect(markup).not.toContain("/brand/mascot/");
+    expect(markup).not.toContain("forge-cat-");
     expect(markup).not.toContain("What should Forge help with?");
     expect(markup).not.toContain("Workflow template source");
     expect(markup).not.toContain("Import a Workflow File");
+  });
+
+  it("uses the canonical black cat hammer mark across Task Mode onboarding and dialogs", () => {
+    const taskOnboarding = renderToStaticMarkup(<App initialPage="tasks" />);
+    const requirementDialog = renderToStaticMarkup(
+      <App initialWorkbenchAction="requirement" />
+    );
+
+    expect(taskOnboarding).toContain('class="mascot-cue mascot-cue-guide first-project-mascot" height="96" src="/brand/forge.svg"');
+    expect(taskOnboarding).not.toContain("/brand/mascot/");
+    expect(taskOnboarding).not.toContain("forge-cat-");
+    expect(requirementDialog).toContain('class="cat-action-icon" height="24" src="/brand/forge.svg"');
+    expect(requirementDialog).not.toContain("/brand/mascot/");
+    expect(requirementDialog).not.toContain("forge-cat-");
   });
 
   it("does not show downstream control room panels before a Project exists", () => {
