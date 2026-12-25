@@ -67,7 +67,7 @@ Requirements:
 - Node.js 22+
 - pnpm 9+
 
-On macOS, use the management script from the repository root with Git and `lsof` installed.
+On macOS and Linux, use the management script from the repository root with Git and `lsof` installed.
 
 ```bash
 pnpm install
@@ -88,7 +88,7 @@ Restarting rebuilds local
 source or follows local Git HEAD for managed instances by default. The repository ships
 [`forge.instances.json`](forge.instances.json) with two instances. `main` (8666)
 builds the checkout and runs in the background. `dev` (18666) runs a stable
-release under macOS launchd so it can manage development while you rebuild
+release under macOS launchd or Linux systemd user services (with a detached daemon fallback when systemd is unavailable) so it can manage development while you rebuild
 `main`. Stop the original server before the first database migration.
 
 ```sh
@@ -119,7 +119,7 @@ instances before changing ports, workspaces or runtimes.
 ./forge.sh instance list
 ./forge.sh instance add preview --port 28666 --workspace sandbox
 ./forge.sh instance edit preview --name Preview --port 29666
-./forge.sh instance add stable --runtime launchd --port 38666
+./forge.sh instance add stable --runtime managed --port 38666
 ./forge.sh instance edit stable --restart-policy installed
 ./forge.sh instance default preview
 ./forge.sh instance default main
@@ -131,7 +131,7 @@ instances before changing ports, workspaces or runtimes.
 Use lowercase IDs starting with a letter, followed by letters, digits or
 hyphens (48 characters total). Ports must be unique integers from 1024 to
 65535. The supported source/runtime pairs are `local/background` (default)
-and `release/launchd`. The first launchd start builds Git HEAD without local
+and `release/managed` (`--runtime launchd` and `systemd` remain accepted aliases). The first managed start builds Git HEAD without local
 changes. Later starts reuse that release. Each service starts at login and
 after crashes until stopped. Back up data before upgrading or rolling back.
 Rollback does not reverse migrations.
@@ -144,7 +144,7 @@ rollback. The `upgrade` command always rebuilds HEAD.
 
 Each new instance has separate release state in
 `.forge/instances/<id>/`. Removing a registration keeps these files and data.
-The reserved `dev` service retains the original launchd label, installation
+The reserved `dev` service retains the original service label, installation
 and default workspace. The aliases `./forge.sh bootstrap <action>`,
 `pnpm bootstrap:<action>` and `--daemon` still select it. `./forge.sh dev`
 runs watch mode on `main`. Use `--port` or `PORT` consistently for temporary
@@ -153,7 +153,7 @@ interrupt running Tasks or Workflow Runs. A `-dirty` revision indicates local ed
 
 Forge writes diagnostics to `~/.forge/logs/<port>/events.jsonl` on startup,
 including foreground runs. Each port keeps five segments of about 5 MiB each.
-The background and launchd launchers also redirect raw stdout and stderr to
+The background and managed launchers also redirect raw stdout and stderr to
 `server.log` there. Older logs remain at their original locations.
 The new paths take effect when each instance starts with the updated code.
 

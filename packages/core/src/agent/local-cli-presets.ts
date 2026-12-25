@@ -49,9 +49,13 @@ export type LocalCliPreset = {
 };
 
 function standardPaths(...names: string[]) {
-  return ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"].flatMap(
-    (dir) => names.map((name) => `${dir}/${name}`)
-  );
+  return [
+    "~/.local/bin",
+    "~/.local/npm-global/bin",
+    "~/.bun/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin"
+  ].flatMap((dir) => names.map((name) => `${dir}/${name}`));
 }
 
 const traeAliases = ["traex", "trae-cli", "trae-agent"];
@@ -67,9 +71,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     binary: "claude",
     candidatePaths: [
       "~/.claude/local/claude",
-      "~/.local/bin/claude",
-      "/opt/homebrew/bin/claude",
-      "/usr/local/bin/claude"
+      ...standardPaths("claude")
     ],
     versionArgs: ["--version"],
     promptTransport: "stdin",
@@ -87,11 +89,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     name: "Codex CLI",
     description: "OpenAI Codex CLI (codex exec)",
     binary: "codex",
-    candidatePaths: [
-      "~/.local/bin/codex",
-      "/opt/homebrew/bin/codex",
-      "/usr/local/bin/codex"
-    ],
+    candidatePaths: standardPaths("codex"),
     versionArgs: ["--version"],
     promptTransport: "stdin",
     supportsModelFlag: true,
@@ -108,9 +106,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     binary: "opencode",
     candidatePaths: [
       "~/.opencode/bin/opencode",
-      "~/.local/bin/opencode",
-      "/opt/homebrew/bin/opencode",
-      "/usr/local/bin/opencode"
+      ...standardPaths("opencode")
     ],
     versionArgs: ["--version"],
     promptTransport: "arg",
@@ -128,9 +124,8 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     description: "Google Antigravity CLI (agy -p)",
     binary: "agy",
     candidatePaths: [
-      "~/.local/bin/agy",
-      "/opt/homebrew/bin/agy",
-      "/usr/local/bin/agy"
+      "~/.gemini/antigravity-cli/bin/agy",
+      ...standardPaths("agy")
     ],
     versionArgs: ["--version"],
     promptTransport: "arg",
@@ -144,11 +139,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     name: "Gemini CLI",
     description: "Google Gemini CLI (gemini -p)",
     binary: "gemini",
-    candidatePaths: [
-      "~/.local/bin/gemini",
-      "/opt/homebrew/bin/gemini",
-      "/usr/local/bin/gemini"
-    ],
+    candidatePaths: standardPaths("gemini"),
     versionArgs: ["--version"],
     promptTransport: "arg",
     supportsModelFlag: true,
@@ -161,11 +152,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     name: "Cursor Agent",
     description: "Cursor CLI Agent (cursor agent -p)",
     binary: "cursor",
-    candidatePaths: [
-      "~/.local/bin/cursor",
-      "/opt/homebrew/bin/cursor",
-      "/usr/local/bin/cursor"
-    ],
+    candidatePaths: standardPaths("cursor"),
     versionArgs: ["agent", "--version"],
     promptTransport: "arg",
     supportsModelFlag: false,

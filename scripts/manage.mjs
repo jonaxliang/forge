@@ -13,16 +13,16 @@ import { withPnpm } from "./instance.mjs";
 const usage = `./forge.sh [status|start|stop|restart|logs|export-logs|upgrade|rollback] [ID] [--port N] [--watch]
 ./forge.sh doctor
 ./forge.sh instance list|default ID|remove ID
-./forge.sh instance add|edit ID [--name NAME] [--port N] [--runtime background|launchd] [--source local|release] [--workspace ID] [--restart-policy head|installed]
+./forge.sh instance add|edit ID [--name NAME] [--port N] [--runtime background|managed] [--source local|release] [--workspace ID] [--restart-policy head|installed]
 ./forge.sh restart ID [--restart-policy head|installed]
 ./forge.sh config validate|edit
 ./forge.sh dev | bootstrap start|stop|restart|status|logs|export-logs|upgrade|rollback|share`;
 
 async function execute(item, action) {
-  const runAction = item.runtime === "launchd" ? managed : background;
+  const runAction = item.runtime === "managed" ? managed : background;
   try {
-    if (item.runtime === "launchd" && process.env.FORGE_SQLITE_PATH && ["start", "restart", "upgrade", "rollback", "share"].includes(action)) {
-      throw new Error("launchd 请通过 workspace 配置数据库，无法使用临时 FORGE_SQLITE_PATH");
+    if (item.runtime === "managed" && process.env.FORGE_SQLITE_PATH && ["start", "restart", "upgrade", "rollback", "share"].includes(action)) {
+      throw new Error("托管实例请通过 workspace 配置数据库，无法使用临时 FORGE_SQLITE_PATH");
     }
     return await runAction(item, action);
   } catch (error) {
@@ -56,7 +56,20 @@ async function doctor(config) {
     ["Git", () => execFileSync("git", ["--version"], { encoding: "utf8" }).trim()],
     ["lsof", () => execFileSync("which", ["lsof"], { encoding: "utf8" }).trim()],
     ["项目依赖", () => existsSync("node_modules/.bin/tsc") && existsSync("apps/forge/node_modules/hono")],
-    ...(process.platform === "darwin" ? [["launchctl", () => execFileSync("which", ["launchctl"], { encoding: "utf8" }).trim()]] : [])
+    ...(process.platform === "darwin"
+      ? [["launchctl", () => execFileSync("which", ["launchctl"], { encoding: "utf8" }).trim()]]
+      : process.platform === "linux"
+        ? [["systemd (user)", () => {
+            try {
+              const version = execFileSync("systemctl", ["--user", "show", "--property=Version", "--value"], {
+                encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
+              }).trim();
+              return version ? "systemd " + version : "OK";
+            } catch {
+              return "未启用（托管实例将回退为独立后台进程）";
+            }
+          }]]
+        : [])
   ]) {
     let result;
     try { result = check(); } catch { result = false; }
@@ -108,8 +121,9 @@ async function instanceCommand(config, args) {
   } else getInstance(config, key);
   if (["add", "edit"].includes(action)) {
     if (values.port !== undefined) values.port = Number(values.port);
-    if (values.runtime && !values.source) values.source = values.runtime === "launchd" ? "release" : "local";
-    if (values.source && !values.runtime) values.runtime = values.source === "release" ? "launchd" : "background";
+    const isManagedRuntime = v => ["managed", "launchd", "systemd"].includes(v);
+    if (values.runtime && !values.source) values.source = isManagedRuntime(values.runtime) ? "release" : "local";
+    if (values.source && !values.runtime) values.runtime = values.source === "release" ? "managed" : "background";
     if (values["restart-policy"] !== undefined) {
       values.restartPolicy = values["restart-policy"];
       delete values["restart-policy"];
@@ -148,7 +162,7 @@ async function run(config, args) {
   if (values.watch && action !== "start") throw new Error(usage);
   if (action === "status" && !key && values.port === undefined && !process.env.PORT) return status(config);
   const item = getInstance(config, key ?? config.defaultInstance);
-  const daemon = item.runtime === "launchd";
+  const daemon = item.runtime === "managed";
   if (values["restart-policy"] !== undefined) {
     if (!daemon || action !== "restart") throw new Error("--restart-policy 仅适用于托管实例的 restart");
     item.restartPolicy = restartPolicy.parse(values["restart-policy"]);
@@ -205,7 +219,7 @@ async function menu() {
         else if (choice === "a") {
           const key = await ask("实例 ID > ");
           const port = await ask("端口 > ");
-          const runtime = await ask("运行方式 background / launchd [background] > ") || "background";
+          const runtime = await ask("运行方式 background / managed [background] > ") || "background";
           const workspace = await ask("工作区 [default] > ") || "default";
           await instanceCommand(config, ["add", key, "--port", port, "--runtime", runtime, "--workspace", workspace]);
         } else {
@@ -217,7 +231,7 @@ async function menu() {
             continue;
           }
           const item = getInstance(config, key);
-          const daemon = item.runtime === "launchd";
+          const daemon = item.runtime === "managed";
           let index = "3";
           if (!selection[1]) {
             console.log(renderActions(item, process.stdout.columns));

@@ -14,7 +14,11 @@ export function buildVerifyCommandEnv(
   const extraPaths = [
     dirname(process.execPath),
     join(home, ".local", "bin"),
+    join(home, ".local", "npm-global", "bin"),
     join(home, ".pnpm"),
+    join(home, ".bun", "bin"),
+    join(home, ".opencode", "bin"),
+    join(home, ".gemini", "antigravity-cli", "bin"),
     "/opt/homebrew/bin",
     "/usr/local/bin",
     join(home, ".cargo", "bin"),

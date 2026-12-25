@@ -36,12 +36,15 @@ test("menu shows which code restarts use in wide and compact terminals", () => {
 test("rejects conflicting ports, unsafe paths and unsupported runtime pairs", () => {
   for (const change of [
     { port: defaults.instances.dev.port }, { port: 65536 }, { port: 1.5 },
-    { workspace: "../other" }, { runtime: "launchd" }, { unknown: true }
+    { workspace: "../other" }, { runtime: "managed" }, { runtime: "launchd" }, { unknown: true }
   ]) {
     const config = structuredClone(defaults);
     Object.assign(config.instances.main, change);
     assert.throws(() => validate(config));
   }
+  const legacy = structuredClone(defaults);
+  legacy.instances.dev.runtime = "launchd";
+  assert.equal(validate(legacy).instances.dev.runtime, "managed");
   assert.throws(() => validate({ ...defaults, defaultInstance: "missing" }));
   assert.throws(() => getInstance(defaults, "constructor"));
   assert.throws(() => validate({ ...defaults, instances: { ...defaults.instances, "../x": defaults.instances.main } }));
@@ -75,7 +78,18 @@ function fixture(t) {
   for (const [tool, code] of [["lsof", 1], ["launchctl", 113]]) {
     writeFileSync(join(cwd, tool), "#!/bin/sh\nexit " + code + "\n", { mode: 0o755 });
   }
-  const env = { HOME: cwd, TMPDIR: cwd, PATH: cwd + ":" + process.env.PATH };
+  writeFileSync(join(cwd, "systemctl"), `#!/bin/sh
+if [ "$2" = "show" ] && [ "$3" = "--property=Version" ]; then
+  echo "Version=255"
+  exit 0
+fi
+if [ "$2" = "show" ]; then
+  printf 'LoadState=not-found\\nActiveState=inactive\\nSubState=dead\\nMainPID=0\\n'
+  exit 0
+fi
+exit 0
+`, { mode: 0o755 });
+  const env = { HOME: cwd, XDG_CONFIG_HOME: join(cwd, ".config"), TMPDIR: cwd, PATH: cwd + ":" + process.env.PATH };
   const run = (...args) => execFileSync(process.execPath, ["scripts/manage.mjs", ...args], {
     cwd, env, encoding: "utf8", stdio: "pipe"
   });
@@ -112,6 +126,7 @@ test("CLI writes only the local file, validates edits and retains removed instan
   assert.throws(() => run("stop", "preview", "--port", "18666"), /其他实例/);
   assert.equal(loadConfig(local).instances.preview.port, 29301);
   run("instance", "edit", "preview", "--port", "29302", "--runtime", "launchd");
+  assert.equal(loadConfig(local).instances.preview.runtime, "managed");
   assert.equal(loadConfig(local).instances.preview.source, "release");
   assert.equal(loadConfig(local).instances.preview.restartPolicy, "head");
   run("instance", "edit", "preview", "--restart-policy", "installed");
@@ -141,8 +156,8 @@ test("legacy aliases select dev and a running listener blocks reconfiguration", 
   assert.throws(() => run("config", "validate"));
 });
 
-test("managed service uses its own plist, refuses busy rollback and switches idle releases",
-  { skip: process.platform !== "darwin" }, async t => {
+test("managed service uses its own unit definition, refuses busy rollback and switches idle releases",
+  { skip: !["darwin", "linux"].includes(process.platform) }, async t => {
     const { cwd, run, asyncRun } = fixture(t);
     let busy = true;
     let healthStatus = 200;
@@ -159,7 +174,7 @@ test("managed service uses its own plist, refuses busy rollback and switches idl
     await once(server, "listening");
     t.after(() => server.close());
     const { port } = server.address();
-    run("instance", "add", "stable", "--runtime", "launchd", "--port", String(port), "--workspace", "sandbox");
+    run("instance", "add", "stable", "--runtime", "managed", "--port", String(port), "--workspace", "sandbox");
     const root = join(cwd, ".forge/instances/stable");
     const current = join(root, "releases/a");
     const previous = join(root, "releases/0123456789-ABC123");
@@ -170,7 +185,8 @@ test("managed service uses its own plist, refuses busy rollback and switches idl
     const state = join(root, "install.json");
     writeFileSync(state, JSON.stringify({ current, previous, port, shared: true, independent: true, workspace: "sandbox" }));
     writeFileSync(join(cwd, "lsof"), "#!/bin/sh\nexit 0\n");
-    writeFileSync(join(cwd, "launchctl"), `#!/bin/sh
+    if (process.platform === "darwin") {
+      writeFileSync(join(cwd, "launchctl"), `#!/bin/sh
 case "$1" in
   print) test -f "$HOME/job" || exit 113; echo 'pid = 123' ;;
   bootstrap) echo "$3" > "$HOME/job" ;;
@@ -178,11 +194,35 @@ case "$1" in
   *) exit 2 ;;
 esac
 `);
+    } else {
+      writeFileSync(join(cwd, "systemctl"), `#!/bin/sh
+shift
+case "$1" in
+  show)
+    if [ "$2" = "--property=Version" ]; then
+      echo "Version=255"
+      exit 0
+    fi
+    if [ -f "$HOME/job" ]; then
+      printf 'LoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=123\\n'
+    else
+      printf 'LoadState=not-found\\nActiveState=inactive\\nSubState=dead\\nMainPID=0\\n'
+    fi
+    ;;
+  daemon-reload|enable|reset-failed) exit 0 ;;
+  restart) echo "$XDG_CONFIG_HOME/systemd/user/$2" > "$HOME/job" ;;
+  disable) rm -f "$HOME/job" ;;
+  stop) rm -f "$HOME/job" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
+    }
     await asyncRun("start", "stable");
-    const plist = readFileSync(join(cwd, "job"), "utf8").trim();
-    const xml = readFileSync(plist, "utf8");
-    assert.match(xml, /local\.forge\.[a-f0-9]+\.stable/);
-    assert.match(xml, /workspaces\/sandbox\/workspace.sqlite/);
+    const unitFile = readFileSync(join(cwd, "job"), "utf8").trim();
+    const unitContent = readFileSync(unitFile, "utf8");
+    assert.match(unitFile, /local\.forge\.[a-f0-9]+\.stable\.(plist|service)$/);
+    assert.match(unitContent, /workspaces\/sandbox\/workspace\.sqlite/);
+    assert.match(unitContent, /--forge-daemon/);
     await assert.rejects(asyncRun("rollback", "stable"), /【回退失败】.*Wait for work.*请等待任务和工作流结束后重试/s);
     assert.equal(JSON.parse(readFileSync(state)).current, current);
     busy = false;
@@ -236,5 +276,44 @@ fi`);
     await asyncRun("restart", "stable");
     assert.equal(JSON.parse(readFileSync(state)).current, updated.current);
     await asyncRun("stop", "stable");
-    assert.equal(existsSync(plist), false);
+    assert.equal(existsSync(unitFile), false);
+  });
+
+test("managed service falls back to detached daemon on Linux when systemd user is unavailable",
+  { skip: process.platform !== "linux" }, async t => {
+    const { cwd, run, asyncRun } = fixture(t);
+    const probe = createServer();
+    probe.listen(0, "127.0.0.1");
+    await once(probe, "listening");
+    const { port } = probe.address();
+    await new Promise(resolve => probe.close(resolve));
+    run("instance", "add", "fallback", "--runtime", "managed", "--port", String(port), "--workspace", "sandbox");
+    const root = join(cwd, ".forge/instances/fallback");
+    const release = join(root, "releases/0123456789-FALLBK");
+    mkdirSync(join(release, "dist/server"), { recursive: true });
+    writeFileSync(join(release, "dist/server/instances.js"), "");
+    writeFileSync(join(release, "dist/index.js"), `
+      import { createServer } from "node:http";
+      const port = Number(process.env.PORT);
+      const server = createServer((req, res) => {
+        res.end(JSON.stringify(req.url === "/api/health" ? { service: "forge", ok: true } : { port, busy: false }));
+      });
+      server.listen(port, "127.0.0.1");
+      process.on("SIGTERM", () => server.close(() => process.exit(0)));
+    `);
+    writeFileSync(join(root, "install.json"), JSON.stringify({
+      current: release, port, shared: true, independent: true, workspace: "sandbox"
+    }));
+    writeFileSync(join(cwd, "systemctl"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    rmSync(join(cwd, "lsof"));
+    t.after(async () => {
+      await asyncRun("stop", "fallback").catch(() => undefined);
+    });
+    await asyncRun("start", "fallback");
+    const pidFile = join(root, "daemon.pid");
+    assert.ok(existsSync(pidFile));
+    assert.match(run("status", "fallback"), /healthy/);
+    await asyncRun("stop", "fallback");
+    assert.equal(existsSync(pidFile), false);
+    assert.match(run("status", "fallback"), /stopped/);
   });

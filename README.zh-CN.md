@@ -62,7 +62,7 @@ Forge Server。云端产物存储和其他 SQL 数据库后端尚未实现。API
 - Node.js 22+
 - pnpm 9+
 
-在 macOS 上，推荐从仓库根目录使用管理脚本（需 Git 和 `lsof`）。
+在 macOS 和 Linux 上，推荐从仓库根目录使用管理脚本（需 Git 和 `lsof`）。
 
 ```bash
 pnpm install
@@ -80,7 +80,7 @@ pnpm install
 重启本地源码实例会重新构建当前工作区。重启托管实例默认跟随本地 Git HEAD。仓库根目录的
 [`forge.instances.json`](forge.instances.json) 提供两个默认实例。
 正式服务 `main`（8666）构建当前源码并在后台运行。开发服务 `dev`（18666）
-由 macOS launchd 托管独立发布版，重建正式服务期间仍可管理开发任务。
+由 macOS launchd 或 Linux systemd 用户服务托管独立发布版（无 systemd 时回退为独立后台进程），重建正式服务期间仍可管理开发任务。
 首次从本地库迁移前，请先等待任务完成并停止原实例。
 
 ```sh
@@ -107,7 +107,7 @@ pnpm install
 ./forge.sh instance list
 ./forge.sh instance add preview --port 28666 --workspace sandbox
 ./forge.sh instance edit preview --name 预览服务 --port 29666
-./forge.sh instance add stable --runtime launchd --port 38666
+./forge.sh instance add stable --runtime managed --port 38666
 ./forge.sh instance edit stable --restart-policy installed
 ./forge.sh instance default preview
 ./forge.sh instance default main
@@ -118,7 +118,7 @@ pnpm install
 
 实例和工作区 ID 以小写字母开头，可含小写字母、数字和短横线，最长 48 个字符。
 端口范围为 1024–65535，不能重复。支持 `local/background`（默认）和
-`release/launchd` 两种组合。托管实例首次从 Git HEAD 构建，不包含未提交的改动，
+`release/managed` 两种组合（仍兼容 `--runtime launchd` / `systemd`）。托管实例首次从 Git HEAD 构建，不包含未提交的改动，
 之后启动复用已安装版本。每个托管服务独立登录自启、异常重启，停止后取消自启。
 托管实例的 `restartPolicy` 默认为 `head`，适用于菜单和命令行的手动重启。
 本地提交变更时，脚本先构建，成功后再切换。不会自动拉取远端代码或包含未提交改动。
@@ -127,7 +127,7 @@ pnpm install
 升级或回退前请备份数据库并确认版本兼容，回退不会撤销数据库迁移。
 
 新实例的日志和发布状态分别保存在 `.forge/instances/<id>/`。移除注册会保留文件和数据。
-保留 ID `dev` 继续使用原有 launchd 标识、安装目录和默认工作区。
+保留 ID `dev` 继续使用原有托管标识、安装目录和默认工作区。
 兼容 `./forge.sh bootstrap <操作>`、`pnpm bootstrap:<操作>` 和 `--daemon`。
 `./forge.sh dev` 仍启动 `main` 的前台监听。临时覆盖本地端口时，各命令应传入相同的
 `--port` 或 `PORT`。脚本仅管理本机回环服务，停止前会核对进程身份和运行中的任务、工作流。

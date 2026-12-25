@@ -1,6 +1,6 @@
 # Forge 一级自举操作指南
 
-在 macOS 上用 `./forge.sh start dev` 启动开发服务，默认在 http://localhost:18666 管理开发任务。
+在 macOS 或 Linux 上用 `./forge.sh start dev` 启动开发服务，默认在 http://localhost:18666 管理开发任务。
 用 `./forge.sh status` 确认已启用共享工作区。两个入口共用项目、模型、任务和执行记录。
 日常开发仅重启 http://localhost:8666 更新前后端。两个进程都可以独立执行任务，运行中操作请使用发起任务的端口。后端测试使用空闲端口和隔离数据库，例如
 `PORT=28666 FORGE_SQLITE_PATH="$(mktemp -d)/test.sqlite" ./forge.sh dev`。

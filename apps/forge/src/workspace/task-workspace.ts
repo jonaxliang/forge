@@ -282,9 +282,13 @@ export async function rebaseWorkspace(ws: Workspace) {
 }
 
 async function mergeTaskTree(ws: Workspace, target: string, tree: string) {
+  const [targetCommit, treeCommit] = await Promise.all([
+    snapshotCommit(ws.root, target),
+    snapshotCommit(ws.root, tree)
+  ]);
   try {
     const result = await git(ws.root, ["-c", "merge.renames=false", "merge-tree", "--write-tree",
-      "--name-only", "--no-messages", "-z", "--merge-base=" + ws.base, target, tree]);
+      "--name-only", "--no-messages", "-z", "--merge-base=" + ws.base, targetCommit, treeCommit]);
     return result.split("\0")[0]!;
   } catch (error) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== 1 ||

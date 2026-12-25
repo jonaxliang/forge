@@ -13,7 +13,7 @@
       "name": "开发服务",
       "port": 18666,
       "source": "release",
-      "runtime": "launchd",
+      "runtime": "managed",
       "restartPolicy": "head",
       "workspace": "default"
     }

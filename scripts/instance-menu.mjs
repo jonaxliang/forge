@@ -6,7 +6,7 @@ const bold = text => styleText("bold", text);
 const states = {
   healthy: ["green", "● 运行中"], stopped: ["gray", "○ 已停止"],
   occupied: ["yellow", "● 端口占用"], unhealthy: ["red", "● 异常"],
-  unsupported: ["yellow", "仅限 macOS"], error: ["red", "检查失败"]
+  unsupported: ["yellow", "暂不支持托管"], error: ["red", "检查失败"]
 };
 
 const segments = new Intl.Segmenter("zh", { granularity: "grapheme" });
@@ -69,7 +69,9 @@ export function renderInstances(rows, defaultId, columns = 80) {
     const id = item.id + (item.id === defaultId ? " · 默认" : "");
     const port = info.port ?? item.port;
     const url = "http://localhost:" + port;
-    const mode = info.watch ? "源码监听" : item.runtime === "launchd" ? "系统托管" : "后台运行";
+    const mode = info.watch ? "源码监听"
+      : item.runtime === "managed" ? (info.driver === "detached" ? "独立托管" : "系统托管")
+      : "后台运行";
     const shortcut = info.status === "healthy" && !info.watch ? accent("[r" + (i + 1) + "]") + " 重启" : "";
     const policy = item.runtime === "background" ? "重建源码" : item.restartPolicy === "installed" ? "当前版本" : "最新提交";
     const workspace = "工作区 " + (info.workspace ?? item.workspace);
@@ -109,7 +111,7 @@ export function renderFailure(item, action, info, reason) {
 }
 
 export function renderActions(item, columns = 80) {
-  const daemon = item.runtime === "launchd";
+  const daemon = item.runtime === "managed";
   const installed = item.restartPolicy === "installed";
   const { header, rule, width } = frame(item.name, dim(item.id + " · " + (daemon ? "系统托管" : "后台运行")), columns);
   return ["", header, rule,

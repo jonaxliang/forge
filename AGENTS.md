@@ -64,7 +64,7 @@ when starting from the repository root. Apply them together with this guide.
 - Use pnpm and Turborepo. See [contributing](CONTRIBUTING.md) for setup and checks.
 - Start the integrated server with `pnpm start` or `pnpm --filter @forge/forge dev` for watch mode.
   Web and API share http://localhost:8666. Never direct users to a separate Vite port.
-- The macOS bootstrap instance at http://localhost:18666 is managed by launchd.
+- The managed bootstrap instance at http://localhost:18666 is managed by launchd on macOS or systemd user service on Linux.
   Keep it running during development. Never use its database for tests or restart
   it to pick up local edits. See the README for explicit release management.
 
