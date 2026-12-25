@@ -521,8 +521,8 @@ export function ProjectManagerModal({
         <div className="project-manager-empty">
           <p>
             {isZh
-              ? "当前还没有项目，点击右上角「新建项目」创建第一个项目。"
-              : "No Projects yet. Click “New Project” to create your first Project."}
+              ? "当前还没有项目，创建一个项目以开始管理任务和需求。"
+              : "No Projects yet. Create a Project to organize Tasks and Requirements."}
           </p>
           <ForgeButton variant="ember" onClick={openCreateModal} type="button">
             {isZh ? "新建项目" : "New Project"}

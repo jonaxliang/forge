@@ -31,6 +31,44 @@ describe("Settings", () => {
     expect(markup).toContain("Save Project name");
   });
 
+  it("shows an actionable create-project prompt instead of a disabled rename input when no Project exists", () => {
+    const basicMarkup = renderToStaticMarkup(<App initialPage="settings" />);
+    const automationMarkup = renderToStaticMarkup(
+      <App initialPage="settings" initialSettingsSection="integrations" />
+    );
+
+    expect(basicMarkup).toContain("No Projects yet. Create a Project before editing its name.");
+    expect(basicMarkup).toContain("New Project");
+    expect(basicMarkup).not.toContain('id="settings-project-name"');
+    expect(basicMarkup).not.toContain("Save Project name");
+
+    expect(automationMarkup).toContain("No Projects yet. Create a Project to configure automation rules.");
+    expect(automationMarkup).toContain("New Project");
+  });
+
+  it("shows Model not configured in the top bar instead of a placeholder model name when no model is configured", () => {
+    const markup = renderToStaticMarkup(
+      <App
+        initialExecutionSettings={{
+          defaultExecutorType: "model-api",
+          defaultModelConfigId: "",
+          localCliConfigured: false,
+          modelBaseUrl: "https://api.openai.com/v1",
+          modelConfigs: [],
+          modelConfigured: false,
+          modelName: "gpt-4.1-mini",
+          modelProvider: "openai-compatible",
+          updatedAt: "2026-06-15T00:00:00.000Z"
+        }}
+        initialPage="settings"
+        initialSettingsSection="model"
+      />
+    );
+
+    expect(markup).toContain("Model not configured");
+    expect(markup).not.toContain('aria-label="gpt-4.1-mini"');
+  });
+
   it("does not repeat the settings page eyebrow inside the active settings panel", () => {
     const markup = renderToStaticMarkup(<App initialPage="settings" />);
 

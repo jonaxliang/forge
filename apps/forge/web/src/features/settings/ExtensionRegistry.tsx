@@ -31,11 +31,15 @@ function validateRegistrationUrl(value: string, message: string) {
 type Props = {
   t: Messages;
   selectedProjectId: string;
+  hasProjects?: boolean;
+  onProjectAction?: (action: "project" | "projects") => void;
   kind: ExtensionRegistrationKind;
   initialExtensions?: ExtensionRegistration[];
 };
 
-export function ExtensionRegistry({ t, selectedProjectId, kind, initialExtensions }: Props) {
+export function ExtensionRegistry({
+  t, selectedProjectId, hasProjects = false, onProjectAction, kind, initialExtensions
+}: Props) {
   const [settingsStatus, setSettingsStatus] = useState<StatusMessage>({ kind: "status", key: "settingsIdle" });
   const busy = settingsStatus.kind === "status" &&
     (settingsStatus.key === "savingExtension" || settingsStatus.key === "deletingExtension");
@@ -151,17 +155,19 @@ export function ExtensionRegistry({ t, selectedProjectId, kind, initialExtension
               : t.settings.pluginLibraryDescription}
           </span>
         </div>
-        <div className="skill-library-actions">
-          <ForgeButton
-            disabled={busy || !selectedProjectId || loadState !== "ready"}
-            onClick={() => openExtensionDialog(kind)}
-            variant="ember"
-          >
-            {kind === "mcp"
-              ? t.settings.addMcp
-              : t.settings.addPlugin}
-          </ForgeButton>
-        </div>
+        {selectedProjectId ? (
+          <div className="skill-library-actions">
+            <ForgeButton
+              disabled={busy || loadState !== "ready"}
+              onClick={() => openExtensionDialog(kind)}
+              variant="ember"
+            >
+              {kind === "mcp"
+                ? t.settings.addMcp
+                : t.settings.addPlugin}
+            </ForgeButton>
+          </div>
+        ) : null}
       </div>
       <section
         className="settings-subsection skill-library-panel extension-registration-panel"
@@ -172,9 +178,20 @@ export function ExtensionRegistry({ t, selectedProjectId, kind, initialExtension
         }
       >
         {!selectedProjectId ? (
-          <p className="form-helper">
-            {t.settings.extensionProjectRequired}
-          </p>
+          <>
+            <p className="form-helper">
+              {hasProjects ? t.settings.extensionProjectRequired : t.settings.extensionNoProjects}
+            </p>
+            {onProjectAction ? (
+              <ForgeButton
+                variant={hasProjects ? "secondary" : "ember"}
+                onClick={() => onProjectAction(hasProjects ? "projects" : "project")}
+                type="button"
+              >
+                {hasProjects ? t.workbench.manageAllProjects : t.workbench.newProject}
+              </ForgeButton>
+            ) : null}
+          </>
         ) : loadState === "loading" ? (
           <p className="form-helper" role="status">{t.settings.loadingExtensions}</p>
         ) : loadState === "error" ? (

@@ -295,6 +295,8 @@ export const en: Messages = {
     pluginLibraryDescription:
       "Store Plugin addresses for this Project. Registration only — entries are not executed or installed.",
     loadingExtensions: "Loading registrations…",
+    extensionNoProjects:
+      "No Projects yet. Create a Project to register and manage MCP servers and Plugins.",
     extensionProjectRequired:
       "Select a Project to register and manage MCP servers and Plugins.",
     addMcp: "Add MCP",
@@ -366,7 +368,9 @@ export const en: Messages = {
     projectNameLabel: "Project name",
     projectNameHelp:
       "Rename the active Project shown on the Home page and Project switcher.",
-    noProjectNameHelp: "Create or select a Project before editing its name.",
+    noProjectsNameHelp:
+      "No Projects yet. Create a Project before editing its name.",
+    noProjectNameHelp: "Select a Project before editing its name.",
     saveProjectName: "Save Project name",
     storageBackendLabel: "Storage backend",
     storageBackendDescription:
@@ -511,6 +515,7 @@ export const en: Messages = {
     createFirstProjectBody:
       "Create a Project record in the Forge Server SQLite database.",
     currentProject: "Current Project",
+    noProjects: "No Projects",
     noActiveProject: "No Project selected",
     projectsCount: "Projects",
     nextActions: "Next actions",
@@ -552,7 +557,10 @@ export const en: Messages = {
     allScopes: "All scopes",
     filterScope: "Filter by scope",
     noDirectory: "Bind a local project directory to enable project templates.",
+    noProjectScope: "No Project selected; templates will be saved globally.",
     emptyScope: "No templates in this scope",
+    emptyProjectTemplates: "No Projects yet. Create a Project to view project-scoped templates.",
+    selectProjectTemplates: "Select a Project to view project-scoped templates.",
     copyWorkflow: "Save a copy",
     save: "Save template",
     saved: "Saved to predefined workflows",
@@ -662,6 +670,10 @@ export const en: Messages = {
     projectArtifactsFormatLabel: "Format",
     projectArtifactsEmpty:
       "No Requirement output Artifacts yet. Finish a Requirement workflow to see its final output here.",
+    noProjectsForArtifactsTitle: "Create a Project to view Artifacts",
+    selectProjectForArtifactsTitle: "Select a Project to view Artifacts",
+    noProjectForArtifactsBody:
+      "Artifacts are organized by Project. Create or select a Project and finish a Requirement workflow to see its final outputs here.",
     projectArtifactsFilterEmpty: "No Artifacts in this format.",
     projectArtifactRequirementLabel: "Requirement",
     projectArtifactTaskLabel: "Final Task",
@@ -738,6 +750,10 @@ export const en: Messages = {
       "Review, edit, decompose, generate Tasks, or remove active Requirements in the current Project.",
     viewAllRequirements: "View all Requirements",
     noRequirements: "Create a Requirement to describe your goal.",
+    noProjectsForRequirementsTitle: "Create a Project to manage Requirements",
+    selectProjectForRequirementsTitle: "Select a Project to manage Requirements",
+    noProjectForRequirementsBody:
+      "Requirements belong to a Project. Create or select a Project to plan, decompose, and track Requirements.",
     allRequirementsCompleted: "All Requirements are complete. View their outputs in Artifacts.",
     startMode: "Start mode",
     autoLoopHelp: "Forge will plan and run tasks, automatically accept successful tasks and close the requirement.",

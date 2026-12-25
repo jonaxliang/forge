@@ -21,6 +21,11 @@
 :where(.forge-input) { min-height: 36px; }
 :where(.forge-textarea) { padding-block: 10px; resize: vertical; }
 :where(.forge-input, .forge-textarea)::selection { background: var(--forge-accent-ring); }
+:where(.forge-input, .forge-textarea):disabled {
+  border-color: var(--forge-border-subtle);
+  color: var(--forge-ink-subtle);
+  cursor: not-allowed;
+}
 
 button[data-forge-button] {
   appearance: none;

@@ -226,4 +226,12 @@ describe("Artifacts", () => {
     expect(listMarkup).toContain('aria-label="Preview output research-brief.md"');
     expect(listMarkup).toContain('data-forge-hint="research-brief.md"');
   });
+
+  it("guides users to create a Project when opening Artifacts with no Project", () => {
+    const markup = renderToStaticMarkup(<App initialPage="artifacts" />);
+
+    expect(markup).toContain("Create a Project to view Artifacts");
+    expect(markup).toContain("New Project");
+    expect(markup).not.toContain("All formats");
+  });
 });

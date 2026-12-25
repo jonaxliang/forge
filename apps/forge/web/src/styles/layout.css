@@ -122,9 +122,9 @@ textarea {
   resize: vertical;
 }
 
-input:hover,
-select:hover,
-textarea:hover {
+input:hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
   border-color: #aab8c7;
 }
 

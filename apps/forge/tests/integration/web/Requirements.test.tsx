@@ -523,6 +523,14 @@ describe("Requirements", () => {
     expect(markup).toContain("Delete this Requirement?");
   });
 
+  it("guides users to create a Project when opening Requirements with no Project", () => {
+    const markup = renderToStaticMarkup(<App initialPage="requirements" />);
+
+    expect(markup).toContain("Create a Project to manage Requirements");
+    expect(markup).toContain("New Project");
+    expect(markup).not.toContain("Create a Requirement to describe your goal.");
+  });
+
   it("resolves the Requirements page route", () => {
     expect(resolvePageFromPath("/requirements")).toBe("requirements");
     expect(getPathForPage("requirements")).toBe("/requirements");

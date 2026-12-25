@@ -133,9 +133,11 @@ export function App(props: AppProps = {}) {
             templates={workflowFiles}
             key={selectedProject?.id}
             executionSettings={executionSettings}
+            hasProjects={projects.length > 0}
             localClis={localClis}
             locale={locale}
             onCreateProject={() => setActiveWorkbenchAction("project")}
+            onManageProjects={() => setActiveWorkbenchAction("projects")}
             onOpenSettings={() => handleNavigatePage("settings", undefined, "model")}
             onProjectUpdated={(updatedProject) => {
               setProjects((currentProjects) =>
@@ -166,6 +168,9 @@ export function App(props: AppProps = {}) {
           <section className="artifacts-page" aria-labelledby="project-artifacts-heading">
             <ProjectArtifacts
               t={t}
+              hasProject={Boolean(selectedProject)}
+              hasProjects={projects.length > 0}
+              onProjectAction={setActiveWorkbenchAction}
               projectArtifacts={projectArtifacts}
               artifactFormatFilter={artifactFormatFilter}
               setArtifactFormatFilter={setArtifactFormatFilter}

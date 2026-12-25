@@ -66,45 +66,58 @@ export function AppNavigation({
     { label: t.nav.workflowTemplates, page: "workflow-templates" }
   ] as const;
 
-  const activeDefaultModelConfig = executionSettings?.modelConfigs?.find(
-    (config) => config.id === executionSettings.defaultModelConfigId
+  const configuredModels = executionSettings?.modelConfigs ?? [];
+  const activeDefaultModelConfig =
+    configuredModels.find(
+      (config) => config.id === executionSettings?.defaultModelConfigId
+    ) ?? configuredModels[0];
+  const hasConfiguredExecutor = Boolean(
+    activeDefaultModelConfig ||
+      executionSettings?.modelConfigured ||
+      executionSettings?.localCliConfigured
   );
   const activeExecutorChipLabel = activeDefaultModelConfig
     ? activeDefaultModelConfig.name
-    : defaultExecutorType === "local-cli"
-      ? defaultLocalCliPreset
-        ? localClis.find((cli) => cli.id === defaultLocalCliPreset)?.name ??
-          defaultLocalCliPreset
-        : locale === "zh"
-          ? "本机 CLI"
-          : "Local CLI"
-      : executionSettings?.modelName || "Model API";
+    : !hasConfiguredExecutor
+      ? t.settings.modelMissing
+      : defaultExecutorType === "local-cli"
+        ? defaultLocalCliPreset
+          ? localClis.find((cli) => cli.id === defaultLocalCliPreset)?.name ??
+            defaultLocalCliPreset
+          : locale === "zh"
+            ? "本机 CLI"
+            : "Local CLI"
+        : executionSettings?.modelName || "Model API";
   const kind = activeDefaultModelConfig?.kind ?? defaultExecutorType;
   const provider = activeDefaultModelConfig ? activeDefaultModelConfig.modelProvider : executionSettings?.modelProvider;
   const preset = activeDefaultModelConfig ? activeDefaultModelConfig.localCliPreset : defaultLocalCliPreset;
-  const logo = getModelLogo(kind === "local-cli" ? preset : provider);
+  const logo = hasConfiguredExecutor ? getModelLogo(kind === "local-cli" ? preset : provider) : undefined;
   const modelName = activeDefaultModelConfig?.modelName;
-  const compactLabel = kind === "local-cli"
-    ? activeExecutorChipLabel.replace(/ CLI$/, "")
-    : modelName && activeExecutorChipLabel === `${getProviderLabel(provider)} · ${modelName}`
-      ? modelName
-      : activeExecutorChipLabel;
-  const activeExecutorReady = activeDefaultModelConfig
-    ? activeDefaultModelConfig.kind === "local-cli"
-      ? activeDefaultModelConfig.localCliPreset === "custom"
-        ? Boolean(activeDefaultModelConfig.localCliCommandOverride)
-        : localClis.some(
+  const compactLabel = !hasConfiguredExecutor
+    ? activeExecutorChipLabel
+    : kind === "local-cli"
+      ? activeExecutorChipLabel.replace(/ CLI$/, "")
+      : modelName && activeExecutorChipLabel === `${getProviderLabel(provider)} · ${modelName}`
+        ? modelName
+        : activeExecutorChipLabel;
+  const activeExecutorReady = !hasConfiguredExecutor
+    ? false
+    : activeDefaultModelConfig
+      ? activeDefaultModelConfig.kind === "local-cli"
+        ? activeDefaultModelConfig.localCliPreset === "custom"
+          ? Boolean(activeDefaultModelConfig.localCliCommandOverride)
+          : localClis.some(
+              (cli) =>
+                cli.id === activeDefaultModelConfig.localCliPreset && cli.installed
+            )
+        : activeDefaultModelConfig.configured
+      : defaultExecutorType === "local-cli"
+        ? localClis.some(
             (cli) =>
-              cli.id === activeDefaultModelConfig.localCliPreset && cli.installed
+              (cli.id === (defaultLocalCliPreset || "claude") && cli.installed) ||
+              (cli.id !== "custom" && cli.installed)
           )
-      : activeDefaultModelConfig.configured
-    : defaultExecutorType === "local-cli"
-      ? localClis.some(
-          (cli) =>
-            (cli.id === (defaultLocalCliPreset || "claude") && cli.installed) ||
-            (cli.id !== "custom" && cli.installed)
-        )
-      : Boolean(executionSettings?.modelConfigured);
+        : Boolean(executionSettings?.modelConfigured);
 
   return (
     <header className="studio-nav" aria-label={t.nav.statusLabel}>
@@ -131,12 +144,17 @@ export function AppNavigation({
             <ForgeSelect
               aria-label={t.workbench.currentProject}
               data-testid="project-switcher-select"
-              data-forge-hint={selectedProject?.name}
+              data-forge-hint={
+                selectedProject?.name ??
+                (projects.length === 0 ? t.workbench.noProjects : t.workbench.noActiveProject)
+              }
               disabled={projects.length === 0}
               onChange={(event) => onSelectProject(event.target.value)}
-              value={selectedProjectId}
+              value={selectedProject ? selectedProjectId : ""}
             >
               {projects.length === 0 ? (
+                <option value="">{t.workbench.noProjects}</option>
+              ) : !selectedProject ? (
                 <option value="">{t.workbench.noActiveProject}</option>
               ) : null}
               {projects.map((project) => (
@@ -188,6 +206,7 @@ export function AppNavigation({
           aria-label={activeExecutorChipLabel}
           icon={logo}
           kind={kind}
+          protocolTag={hasConfiguredExecutor ? undefined : ""}
           label={logo ? compactLabel : activeExecutorChipLabel}
           onClick={onModelSettings}
           ready={activeExecutorReady}

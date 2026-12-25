@@ -201,6 +201,7 @@ textarea:focus-visible {
 input:disabled,
 select:disabled,
 textarea:disabled {
+  border-color: var(--forge-border-subtle);
   background: rgba(255, 255, 255, 0.03);
   color: var(--forge-ink-subtle);
 }
@@ -360,6 +361,11 @@ label {
   font-size: 13px;
   font-weight: 500;
   padding: 0 28px 0 30px;
+}
+
+.project-switcher-control select.forge-select:disabled {
+  background-image: none;
+  padding-inline-end: 12px;
 }
 
 @media (prefers-reduced-motion: no-preference) {

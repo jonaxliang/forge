@@ -13,6 +13,8 @@
   --glass: linear-gradient(125deg, #ffffff0a, transparent 52%), rgb(27 27 31 / .78);
   --edge: inset 0 1px #ffffff14, 0 12px 32px #0003;
   --page-inset: clamp(12px, 1.5vw, 24px);
+  --page-max-width: 1400px;
+  --page-gutter: max(var(--page-inset), calc((100% - var(--page-max-width)) / 2));
   --forge-accent: #ff6b1a;
   background: linear-gradient(152deg, #32241f 0%, #171416 18%, #09090b 52%, #161619 100%) fixed;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
@@ -103,19 +105,30 @@
   border-radius: 9px;
 }
 .studio-nav .mode-segment-btn.is-active { color: #ff904e; }
-.studio-hero:has(> :is(.settings-page, .requirements-page, .artifacts-page, .workflow-templates-page)) {
+.studio-hero:has(> :is(.settings-page, .requirements-page, .artifacts-page, .workflow-templates-page, .codex-empty-shell)) {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: stretch;
 }
-.studio-hero > :is(.settings-page, .requirements-page, .artifacts-page, .workflow-templates-page) { flex: 1; }
+.studio-hero > :is(.settings-page, .requirements-page, .artifacts-page, .workflow-templates-page, .codex-empty-shell) { flex: 1; }
 .studio-hero > .persistent-status-bar { border-radius: 0; flex-shrink: 0; }
-.studio-hero > :is(.settings-page, .requirements-page, .workflow-templates-page) {
-  padding: var(--page-inset);
+.studio-hero > :is(.requirements-page, .workflow-templates-page) {
+  padding: clamp(20px, 2.2vw, 32px) var(--page-gutter);
 }
-.studio-shell .workbench-panel { padding: 14px var(--page-inset); }
-.studio-shell .studio-footer { padding: 6px var(--page-inset); }
+.studio-shell .project-artifacts-section {
+  padding: clamp(20px, 2.2vw, 32px) var(--page-gutter);
+}
+.studio-shell .workbench-panel { padding: 18px var(--page-gutter); }
+.studio-shell .workbench-panel.workbench-empty {
+  padding: clamp(28px, 4.5vh, 56px) max(var(--page-inset), calc((100% - 1120px) / 2));
+  gap: 22px;
+}
+.studio-shell .studio-workspace .work-section {
+  padding: clamp(18px, 2vw, 28px) var(--page-gutter);
+}
+.studio-shell > .progress-ribbon { padding-inline: var(--page-gutter); }
+.studio-shell .studio-footer { padding: 8px var(--page-gutter); }
 .studio-shell .workspace-main { gap: 0; }
 .studio-shell:has(.codex-workspace) .studio-hero { align-items: stretch; }
 .studio-shell .codex-workspace { width: 100%; min-width: 0; }
@@ -236,7 +249,9 @@
   to { stroke-dashoffset: -308; }
 }
 .codex-stage .codex-composer-intro, .codex-stage .codex-composer-dock {
-  max-width: none;
+  width: min(100%, 840px);
+  max-width: 840px;
+  margin-inline: auto;
   flex: none;
   align-items: stretch;
 }
@@ -405,7 +420,7 @@
 .preview-compare img { width: 100%; max-height: 380px; object-fit: contain; display: block; border-radius: 12px; }
 .studio-hero > .workbench-ready { order: -2; }
 .studio-hero > .progress-ribbon { order: -1; }
-.studio-shell .attention-inbox-panel { margin: 0; padding: 14px var(--page-inset); }
+.studio-shell .attention-inbox-panel { margin: 0; padding: 14px var(--page-gutter); }
 .studio-shell :is(.studio-hero, .workspace-main) > :is(
   .settings-page, .requirements-page, .artifacts-page, .workflow-templates-page,
   .attention-inbox-panel, .work-section

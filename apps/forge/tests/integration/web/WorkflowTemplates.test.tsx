@@ -116,6 +116,8 @@ describe("Workflow Templates", () => {
     expect(markup).toContain("代码编写模板");
     expect(markup).toContain("调研写作模板");
     expect(markup).toContain("创意写作模板");
+    expect(markup).toContain("No Project selected; templates will be saved globally.");
+    expect(markup).not.toContain("Bind a local project directory to enable project templates.");
   });
 
   it("shows stored workflow names without exposing inferred categories", () => {

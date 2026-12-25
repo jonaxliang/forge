@@ -20,7 +20,8 @@ function ScopeBadge({ scope, label }: { scope: TemplateScope; label: string }) {
 
 export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
   const {
-    navigation: { t },
+    navigation: { t, setActiveWorkbenchAction },
+    projects: { projects, selectedProject },
     templates: {
       setSelectedPreviewWorkflowId, editedWorkflowNames, setEditedWorkflowNames, editingWorkflowId,
       setEditingWorkflowId, visibleStoredWorkflowTemplates, setCopySource
@@ -29,6 +30,7 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
     workflowActions: { handleUpdateWorkflowFile }
   } = workbench;
 
+  const hasProjects = projects.length > 0;
   const [filter, setFilter] = useState<"all" | TemplateScope>("all");
   const labels = { all: t.workbench.allScopes, ...templateScopeLabels(t) };
   const builtins = filter === "all" || filter === "builtin" ? defaultWorkflowTemplates : [];
@@ -87,7 +89,24 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
           <span>{t.templatePage.totalWorkflowNodes} {visibleWorkflowNodeCount}</span>
         </div>
         <div className="template-card-list template-thin-list">
-          {!visibleWorkflowTemplateCount && <p className="form-helper">{t.workbench.emptyScope}</p>}
+          {!visibleWorkflowTemplateCount && (
+            filter === "project" && !selectedProject ? (
+              <div className="settings-empty-state">
+                <p className="form-helper">
+                  {hasProjects ? t.workbench.selectProjectTemplates : t.workbench.emptyProjectTemplates}
+                </p>
+                <ForgeButton
+                  variant={hasProjects ? "secondary" : "ember"}
+                  onClick={() => setActiveWorkbenchAction(hasProjects ? "projects" : "project")}
+                  type="button"
+                >
+                  {hasProjects ? t.workbench.manageAllProjects : t.workbench.newProject}
+                </ForgeButton>
+              </div>
+            ) : (
+              <p className="form-helper">{t.workbench.emptyScope}</p>
+            )
+          )}
           {builtins.map((template) => (
               <article
                 className="template-card template-thin-row"

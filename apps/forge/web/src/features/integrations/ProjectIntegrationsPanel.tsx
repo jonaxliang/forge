@@ -29,6 +29,8 @@ import {
 type ProjectIntegrationsPanelProps = {
   locale: "zh" | "en";
   project: Project | null;
+  hasProjects?: boolean;
+  onProjectAction?: (action: "project" | "projects") => void;
   workflowFiles: WorkflowFileMetadata[];
   onProjectUpdated: (project: Project) => void;
   onRefreshWorkspace: () => Promise<void>;
@@ -47,6 +49,8 @@ type Confirmation = {
 export function ProjectIntegrationsPanel({
   locale,
   project,
+  hasProjects = false,
+  onProjectAction,
   workflowFiles,
   onProjectUpdated,
   onRefreshWorkspace
@@ -158,12 +162,27 @@ export function ProjectIntegrationsPanel({
 
   if (!project) {
     return (
-      <section className="settings-section">
+      <section className="settings-section settings-empty-state">
         <p className="form-helper">
-          {isZh
-            ? "请先创建或选择一个项目，再设置自动化规则。"
-            : "Create or select a Project to configure automation rules."}
+          {hasProjects
+            ? isZh
+              ? "请先选择一个项目，再设置自动化规则。"
+              : "Select a Project to configure automation rules."
+            : isZh
+              ? "还没有项目。先创建一个项目，再设置自动化规则。"
+              : "No Projects yet. Create a Project to configure automation rules."}
         </p>
+        {onProjectAction ? (
+          <ForgeButton
+            variant={hasProjects ? "secondary" : "ember"}
+            onClick={() => onProjectAction(hasProjects ? "projects" : "project")}
+            type="button"
+          >
+            {hasProjects
+              ? isZh ? "管理所有项目" : "Manage all Projects"
+              : isZh ? "新建项目" : "New Project"}
+          </ForgeButton>
+        ) : null}
       </section>
     );
   }

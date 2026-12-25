@@ -56,6 +56,8 @@ async function readFileAsBase64(file: File) {
 type Props = {
   t: Messages;
   selectedProjectId: string;
+  hasProjects?: boolean;
+  onProjectAction?: (action: "project" | "projects") => void;
   skills: Skill[];
   setSkills: Dispatch<SetStateAction<Skill[]>>;
   settingsStatus: StatusMessage;
@@ -69,7 +71,7 @@ type Props = {
 };
 
 export function SkillLibrary({
-  t, selectedProjectId, skills, setSkills, settingsStatus, setSettingsStatus,
+  t, selectedProjectId, hasProjects = false, onProjectAction, skills, setSkills, settingsStatus, setSettingsStatus,
   initialSelectedSkillId, initialSkillContentDialogOpen, initialSkillUploadDialogOpen, initialSkillUploadMode,
   initialExtensionTab = "skill", initialExtensions
 }: Props) {
@@ -377,7 +379,8 @@ export function SkillLibrary({
           </>
         ) : (
           <ExtensionRegistry key={activeTab} kind={activeTab} t={t}
-            selectedProjectId={selectedProjectId} initialExtensions={initialExtensions} />
+            selectedProjectId={selectedProjectId} hasProjects={hasProjects}
+            onProjectAction={onProjectAction} initialExtensions={initialExtensions} />
         )}
       </section>
       {pendingDelete && (

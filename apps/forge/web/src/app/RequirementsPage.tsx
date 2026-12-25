@@ -58,7 +58,7 @@ function SaveTemplate({ requirement, workbench }: { requirement: Requirement; wo
 export function RequirementsPage({ workbench }: { workbench: Workbench }) {
   const {
     navigation: { locale, t, setActiveWorkbenchAction },
-    projects: { projects },
+    projects: { projects, selectedProject },
     planning: {
       editedRequirementTitles, setEditedRequirementTitles, editedRequirementBodies,
       setEditedRequirementBodies, editingRequirementId, setEditingRequirementId, requirementStatus,
@@ -76,11 +76,18 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
   const tasksByRequirement = groupTasksByRequirement(projectTasks);
   const newestFirst = [...projectRequirements].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const snapshots = new Map(workbench.templates.snapshots.map(file => [file.id, file]));
+  const hasProjects = projects.length > 0;
   const editableRequirementList =
     projectRequirements.length === 0 ? (
       <MascotEmptyState
-        body={t.workspace.allRequirementsBody}
-        title={t.workspace.noRequirements}
+        body={selectedProject ? t.workspace.allRequirementsBody : t.workspace.noProjectForRequirementsBody}
+        title={
+          selectedProject
+            ? t.workspace.noRequirements
+            : hasProjects
+              ? t.workspace.selectProjectForRequirementsTitle
+              : t.workspace.noProjectsForRequirementsTitle
+        }
         variant="guide"
       />
     ) : (
@@ -411,8 +418,19 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
           </h2>
           {projectRequirements.length > 0 && <p>{t.workspace.allRequirementsBody}</p>}
         </div>
-        <ForgeButton variant="ember" onClick={() => setActiveWorkbenchAction(projects.length ? "requirement" : "project")}>
-          {projects.length ? t.workbench.newRequirement : t.workbench.newProject}
+        <ForgeButton
+          variant="ember"
+          onClick={() =>
+            setActiveWorkbenchAction(
+              selectedProject ? "requirement" : hasProjects ? "projects" : "project"
+            )
+          }
+        >
+          {selectedProject
+            ? t.workbench.newRequirement
+            : hasProjects
+              ? t.workbench.manageAllProjects
+              : t.workbench.newProject}
         </ForgeButton>
       </div>
       {!isIdleStatus(requirementStatus) ? (

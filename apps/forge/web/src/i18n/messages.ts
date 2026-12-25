@@ -287,6 +287,7 @@ export type Messages = {
     pluginLibraryTitle: string;
     pluginLibraryDescription: string;
     loadingExtensions: string;
+    extensionNoProjects: string;
     extensionProjectRequired: string;
     addMcp: string;
     addPlugin: string;
@@ -341,6 +342,7 @@ export type Messages = {
     languageLabel: string;
     projectNameLabel: string;
     projectNameHelp: string;
+    noProjectsNameHelp: string;
     noProjectNameHelp: string;
     saveProjectName: string;
     storageBackendLabel: string;
@@ -458,6 +460,7 @@ export type Messages = {
     createFirstProject: string;
     createFirstProjectBody: string;
     currentProject: string;
+    noProjects: string;
     noActiveProject: string;
     projectsCount: string;
     nextActions: string;
@@ -498,7 +501,10 @@ export type Messages = {
     allScopes: string;
     filterScope: string;
     noDirectory: string;
+    noProjectScope: string;
     emptyScope: string;
+    emptyProjectTemplates: string;
+    selectProjectTemplates: string;
     copyWorkflow: string;
     save: string;
     saved: string;
@@ -593,6 +599,9 @@ export type Messages = {
     projectArtifactsFilterAll: string;
     projectArtifactsFormatLabel: string;
     projectArtifactsEmpty: string;
+    noProjectsForArtifactsTitle: string;
+    selectProjectForArtifactsTitle: string;
+    noProjectForArtifactsBody: string;
     projectArtifactsFilterEmpty: string;
     projectArtifactRequirementLabel: string;
     projectArtifactTaskLabel: string;
@@ -659,6 +668,9 @@ export type Messages = {
     allRequirementsBody: string;
     viewAllRequirements: string;
     noRequirements: string;
+    noProjectsForRequirementsTitle: string;
+    selectProjectForRequirementsTitle: string;
+    noProjectForRequirementsBody: string;
     allRequirementsCompleted: string;
     startMode: string;
     autoLoopHelp: string;

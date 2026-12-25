@@ -1,6 +1,6 @@
 import { ForgeButton } from "@forge/ui";
 import type { getMessages } from "../../i18n";
-import { MascotLaneEmpty } from "../../shared/components/Feedback";
+import { MascotEmptyState, MascotLaneEmpty } from "../../shared/components/Feedback";
 import { useViewTransition } from "../../shared/components/Motion";
 import {
   getArtifactFileBadge, getArtifactFormatDisplayName,
@@ -8,13 +8,17 @@ import {
 } from "./artifacts";
 
 export function ProjectArtifacts({
-  t, projectArtifacts, artifactFormatFilter, setArtifactFormatFilter, setArtifactPreviewDialog
+  t, projectArtifacts, artifactFormatFilter, setArtifactFormatFilter, setArtifactPreviewDialog,
+  hasProject = true, hasProjects = hasProject, onProjectAction
 }: {
   t: ReturnType<typeof getMessages>;
   projectArtifacts: ReturnType<typeof getProjectArtifacts>;
   artifactFormatFilter: string;
   setArtifactFormatFilter: (format: string) => void;
   setArtifactPreviewDialog: (artifact: ArtifactPreviewDialogState) => void;
+  hasProject?: boolean;
+  hasProjects?: boolean;
+  onProjectAction?: (action: "project" | "projects") => void;
 }) {
   const listRef = useViewTransition<HTMLDivElement>(artifactFormatFilter);
   const projectArtifactFormats = Array.from(
@@ -26,6 +30,7 @@ export function ProjectArtifacts({
       : projectArtifacts.filter(
           (artifact) => artifact.format === artifactFormatFilter
         );
+  const showNoProjectEmpty = !hasProject && projectArtifacts.length === 0;
 
   return (
     <section
@@ -39,37 +44,59 @@ export function ProjectArtifacts({
           </h2>
           <p>{t.workspace.projectArtifactsBody}</p>
         </div>
-        <div
-          className="artifact-format-filter"
-          aria-label={t.workspace.projectArtifactsFormatLabel}
-        >
-          <ForgeButton
-            aria-pressed={artifactFormatFilter === "all"}
-            variant="secondary"
-            onClick={() => setArtifactFormatFilter("all")}
-            type="button"
+        {!showNoProjectEmpty ? (
+          <div
+            className="artifact-format-filter"
+            aria-label={t.workspace.projectArtifactsFormatLabel}
           >
-            {t.workspace.projectArtifactsFilterAll}
-          </ForgeButton>
-          {projectArtifactFormats.map((format) => (
             <ForgeButton
-              aria-pressed={artifactFormatFilter === format}
+              aria-pressed={artifactFormatFilter === "all"}
               variant="secondary"
-              key={format}
-              onClick={() => setArtifactFormatFilter(format)}
+              onClick={() => setArtifactFormatFilter("all")}
               type="button"
             >
-              {getArtifactFormatDisplayName(format)}
+              {t.workspace.projectArtifactsFilterAll}
             </ForgeButton>
-          ))}
-        </div>
+            {projectArtifactFormats.map((format) => (
+              <ForgeButton
+                aria-pressed={artifactFormatFilter === format}
+                variant="secondary"
+                key={format}
+                onClick={() => setArtifactFormatFilter(format)}
+                type="button"
+              >
+                {getArtifactFormatDisplayName(format)}
+              </ForgeButton>
+            ))}
+          </div>
+        ) : null}
       </div>
       <div
         className="project-artifact-list"
         ref={listRef}
         aria-label={t.workspace.projectArtifactsLabel}
       >
-        {visibleProjectArtifacts.length === 0 ? (
+        {showNoProjectEmpty ? (
+          <MascotEmptyState
+            body={t.workspace.noProjectForArtifactsBody}
+            title={
+              hasProjects
+                ? t.workspace.selectProjectForArtifactsTitle
+                : t.workspace.noProjectsForArtifactsTitle
+            }
+            variant="guide"
+          >
+            {onProjectAction ? (
+              <ForgeButton
+                variant={hasProjects ? "secondary" : "ember"}
+                onClick={() => onProjectAction(hasProjects ? "projects" : "project")}
+                type="button"
+              >
+                {hasProjects ? t.workbench.manageAllProjects : t.workbench.newProject}
+              </ForgeButton>
+            ) : null}
+          </MascotEmptyState>
+        ) : visibleProjectArtifacts.length === 0 ? (
           projectArtifacts.length > 0 && artifactFormatFilter !== "all" ? (
             <div className="project-artifact-empty">
               <MascotLaneEmpty quiet>

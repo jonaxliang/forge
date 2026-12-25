@@ -31,6 +31,7 @@ type TaskModeWorkspaceProps = {
   templates?: { id: string; name: string }[];
   locale: "zh" | "en";
   project: Project | null;
+  hasProjects?: boolean;
   tasks: Task[];
   reconnectVersion?: number;
   workflowRunsByTaskId: Record<string, WorkflowRunWithNodes[]>;
@@ -45,6 +46,7 @@ type TaskModeWorkspaceProps = {
   ) => void;
   onOpenSettings: () => void;
   onCreateProject: () => void;
+  onManageProjects?: () => void;
   onProjectUpdated?: (project: Project) => void;
 };
 
@@ -53,6 +55,7 @@ export function TaskModeWorkspace({
   templates = [],
   locale,
   project,
+  hasProjects = false,
   tasks,
   reconnectVersion,
   workflowRunsByTaskId,
@@ -64,6 +67,7 @@ export function TaskModeWorkspace({
   onWorkflowRunsUpdated,
   onOpenSettings,
   onCreateProject,
+  onManageProjects,
   onProjectUpdated
 }: TaskModeWorkspaceProps) {
   const isZh = locale === "zh";
@@ -227,20 +231,34 @@ export function TaskModeWorkspace({
       <section className="codex-empty-shell">
         <div className="codex-empty-card">
           <p className="studio-label">
-            {isZh ? "TASK MODE · 任务工作台" : "TASK MODE"}
+            {isZh ? "任务模式" : "TASK MODE"}
           </p>
           <h2>
-            {isZh
-              ? "先创建一个项目，再开始派发任务"
-              : "Create a Project to start dispatching tasks"}
+            {hasProjects
+              ? isZh
+                ? "请先选择一个项目，再开始派发任务"
+                : "Select a Project to start dispatching tasks"
+              : isZh
+                ? "先创建一个项目，再开始派发任务"
+                : "Create a Project to start dispatching tasks"}
           </h2>
           <p>
             {isZh
-              ? "像 Codex 桌面端一样点击新建任务，自由指定单个本机 CLI / 模型执行，或勾选多个模型进行接力协作与并行对比。"
-              : "Click New Task to dispatch work to a single Local CLI / Model API, or combine multiple models in sequential handoff or parallel comparison."}
+              ? "任务按项目组织。创建或选择项目后，即可派发任务给本机 CLI 或模型 API，或组合多个模型接力协作与并行对比。"
+              : "Tasks are organized by Project. Create or select a Project to dispatch work to a Local CLI or Model API, or combine multiple models in sequential handoff or parallel comparison."}
           </p>
-          <ForgeButton variant="ember" onClick={onCreateProject} type="button">
-            {isZh ? "创建第一个项目" : "Create First Project"}
+          <ForgeButton
+            variant="ember"
+            onClick={hasProjects && onManageProjects ? onManageProjects : onCreateProject}
+            type="button"
+          >
+            {hasProjects
+              ? isZh
+                ? "管理所有项目"
+                : "Manage all Projects"
+              : isZh
+                ? "创建第一个项目"
+                : "Create First Project"}
           </ForgeButton>
         </div>
       </section>

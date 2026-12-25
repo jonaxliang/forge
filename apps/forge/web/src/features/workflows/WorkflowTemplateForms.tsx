@@ -29,7 +29,12 @@ export function WorkflowScope({ t, project, shared, onChange }: Pick<FormProps, 
         <option value="global">{t.workbench.globalScope}</option>
       </ForgeSelect>
     </label>
-    <span className="form-helper">{!project?.workspacePath && t.workbench.noDirectory}{" "}
+    <span className="form-helper">
+      {!project
+        ? t.workbench.noProjectScope
+        : !project.workspacePath
+          ? t.workbench.noDirectory
+          : null}{" "}
       {shared ? "~/.forge/workflows/" : project?.workspacePath + "/.forge/workflows/"}
     </span>
   </div>;

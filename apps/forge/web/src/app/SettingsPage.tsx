@@ -34,6 +34,7 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
     },
     projectActions: { handleRenameProjectById }
   } = workbench;
+  const hasProjects = projects.length > 0;
   const [rename, setRename] = useState<{ id: string; busy: boolean; error?: string }>();
   const feedback = rename?.id === selectedProjectId ? rename : undefined;
   const name = editedProjectName.trim();
@@ -77,54 +78,72 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
                 </h3>
                 <p>{t.settings.basicSectionDescription}</p>
               </div>
-              <ForgeForm
-                className="preference-row"
-                onSubmit={async event => {
-                  event.preventDefault();
-                  if (!canSave) return;
-                  const id = selectedProjectId;
-                  setRename({ id, busy: true });
-                  try {
-                    await handleRenameProjectById(id, name);
-                    setRename({ id, busy: false });
-                  } catch (error) {
-                    setRename({ id, busy: false, error: userError(error, locale, t.status.settingsSaveFailed) });
-                  }
-                }}
-              >
-                <div className="preference-copy">
-                  <WorkspaceIcon name="folder" />
-                  <label htmlFor="settings-project-name">{t.settings.projectNameLabel}</label>
-                  <p id="project-name-help">
-                    {selectedProjectId ? t.settings.projectNameHelp : t.settings.noProjectNameHelp}
-                  </p>
-                </div>
-                <div className="preference-editor">
-                  <ForgeInput
-                    id="settings-project-name"
-                    aria-describedby="project-name-help"
-                    disabled={!selectedProject || feedback?.busy}
-                    onChange={event => {
-                      setRename(undefined);
-                      setEditedProjectName(event.target.value);
-                    }}
-                    required
-                    type="text"
-                    value={editedProjectName}
-                  />
+              {selectedProject ? (
+                <ForgeForm
+                  className="preference-row"
+                  onSubmit={async event => {
+                    event.preventDefault();
+                    if (!canSave) return;
+                    const id = selectedProjectId;
+                    setRename({ id, busy: true });
+                    try {
+                      await handleRenameProjectById(id, name);
+                      setRename({ id, busy: false });
+                    } catch (error) {
+                      setRename({ id, busy: false, error: userError(error, locale, t.status.settingsSaveFailed) });
+                    }
+                  }}
+                >
+                  <div className="preference-copy">
+                    <WorkspaceIcon name="folder" />
+                    <label htmlFor="settings-project-name">{t.settings.projectNameLabel}</label>
+                    <p id="project-name-help">{t.settings.projectNameHelp}</p>
+                  </div>
+                  <div className="preference-editor">
+                    <ForgeInput
+                      id="settings-project-name"
+                      aria-describedby="project-name-help"
+                      disabled={feedback?.busy}
+                      onChange={event => {
+                        setRename(undefined);
+                        setEditedProjectName(event.target.value);
+                      }}
+                      required
+                      type="text"
+                      value={editedProjectName}
+                    />
+                    <div className="preference-actions">
+                      <ForgeButton onClick={() => setActiveWorkbenchAction("projects")}>
+                        {t.workbench.manageAllProjects}
+                      </ForgeButton>
+                      <ForgeButton variant="ember" disabled={!canSave} type="submit">
+                        {feedback?.busy ? t.status.savingSettings : t.settings.saveProjectName}
+                      </ForgeButton>
+                    </div>
+                    {feedback && !feedback.busy && <ForgeAlert tone={feedback.error ? "danger" : "success"}>
+                      {feedback.error ?? t.status.settingsSaved}
+                    </ForgeAlert>}
+                  </div>
+                </ForgeForm>
+              ) : (
+                <div className="preference-row">
+                  <div className="preference-copy">
+                    <WorkspaceIcon name="folder" />
+                    <strong>{t.settings.projectNameLabel}</strong>
+                    <p id="project-name-help">
+                      {hasProjects ? t.settings.noProjectNameHelp : t.settings.noProjectsNameHelp}
+                    </p>
+                  </div>
                   <div className="preference-actions">
-                    <ForgeButton onClick={() => setActiveWorkbenchAction("projects")}>
-                      {t.workbench.manageAllProjects}
-                    </ForgeButton>
-                    <ForgeButton variant="ember" disabled={!canSave} type="submit">
-                      {feedback?.busy ? t.status.savingSettings : t.settings.saveProjectName}
+                    <ForgeButton
+                      variant={hasProjects ? "secondary" : "ember"}
+                      onClick={() => setActiveWorkbenchAction(hasProjects ? "projects" : "project")}
+                    >
+                      {hasProjects ? t.workbench.manageAllProjects : t.workbench.newProject}
                     </ForgeButton>
                   </div>
-                  {feedback && !feedback.busy && <ForgeAlert tone={feedback.error ? "danger" : "success"}>
-                    {feedback.error ?? t.status.settingsSaved}
-                  </ForgeAlert>}
                 </div>
-              </ForgeForm>
+              )}
               <div className="preference-row">
                 <div className="preference-copy">
                   <WorkspaceIcon name="globe" />
@@ -172,6 +191,8 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
               key={selectedProjectId}
               t={t}
               selectedProjectId={selectedProjectId}
+              hasProjects={hasProjects}
+              onProjectAction={setActiveWorkbenchAction}
               skills={skills}
               setSkills={setSkills}
               settingsStatus={settingsStatus}
@@ -188,6 +209,8 @@ export function SettingsPage({ workbench }: { workbench: Workbench }) {
               <ProjectIntegrationsPanel
                 key={selectedProjectId}
                 locale={locale}
+                hasProjects={hasProjects}
+                onProjectAction={setActiveWorkbenchAction}
                 onProjectUpdated={(updatedProject) =>
                   setProjects((currentProjects) =>
                     currentProjects.map((project) =>

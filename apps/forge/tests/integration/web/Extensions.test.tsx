@@ -48,12 +48,32 @@ describe("Extension library", () => {
     expect(markup).toContain("Delete");
   });
 
-  it("renders Chinese Plugin registration copy and empty state", () => {
+  it("renders Chinese Plugin registration copy and actionable no-project empty state", () => {
     const t = getMessages("zh");
-    const markup = renderToStaticMarkup(
+    const noProjectsMarkup = renderToStaticMarkup(
       <SkillLibrary
         t={t}
         selectedProjectId=""
+        hasProjects={false}
+        onProjectAction={noop}
+        skills={[]}
+        setSkills={noop}
+        settingsStatus={{ kind: "status", key: "settingsIdle" }}
+        setSettingsStatus={noop}
+        initialSelectedSkillId=""
+        initialSkillContentDialogOpen={false}
+        initialSkillUploadDialogOpen={false}
+        initialSkillUploadMode="zip"
+        initialExtensionTab="plugin"
+        initialExtensions={[]}
+      />
+    );
+    const selectProjectMarkup = renderToStaticMarkup(
+      <SkillLibrary
+        t={t}
+        selectedProjectId=""
+        hasProjects
+        onProjectAction={noop}
         skills={[]}
         setSkills={noop}
         settingsStatus={{ kind: "status", key: "settingsIdle" }}
@@ -67,9 +87,12 @@ describe("Extension library", () => {
       />
     );
 
-    expect(markup).toContain("扩展库");
-    expect(markup).toContain("新增 Plugin");
-    expect(markup).toContain("仅登记");
-    expect(markup).toContain("请选择项目后再登记和管理 MCP 服务与 Plugin。");
+    expect(noProjectsMarkup).toContain("扩展库");
+    expect(noProjectsMarkup).toContain("仅登记");
+    expect(noProjectsMarkup).toContain("还没有项目。先创建一个项目，再登记和管理 MCP 服务与 Plugin。");
+    expect(noProjectsMarkup).toContain("新建项目");
+    expect(noProjectsMarkup).not.toContain("新增 Plugin");
+    expect(selectProjectMarkup).toContain("请先选择一个项目，再登记和管理 MCP 服务与 Plugin。");
+    expect(selectProjectMarkup).toContain("管理所有项目");
   });
 });
