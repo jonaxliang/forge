@@ -32,6 +32,10 @@ describe("i18n configuration", () => {
       expect(messages.progress.workflowTemplates).toBeTruthy();
       expect(messages.workspace.taskBoardHeading).toBeTruthy();
       expect(messages.taskStatus.init).toBeTruthy();
+      expect(messages.workspace.artifactPreviewDownload).toBeTruthy();
+      expect(messages.workspace.artifactPreviewEmptyTitle).toBeTruthy();
+      expect(messages.workspace.artifactPreviewUnsupportedTitle).toBeTruthy();
+      expect(messages.workspace.projectArtifactsFilterEmpty).toBeTruthy();
     }
   });
 

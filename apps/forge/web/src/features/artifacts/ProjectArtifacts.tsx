@@ -70,15 +70,31 @@ export function ProjectArtifacts({
         aria-label={t.workspace.projectArtifactsLabel}
       >
         {visibleProjectArtifacts.length === 0 ? (
-          <MascotLaneEmpty quiet>
-            {t.workspace.projectArtifactsEmpty}
-          </MascotLaneEmpty>
+          projectArtifacts.length > 0 && artifactFormatFilter !== "all" ? (
+            <div className="project-artifact-empty">
+              <MascotLaneEmpty quiet>
+                {t.workspace.projectArtifactsFilterEmpty}
+              </MascotLaneEmpty>
+              <ForgeButton
+                onClick={() => setArtifactFormatFilter("all")}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                {t.workspace.projectArtifactsFilterAll}
+              </ForgeButton>
+            </div>
+          ) : (
+            <MascotLaneEmpty quiet>
+              {t.workspace.projectArtifactsEmpty}
+            </MascotLaneEmpty>
+          )
         ) : (
           visibleProjectArtifacts.map((artifact) => (
             <article className="project-artifact-row" key={artifact.id}>
               <div className="project-artifact-main">
                 <ForgeButton variant="custom"
-                  aria-label={`${t.templatePage.previewEyebrow} ${artifact.label}`}
+                  aria-label={`${t.workspace.previewTaskOutput} ${artifact.label}`}
                   className="artifact-file-button project-artifact-file"
                   onClick={() =>
                     setArtifactPreviewDialog({
@@ -86,7 +102,8 @@ export function ProjectArtifacts({
                       format: artifact.format,
                       label: artifact.label,
                       requirementTitle: artifact.requirementTitle,
-                      taskTitle: artifact.taskTitle
+                      taskTitle: artifact.taskTitle,
+                      updatedAt: artifact.updatedAt
                     })
                   }
                   type="button"
@@ -94,7 +111,7 @@ export function ProjectArtifacts({
                   <span className="artifact-file-extension" data-forge-hint={getArtifactFormatDisplayName(artifact.format)}>
                     {getArtifactFileBadge(artifact.format, artifact.label)}
                   </span>
-                  <span className="artifact-file-name">{artifact.label}</span>
+                  <span className="artifact-file-name" data-forge-hint={artifact.label}>{artifact.label}</span>
                 </ForgeButton>
                 <div className="project-artifact-meta">
                   <span>

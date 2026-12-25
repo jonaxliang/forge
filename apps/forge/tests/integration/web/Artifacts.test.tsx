@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "../../../web/src/App";
+import { ProjectArtifacts } from "../../../web/src/features/artifacts/ProjectArtifacts";
+import { getMessages } from "../../../web/src/i18n";
 
 describe("Artifacts", () => {
   it("shows Project Artifacts on the Artifacts page, not the home workspace", () => {
@@ -150,7 +152,16 @@ describe("Artifacts", () => {
       />
     );
 
-    expect(markup).toContain("Markdown preview");
+    expect(markup).toContain(
+      '<h2 data-forge-hint="final-report.md" id="artifact-preview-dialog-title">final-report.md</h2>'
+    );
+    expect(markup).toContain('<p class="eyebrow">Markdown</p>');
+    expect(markup).toContain("Requirement");
+    expect(markup).toContain("Final task");
+    expect(markup).toContain("Download");
+    expect(markup).toContain('aria-label="Preview view"');
+    expect(markup).toContain("Rendered");
+    expect(markup).toContain("Raw");
     expect(markup).toContain("artifact-preview-backdrop");
     expect(markup).toContain("<h1>Final Report</h1>");
     expect(markup).toContain("<blockquote>");
@@ -167,10 +178,52 @@ describe("Artifacts", () => {
     const modalRule = styles.match(/\.artifact-preview-modal\s*\{[^}]+\}/)?.[0];
     const bodyRule = styles.match(/\.artifact-preview-body\s*\{[^}]+\}/)?.[0];
 
-    expect(modalRule).toContain("grid-template-rows: auto auto minmax(0, 1fr) auto");
+    expect(modalRule).toContain("grid-template-rows: auto auto minmax(0, 1fr)");
     expect(modalRule).toContain("overflow: hidden");
     expect(bodyRule).toContain("min-height: 0");
     expect(bodyRule).toContain("overflow-y: auto");
     expect(bodyRule).not.toContain("max-height");
+  });
+
+  it("offers a clear action when the selected format has no Artifacts", () => {
+    const timestamp = "2026-06-14T00:00:00.000Z";
+    const artifacts = [
+      {
+        description: "research brief",
+        format: "markdown",
+        id: "wfr:node",
+        label: "research-brief.md",
+        output: "# Brief",
+        requirementId: "req_a",
+        requirementTitle: "Research requirement",
+        taskId: "tsk_a",
+        taskTitle: "Final task",
+        updatedAt: timestamp
+      }
+    ];
+    const markup = renderToStaticMarkup(
+      <ProjectArtifacts
+        artifactFormatFilter="json"
+        projectArtifacts={artifacts}
+        setArtifactFormatFilter={() => undefined}
+        setArtifactPreviewDialog={() => undefined}
+        t={getMessages("en")}
+      />
+    );
+    const listMarkup = renderToStaticMarkup(
+      <ProjectArtifacts
+        artifactFormatFilter="all"
+        projectArtifacts={artifacts}
+        setArtifactFormatFilter={() => undefined}
+        setArtifactPreviewDialog={() => undefined}
+        t={getMessages("en")}
+      />
+    );
+
+    expect(markup).toContain("No Artifacts in this format.");
+    expect(markup).toContain("All formats");
+    expect(markup).not.toContain("research-brief.md");
+    expect(listMarkup).toContain('aria-label="Preview output research-brief.md"');
+    expect(listMarkup).toContain('data-forge-hint="research-brief.md"');
   });
 });

@@ -635,8 +635,24 @@ export const en: Messages = {
     reviewFinalArtifact: "Review final Artifact",
     finalArtifactLabel: "Final Artifact",
     finalArtifactUnavailable: "No final Artifact output captured.",
-    artifactPreviewTitle: "Markdown preview",
-    artifactPreviewRawLabel: "Raw Markdown",
+    artifactPreviewDownload: "Download",
+    artifactPreviewViewLabel: "Preview view",
+    artifactPreviewRendered: "Rendered",
+    artifactPreviewRaw: "Raw",
+    artifactPreviewShowText: "Show text",
+    artifactPreviewHideText: "Hide text",
+    artifactPreviewUpdatedLabel: "Updated",
+    artifactPreviewEmptyTitle: "No content captured",
+    artifactPreviewEmptyBody:
+      "This Artifact has no readable output. Close the preview and check the Task run, then rerun the workflow if needed.",
+    artifactPreviewUnsupportedTitle: "Preview isn't available for this file",
+    artifactPreviewUnsupportedBody:
+      "Download the original content, or show it as plain text.",
+    artifactPreviewBinaryBody:
+      "Download the original content to open it in another app.",
+    artifactPreviewImageFailedTitle: "Image couldn't be loaded",
+    artifactPreviewImageFailedBody:
+      "The image source may be unavailable or blocked. Download the original content, or show it as plain text.",
     projectArtifactsEyebrow: "Project Artifacts",
     projectArtifactsHeading: "Requirement outputs",
     projectArtifactsBody:
@@ -644,7 +660,9 @@ export const en: Messages = {
     projectArtifactsLabel: "Project Artifacts",
     projectArtifactsFilterAll: "All formats",
     projectArtifactsFormatLabel: "Format",
-    projectArtifactsEmpty: "No Requirement output Artifacts yet.",
+    projectArtifactsEmpty:
+      "No Requirement output Artifacts yet. Finish a Requirement workflow to see its final output here.",
+    projectArtifactsFilterEmpty: "No Artifacts in this format.",
     projectArtifactRequirementLabel: "Requirement",
     projectArtifactTaskLabel: "Final Task",
     previewTaskOutput: "Preview output",

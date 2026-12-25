@@ -187,10 +187,10 @@ describe("P0 & P2 Web UI components", () => {
     expect(html).toContain("+ Codex CLI");
   });
 
-  const inboxRun = (id: string) => ({
+  const inboxRun = (id: string, status: "failed" | "succeeded" = "failed", updatedAt = "") => ({
     workflowRun: {
-      id, taskId: "tsk_1", workflowFileId: "wf", status: "failed" as const,
-      executorAssignments: {}, createdAt: "", updatedAt: ""
+      id, taskId: "tsk_1", workflowFileId: "wf", status,
+      executorAssignments: {}, createdAt: "", updatedAt
     },
     nodeRuns: []
   });
@@ -207,10 +207,29 @@ describe("P0 & P2 Web UI components", () => {
     expect(open).toHaveBeenCalledExactlyOnceWith({ taskId: "tsk_1", workflowRunId: "wfr_1" });
     for (const change of [
       { taskId: undefined }, { workflowRunId: undefined }, { taskId: "tsk_2" },
-      { workflowRunId: "missing" }, { kind: "task_acceptance" }, { kind: "requirement_clarification" }
+      { workflowRunId: "missing" }, { kind: "requirement_clarification" }
     ] as const) {
       expect(getInboxRunAction({ ...item, ...change }, runs, open)).toBeUndefined();
     }
+  });
+
+  it("offers only the latest run for task acceptance when it succeeded", () => {
+    const item = {
+      id: "a", kind: "task_acceptance" as const, projectId: "p", requirementId: "r",
+      requirementTitle: "Release", summary: "", detail: "", updatedAt: "", taskId: "tsk_1"
+    };
+    const older = inboxRun("old", "succeeded", "2026-12-01");
+    const latest = inboxRun("new", "succeeded", "2026-12-02");
+    const history = { tsk_1: [older, latest] };
+    const open = vi.fn();
+    getInboxRunAction(item, history, open)?.();
+    expect(open).toHaveBeenCalledExactlyOnceWith({ taskId: "tsk_1", workflowRunId: "new" });
+    expect(getInboxRunAction(item, {}, open)).toBeUndefined();
+    expect(getInboxRunAction({ ...item, taskId: undefined }, history, open)).toBeUndefined();
+    expect(getInboxRunAction({ ...item, taskId: "tsk_2" }, { tsk_2: [latest] }, open)).toBeUndefined();
+    expect(getInboxRunAction(item, {
+      tsk_1: [older, inboxRun("failed", "failed", "2026-12-03")]
+    }, open)).toBeUndefined();
   });
 
   it("keeps concurrent inbox actions locked independently through out-of-order failure", async () => {
@@ -250,6 +269,13 @@ describe("P0 & P2 Web UI components", () => {
     expect(html).toContain(copy.answerClarification);
     expect(html).toContain(locale === "zh" ? "查看运行" : "View run");
     expect(html.match(/aria-haspopup="dialog"/g)).toHaveLength(1);
+    const acceptance = renderToStaticMarkup(<AttentionInboxPanel {...props}
+      workflowRunsByTaskId={{ tsk_1: [inboxRun("ready", "succeeded")] }}
+      items={[{ ...base, id: "d", kind: "task_acceptance", taskId: "tsk_1" }]}
+    />);
+    expect(acceptance).toContain('aria-haspopup="dialog"');
+    expect(acceptance).toContain(copy.viewRun);
+    expect(acceptance.indexOf(copy.viewRun)).toBeLessThan(acceptance.indexOf(getMessages(locale).taskViews.complete));
   });
 
   it("renders Attention Inbox with approve, request changes, and retry controls", () => {

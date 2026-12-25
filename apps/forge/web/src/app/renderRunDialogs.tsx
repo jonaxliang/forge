@@ -216,7 +216,8 @@ export function renderRunDialogs(
                   format: artifact.format,
                   label: artifact.label,
                   requirementTitle: activeRequirementAcceptanceRequirement.title,
-                  taskTitle: task.title
+                  taskTitle: task.title,
+                  updatedAt: run?.workflowRun.updatedAt
                 })}>{t.workspace.previewTaskOutput}</ForgeButton>}
                 {run && <ForgeButton size="sm" onClick={() => setWorkflowRunDetailDialog({
                   taskId: task.id, workflowRunId: run.workflowRun.id
@@ -238,7 +239,8 @@ export function renderRunDialogs(
                         t.workspace.finalArtifactLabel,
                       requirementTitle:
                         activeRequirementAcceptanceRequirement.title,
-                      taskTitle: activeRequirementAcceptanceFinalTask.title
+                      taskTitle: activeRequirementAcceptanceFinalTask.title,
+                      updatedAt: activeRequirementAcceptanceRun?.workflowRun.updatedAt
                     })
                   }
                   type="button"

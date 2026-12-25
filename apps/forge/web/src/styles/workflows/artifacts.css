@@ -23,6 +23,12 @@
   padding-inline-start: 42px;
 }
 
+.project-artifact-empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
 .artifact-file-button {
   border: 1px solid var(--forge-border-default);
   border-radius: var(--forge-radius-control);
@@ -72,13 +78,80 @@
 }
 
 .artifact-preview-backdrop {
+  grid-template-columns: minmax(0, 1fr);
   background: rgba(0, 0, 0, 0.72);
 }
 
-.artifact-preview-meta {
+.artifact-preview-modal {
+  max-width: min(1040px, 100%);
+}
+
+.artifact-preview-heading {
+  min-width: 0;
+}
+
+.artifact-preview-heading h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.artifact-preview-actions .modal-close {
+  width: auto;
+}
+
+.artifact-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
   border-bottom: 1px solid var(--forge-border-subtle);
   background: var(--forge-surface-inset);
+  padding: 10px clamp(18px, 3vw, 26px);
+}
+
+.artifact-preview-meta {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-width: 0;
+  max-height: 14dvh;
+  overflow: auto;
+  border: 0;
+  background: transparent;
   color: var(--forge-ink-muted);
+  padding: 0;
+}
+
+.artifact-preview-toolbar > .forge-segmented {
+  margin-inline-start: auto;
+}
+
+.artifact-preview-meta-item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.artifact-preview-meta-label {
+  color: var(--forge-ink-subtle);
+}
+
+.artifact-preview-meta-value {
+  color: var(--forge-ink-secondary);
 }
 
 .artifact-preview-body {
@@ -92,8 +165,70 @@
   font-family: var(--forge-font-mono);
 }
 
-.markdown-preview {
+.artifact-preview-state {
+  display: grid;
+  gap: 10px;
+  align-content: center;
+  justify-items: start;
+  min-height: 220px;
+  max-width: 62ch;
+  margin: 0 auto;
   color: var(--forge-ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.artifact-preview-state strong {
+  color: var(--forge-ink-heading);
+  font-size: 16px;
+}
+
+.artifact-preview-state p {
+  margin: 0;
+  color: var(--forge-ink-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.artifact-preview-state pre {
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 12px;
+}
+
+.artifact-preview-image {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.artifact-preview-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 68vh;
+  height: auto;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-inset);
+  object-fit: contain;
+}
+
+.artifact-preview-text {
+  display: block;
+  width: 100%;
+}
+
+.markdown-preview {
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--forge-ink-secondary);
+}
+
+.markdown-preview > * {
+  min-width: 0;
 }
 
 .markdown-preview h1,
@@ -102,6 +237,15 @@
 .markdown-preview h4,
 .markdown-preview strong {
   color: var(--forge-ink-heading);
+}
+
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3,
+.markdown-preview h4,
+.markdown-preview p,
+.markdown-preview li {
+  overflow-wrap: anywhere;
 }
 
 .markdown-preview h2 {
@@ -134,6 +278,15 @@
   color: var(--forge-ink-primary);
 }
 
+.markdown-preview .markdown-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 4px 0;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 8px;
+}
+
 .markdown-preview blockquote {
   border-left: 3px solid var(--forge-accent-border);
   border-radius: 0 8px 8px 0;
@@ -150,7 +303,10 @@
 }
 
 .markdown-table-wrap {
+  min-width: 0;
   border: 1px solid var(--forge-border-default);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
 .markdown-preview th,
@@ -179,4 +335,38 @@
   border: 1px solid var(--forge-border-subtle);
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.25);
+}
+
+@media (max-width: 640px) {
+  .artifact-preview-header {
+    padding: 14px;
+  }
+
+  .artifact-preview-toolbar {
+    padding: 10px 14px;
+  }
+
+  .artifact-preview-toolbar > .forge-segmented {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .artifact-preview-toolbar .forge-segmented button.forge-segmented__item {
+    flex: 1 1 0;
+  }
+
+  .artifact-preview-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .section-heading-with-action .artifact-format-filter {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .section-heading-with-action .artifact-format-filter button {
+    flex: 0 1 auto;
+    width: auto;
+  }
 }

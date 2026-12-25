@@ -1,19 +1,38 @@
 import { ForgeCheckbox } from "@forge/ui";
 import type { ReactNode } from "react";
+import { containsAsciiControlCharacters } from "./artifacts";
+
+function isSafeRelativeMarkdownUrl(url: string) {
+  return (
+    url.startsWith("/") &&
+    !url.startsWith("//") &&
+    !url.includes("\\") &&
+    !containsAsciiControlCharacters(url)
+  );
+}
 
 function isSafeMarkdownUrl(url: string) {
   return (
     url.startsWith("http://") ||
     url.startsWith("https://") ||
     url.startsWith("mailto:") ||
-    url.startsWith("/") ||
+    isSafeRelativeMarkdownUrl(url) ||
     url.startsWith("#")
+  );
+}
+
+function isSafeMarkdownImageUrl(url: string) {
+  return (
+    /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(url) ||
+    url.startsWith("http://") ||
+    url.startsWith("https://") ||
+    isSafeRelativeMarkdownUrl(url)
   );
 }
 
 function renderMarkdownInline(text: string, keyPrefix: string) {
   const nodes: ReactNode[] = [];
-  const inlinePattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  const inlinePattern = /(!\[[^\]]*\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
@@ -25,7 +44,26 @@ function renderMarkdownInline(text: string, keyPrefix: string) {
     const token = match[0];
     const tokenKey = `${keyPrefix}-${match.index}`;
 
-    if (token.startsWith("**") && token.endsWith("**")) {
+    if (token.startsWith("![")) {
+      const imageMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(token);
+      const src = imageMatch?.[2]?.trim() ?? "";
+      const alt = imageMatch?.[1] ?? "";
+
+      if (isSafeMarkdownImageUrl(src)) {
+        nodes.push(
+          <img
+            alt={alt}
+            className="markdown-image"
+            key={tokenKey}
+            loading="lazy"
+            referrerPolicy={src.startsWith("http") ? "no-referrer" : undefined}
+            src={src}
+          />
+        );
+      } else {
+        nodes.push(alt || token);
+      }
+    } else if (token.startsWith("**") && token.endsWith("**")) {
       nodes.push(<strong key={tokenKey}>{token.slice(2, -2)}</strong>);
     } else if (token.startsWith("`") && token.endsWith("`")) {
       nodes.push(<code key={tokenKey}>{token.slice(1, -1)}</code>);
@@ -33,16 +71,20 @@ function renderMarkdownInline(text: string, keyPrefix: string) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
       const href = linkMatch?.[2]?.trim() ?? "";
 
-      nodes.push(
-        <a
-          href={isSafeMarkdownUrl(href) ? href : "#"}
-          key={tokenKey}
-          rel="noreferrer"
-          target={href.startsWith("http") ? "_blank" : undefined}
-        >
-          {linkMatch?.[1] ?? token}
-        </a>
-      );
+      if (isSafeMarkdownUrl(href)) {
+        nodes.push(
+          <a
+            href={href}
+            key={tokenKey}
+            rel={href.startsWith("http") ? "noopener noreferrer" : undefined}
+            target={href.startsWith("http") ? "_blank" : undefined}
+          >
+            {linkMatch?.[1] ?? token}
+          </a>
+        );
+      } else {
+        nodes.push(linkMatch?.[1] ?? token);
+      }
     }
 
     lastIndex = inlinePattern.lastIndex;

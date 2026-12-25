@@ -2,6 +2,7 @@ import { StatusBadge, ForgeButton, ForgeInput } from "@forge/ui";
 import { useState } from "react";
 import type { AttentionInboxItem, Task, WorkflowRunWithNodes } from "@forge/sdk";
 import { getMessages } from "../../i18n";
+import { getOrderedWorkflowRuns } from "./runs";
 
 type AttentionInboxPanelProps = {
   directTasks?: Task[];
@@ -22,7 +23,13 @@ export function getInboxRunAction(
   runs: AttentionInboxPanelProps["workflowRunsByTaskId"],
   open: AttentionInboxPanelProps["onOpenRun"]
 ) {
-  if (!kind.startsWith("node_") || !taskId || !workflowRunId) return;
+  if (!taskId) return;
+  if (kind === "task_acceptance") {
+    const latest = getOrderedWorkflowRuns(runs[taskId] ?? [])[0]?.workflowRun;
+    if (latest?.taskId !== taskId || latest.status !== "succeeded" || !latest.id) return;
+    return () => open({ taskId, workflowRunId: latest.id });
+  }
+  if (!kind.startsWith("node_") || !workflowRunId) return;
   if (!runs[taskId]?.some(({ workflowRun }) => workflowRun.id === workflowRunId)) return;
   return () => open({ taskId, workflowRunId });
 }
