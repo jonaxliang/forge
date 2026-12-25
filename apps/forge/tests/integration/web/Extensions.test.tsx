@@ -95,4 +95,47 @@ describe("Extension library", () => {
     expect(selectProjectMarkup).toContain("请先选择一个项目，再登记和管理 MCP 服务与 Plugin。");
     expect(selectProjectMarkup).toContain("管理所有项目");
   });
+
+  it("renders workspace-discovered Skills as read-only entries without delete or source-refresh buttons", () => {
+    const t = getMessages("zh");
+    const markup = renderToStaticMarkup(
+      <SkillLibrary
+        t={t}
+        selectedProjectId="proj_test"
+        skills={[
+          {
+            id: "skl_ws_1",
+            projectId: "proj_test",
+            name: "code-review",
+            ref: "skill:code-review",
+            description: "Review diffs against standards.",
+            body: "# Code Review",
+            files: [{ path: "SKILL.md", content: "# Code Review" }],
+            origin: "workspace",
+            sourcePath: ".agents/skills/code-review",
+            sourceConfigured: false,
+            sourceUrl: null,
+            createdAt: "2026-06-14T00:00:00.000Z",
+            updatedAt: "2026-06-14T00:00:00.000Z"
+          }
+        ]}
+        setSkills={noop}
+        settingsStatus={{ kind: "status", key: "settingsIdle" }}
+        setSettingsStatus={noop}
+        initialSelectedSkillId=""
+        initialSkillContentDialogOpen={false}
+        initialSkillUploadDialogOpen={false}
+        initialSkillUploadMode="zip"
+        initialExtensionTab="skill"
+      />
+    );
+
+    expect(markup).toContain("code-review");
+    expect(markup).toContain("工作区目录");
+    expect(markup).toContain(".agents/skills/code-review");
+    expect(markup).toContain("仓库内置");
+    expect(markup).toContain("查看");
+    expect(markup).not.toContain("删除");
+    expect(markup).not.toContain("从链接更新");
+  });
 });

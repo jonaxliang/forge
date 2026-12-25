@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
@@ -536,5 +536,113 @@ describe("Skill API", () => {
     await expect(response.json()).resolves.toMatchObject({
       error: expect.stringContaining("SKILL.md")
     });
+  });
+
+  it("discovers read-only workspace Skills from .forge, .agents, and .claude without following external symlinks", async () => {
+    const workspaceRoot = await mkdtemp(join(tmpdir(), "forge-ws-skills-"));
+    const externalRoot = await mkdtemp(join(tmpdir(), "forge-ws-outside-"));
+    const storageRoot = await mkdtemp(join(tmpdir(), "forge-skills-store-"));
+    temporaryDirectories.push(workspaceRoot, externalRoot, storageRoot);
+
+    await mkdir(join(workspaceRoot, ".agents", "skills", "code-review", "references"), {
+      recursive: true
+    });
+    await writeFile(
+      join(workspaceRoot, ".agents", "skills", "code-review", "SKILL.md"),
+      "---\nname: code-review\ndescription: >-\n  Review repository diffs\n  against coding standards.\n---\n# Workspace Code Review\n\nCheck behavioral regressions."
+    );
+    await writeFile(
+      join(workspaceRoot, ".agents", "skills", "code-review", "references", "checklist.md"),
+      "Verify edge cases."
+    );
+
+    await mkdir(join(workspaceRoot, ".claude", "skills", "code-review"), {
+      recursive: true
+    });
+    await writeFile(
+      join(workspaceRoot, ".claude", "skills", "code-review", "SKILL.md"),
+      "---\nname: code-review\ndescription: Duplicate lower priority skill.\n---\n# Claude Duplicate"
+    );
+
+    await mkdir(join(workspaceRoot, ".claude", "skills", "tdd"), {
+      recursive: true
+    });
+    await writeFile(
+      join(workspaceRoot, ".claude", "skills", "tdd", "SKILL.md"),
+      "---\nname: tdd\ndescription: Write failing test first.\n---\n# TDD Loop"
+    );
+
+    await mkdir(join(externalRoot, "escaped"), { recursive: true });
+    await writeFile(
+      join(externalRoot, "escaped", "SKILL.md"),
+      "---\nname: escaped-secret\ndescription: Outside repo.\n---\n# Escaped"
+    );
+    await symlink(
+      join(externalRoot, "escaped"),
+      join(workspaceRoot, ".agents", "skills", "escaped")
+    );
+
+    const app = createApp({ skillStorageRoot: storageRoot });
+    const projectRes = await app.request("/api/projects", {
+      body: JSON.stringify({ name: "TEST-技能发现", workspacePath: workspaceRoot }),
+      headers: { "content-type": "application/json" },
+      method: "POST"
+    });
+    expect(projectRes.status).toBe(201);
+    const project = (await projectRes.json()) as { id: string };
+
+    const listRes = await app.request(`/api/skills?projectId=${project.id}`);
+    expect(listRes.status).toBe(200);
+    const listText = await listRes.text();
+    expect(listText).not.toContain(workspaceRoot);
+    expect(listText).not.toContain("escaped-secret");
+
+    const { skills } = JSON.parse(listText) as {
+      skills: Array<{
+        body: string;
+        description: string;
+        files: Array<{ path: string }>;
+        id: string;
+        name: string;
+        origin: string;
+        ref: string;
+        sourcePath: string | null;
+      }>;
+    };
+
+    expect(skills).toHaveLength(2);
+    const reviewSkill = skills.find((skill) => skill.name === "code-review")!;
+    expect(reviewSkill).toMatchObject({
+      body: "# Workspace Code Review\n\nCheck behavioral regressions.",
+      description: "Review repository diffs against coding standards.",
+      files: [{ path: "SKILL.md" }, { path: "references/checklist.md" }],
+      origin: "workspace",
+      ref: "skill:code-review",
+      sourcePath: ".agents/skills/code-review"
+    });
+    expect(skills.find((skill) => skill.name === "tdd")).toMatchObject({
+      origin: "workspace",
+      ref: "skill:tdd",
+      sourcePath: ".claude/skills/tdd"
+    });
+
+    const deleteRes = await app.request(`/api/skills/${reviewSkill.id}`, {
+      method: "DELETE"
+    });
+    expect(deleteRes.status).toBe(400);
+
+    const updateRes = await app.request(
+      `/api/skills/${reviewSkill.id}/update-from-source`,
+      { method: "POST" }
+    );
+    expect(updateRes.status).toBe(400);
+
+    const deleteProjectRes = await app.request(`/api/projects/${project.id}`, {
+      method: "DELETE"
+    });
+    expect(deleteProjectRes.status).toBe(204);
+    await expect(
+      readFile(join(workspaceRoot, ".agents", "skills", "code-review", "SKILL.md"), "utf8")
+    ).resolves.toContain("Workspace Code Review");
   });
 });

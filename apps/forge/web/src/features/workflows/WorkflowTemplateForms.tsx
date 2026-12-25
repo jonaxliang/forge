@@ -98,6 +98,19 @@ export function useWorkflowBuilder() {
   };
 }
 
+function selectDistinctSkills(skills: Skill[], projectId?: string | null): Skill[] {
+  const rank = (skill: Skill) =>
+    skill.origin === "workspace" ? 3 : projectId && skill.projectId === projectId ? 2 : 1;
+  const byRef = new Map<string, Skill>();
+  for (const skill of skills) {
+    const existing = byRef.get(skill.ref);
+    if (!existing || rank(skill) > rank(existing)) {
+      byRef.set(skill.ref, skill);
+    }
+  }
+  return [...byRef.values()];
+}
+
 export function WorkflowBuilderForm({
   t, onSubmit, builder, skills, project
 }: FormProps & {
@@ -110,10 +123,11 @@ export function WorkflowBuilderForm({
   } = builder;
 
   const { scope, projectId } = useWorkflowScope(t, project);
+  const selectableSkills = selectDistinctSkills(skills, project?.id);
 
   function handleCreateWorkflowFromBuilder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void onSubmit(createWorkflowSourceFromBuilder(builderWorkflowName, builderNodes, skills), projectId);
+    void onSubmit(createWorkflowSourceFromBuilder(builderWorkflowName, builderNodes, selectableSkills), projectId);
   }
 
   return (
@@ -199,7 +213,7 @@ export function WorkflowBuilderForm({
                     value={node.skillRef}
                   >
                     <option value="">{t.templatePage.builderNoSkill}</option>
-                    {skills.map((skill) => (
+                    {selectableSkills.map((skill) => (
                       <option key={skill.id} value={skill.ref}>
                         {skill.name}
                       </option>

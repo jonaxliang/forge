@@ -317,11 +317,14 @@ also deletes its history.
 
 Open `/settings?section=model` to manage models and execution timeouts.
 Open the Extension library at `/settings?section=skills` to import a Skill from
-a link or ZIP archive. Copying a source URL omits credentials, query parameters
-and fragments. Refresh uses the original link. The MCP and Plugin tabs let you
-save, edit and remove addresses and descriptions per Project. These entries
-do not install software, connect to services or change CLI settings.
-Forge asks for confirmation
+a link or ZIP archive, or inspect read-only Skills discovered automatically from
+`<workspace>/.forge/skills`, `<workspace>/.agents/skills` and
+`<workspace>/.claude/skills`. Smart workflow planning and Workflow Nodes with
+`uses: ["skill:..."]` resolve Skills in `Workspace > Project > Global` order.
+Copying a source URL omits credentials, query parameters and fragments. Refresh
+uses the original link. The MCP and Plugin tabs let you save, edit and remove
+addresses and descriptions per Project. These entries do not install software,
+connect to services or change CLI settings. Forge asks for confirmation
 before deleting a Skill or model configuration. Refresh and browser history
 preserve the selected section.
 

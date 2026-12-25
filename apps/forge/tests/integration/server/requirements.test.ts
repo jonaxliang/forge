@@ -36,6 +36,128 @@ describe("Requirement API", () => {
     expect(request.system).not.toContain("LLM history");
   });
 
+  it("includes availableSkills in dynamic planning prompts and omits them for fixed snapshots", () => {
+    const skills = [
+      {
+        description: "Reviews code diffs for regressions.",
+        name: "code-review",
+        ref: "skill:code-review"
+      }
+    ];
+    const dynamicRequest = buildRequirementPlanningRequest({
+      requirement: {
+        body: "Implement feature and review changes.",
+        title: "Feature delivery"
+      },
+      skills,
+      workflowFile: {
+        id: "",
+        name: "Dynamic workflow",
+        templateType: "snapshot"
+      }
+    });
+    expect(JSON.parse(dynamicRequest.prompt).availableSkills).toEqual(skills);
+    expect(dynamicRequest.system).toContain("stepSkills");
+
+    const fixedRequest = buildRequirementPlanningRequest({
+      requirement: {
+        body: "Implement feature.",
+        title: "Fixed template"
+      },
+      skills,
+      workflowFile: {
+        definition: JSON.stringify({ name: "Fixed", nodes: [] }),
+        id: "wf_snap_1",
+        name: "Fixed",
+        templateType: "snapshot"
+      }
+    });
+    expect(JSON.parse(fixedRequest.prompt).availableSkills).toBeUndefined();
+  });
+
+  it("injects resolved Skill instructions with Workspace > Project > Global precedence and CLI on-demand paths", () => {
+    const node = {
+      dependsOn: [],
+      exit: { criteria: [], maxRetries: 0, retryInstruction: "", review: "none" as const },
+      id: "review",
+      inputs: ["task"],
+      outputs: [{ artifact: "report" }],
+      type: "review",
+      uses: ["skill:review-alias"]
+    };
+    const workflow = {
+      artifacts: [{ id: "report", path: "report.md", type: "markdown" as const }],
+      name: "Review workflow",
+      nodes: [node],
+      skills: [{ id: "review-alias", ref: "skill:code-review" }]
+    };
+    const skills = [
+      {
+        body: "Global body",
+        description: "Global review",
+        files: [{ content: "Global body", path: "SKILL.md" }],
+        name: "code-review",
+        origin: "uploaded" as const,
+        projectId: null,
+        ref: "skill:code-review",
+        storagePath: "/host/secret/global/code-review"
+      },
+      {
+        body: "Project body",
+        description: "Project review",
+        files: [{ content: "Project body", path: "SKILL.md" }],
+        name: "code-review",
+        origin: "uploaded" as const,
+        projectId: "proj_1",
+        ref: "skill:code-review",
+        storagePath: "/host/secret/proj_1/code-review"
+      },
+      {
+        body: "Workspace review procedure",
+        description: "Workspace review",
+        files: [
+          { content: "Workspace review procedure", path: "SKILL.md" },
+          { content: "Checklist item 1", path: "references/checklist.md" }
+        ],
+        name: "code-review",
+        origin: "workspace" as const,
+        projectId: "proj_1",
+        ref: "skill:code-review",
+        storagePath: "/repo/.agents/skills/code-review"
+      }
+    ];
+
+    const modelApiRequest = buildTaskWorkflowNodeExecutionRequest({
+      executorType: "model-api",
+      node,
+      nodeRuns: [],
+      projectId: "proj_1",
+      skills,
+      task: { body: "Review PR", title: "Review" },
+      workflow,
+      workflowFile: { name: "Review workflow" }
+    });
+    expect(modelApiRequest.system).toContain("Workspace review procedure");
+    expect(modelApiRequest.system).toContain("Checklist item 1");
+    expect(modelApiRequest.system).not.toContain("/repo/.agents/skills/code-review");
+    expect(modelApiRequest.system).not.toContain("Project body");
+
+    const cliRequest = buildTaskWorkflowNodeExecutionRequest({
+      executorType: "local-cli",
+      node,
+      nodeRuns: [],
+      projectId: "proj_1",
+      skills,
+      task: { body: "Review PR", title: "Review" },
+      workflow,
+      workflowFile: { name: "Review workflow" }
+    });
+    expect(cliRequest.system).toContain("Workspace review procedure");
+    expect(cliRequest.system).toContain("Skill directory: /repo/.agents/skills/code-review");
+    expect(cliRequest.system).toContain("references/checklist.md");
+    expect(cliRequest.system).not.toContain("Checklist item 1");
+  });
+
   it("shares parallel proposals and dependencies without losing their sources", () => {
     const output = "shared proposal ".repeat(200);
     const ids = ["a", "b", "c"];

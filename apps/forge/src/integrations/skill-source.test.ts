@@ -123,6 +123,32 @@ describe("Skill source parsing", () => {
     });
   });
 
+  it("parses multiline folded and literal YAML frontmatter descriptions", () => {
+    const folded = parseUploadedSkillArchive({
+      contentBase64: createZipArchiveBase64([
+        {
+          content:
+            "---\nname: agy-guide\ndescription: >-\n  First line of description\n  second line of description.\n---\n# Guide",
+          path: "SKILL.md"
+        }
+      ]),
+      name: "agy-guide.zip"
+    });
+    const literal = parseUploadedSkillArchive({
+      contentBase64: createZipArchiveBase64([
+        {
+          content:
+            "---\nname: literal-guide\ndescription: |\n  Line one\n  Line two\n---\n# Literal",
+          path: "SKILL.md"
+        }
+      ]),
+      name: "literal-guide.zip"
+    });
+
+    expect(folded.description).toBe("First line of description second line of description.");
+    expect(literal.description).toBe("Line one\nLine two");
+  });
+
   it("writes Skill files under the storage path", async () => {
     const storageRoot = await mkdtemp(join(tmpdir(), "forge-skill-source-"));
     temporaryDirectories.push(storageRoot);

@@ -221,6 +221,9 @@ export function useWorkbenchSync(
     );
   }, [projects, selectedProjectId]);
 
+  const selectedProjectWorkspacePath =
+    projects.find((project) => project.id === selectedProjectId)?.workspacePath ?? "";
+
   useEffect(() => {
     let cancelled = false;
 
@@ -241,7 +244,7 @@ export function useWorkbenchSync(
     return () => {
       cancelled = true;
     };
-  }, [selectedProjectId]);
+  }, [selectedProjectId, selectedProjectWorkspacePath]);
 
   useEffect(() => {
     let cancelled = false;

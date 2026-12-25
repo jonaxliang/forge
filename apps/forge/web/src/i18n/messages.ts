@@ -271,11 +271,13 @@ export type Messages = {
     extensionTabMcp: string;
     extensionTabPlugin: string;
     skillSourceLabel: string;
+    skillSourceWorkspace: string;
     skillSourceZip: string;
     skillSourceUnavailable: string;
     copySourceUrl: string;
     copiedSourceUrl: string;
     copySourceUrlFailed: string;
+    skillScopeWorkspace: string;
     skillScopeProject: string;
     skillScopeGlobal: string;
     skillFileCount: (count: number) => string;

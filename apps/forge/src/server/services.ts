@@ -1,4 +1,5 @@
 import { createWorkflowLibrary } from "../workspace/workflow-library.js";
+import { listAvailableSkills, resolveEffectiveSkills } from "../workspace/skill-library.js";
 import { createProjectPublisher } from "../integrations/project-publisher.js";
 import {
   createSqliteAutomationRepository,
@@ -166,9 +167,27 @@ export function createServices({
     : storedFiles;
   const detectLocalClis = localCliDetector ?? createLocalCliDetector();
   const runLocalCliPrompt = localCliExecutor ?? executeLocalCliPrompt;
+  async function loadEffectiveSkills(projectId: string | null, workspacePath: string | null) {
+    return resolveEffectiveSkills(
+      await listAvailableSkills({
+        projectId,
+        projects,
+        skills,
+        workspacePath
+      }),
+      projectId
+    );
+  }
   const planner: RequirementPlanner =
     requirementPlanner ??
-    ((input) => planRequirementWithExecutor(input, runLocalCliPrompt));
+    (async (input) => {
+      const resolvedSkills =
+        input.skills ??
+        (await loadEffectiveSkills(input.requirement.projectId ?? null, input.workspacePath ?? null)).map(
+          ({ description, name, ref }) => ({ description, name, ref })
+        );
+      return planRequirementWithExecutor({ ...input, skills: resolvedSkills }, runLocalCliPrompt);
+    });
   async function loadImages(input: { task: { projectId?: string | null }; executor?: { imageIds?: string[] } | null }) {
     return Promise.all((input.executor?.imageIds ?? []).map(async id => {
       const image = await tasks.getImage(input.task.projectId ?? "", id);
@@ -178,7 +197,21 @@ export function createServices({
   }
   const taskNodeExecutor: TaskWorkflowNodeExecutor =
     taskWorkflowNodeExecutor ??
-    (async input => executeTaskWorkflowNodeWithExecutor(input, runLocalCliPrompt, await loadImages(input)));
+    (async input => {
+      const hasSkillUses = (input.node.uses ?? []).some(entry => entry.startsWith("skill:"));
+      const [images, availableSkills] = await Promise.all([
+        loadImages(input),
+        hasSkillUses
+          ? loadEffectiveSkills(input.task.projectId ?? null, input.workspacePath ?? null)
+          : Promise.resolve([])
+      ]);
+      return executeTaskWorkflowNodeWithExecutor(
+        input,
+        runLocalCliPrompt,
+        images,
+        availableSkills
+      );
+    });
   const resolvedExitEvaluator: TaskWorkflowExitEvaluator | undefined =
     exitEvaluator ??
     (taskWorkflowNodeExecutor

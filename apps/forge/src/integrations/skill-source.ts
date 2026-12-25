@@ -316,6 +316,31 @@ function parseUploadedSkill(files: UploadedSkillFile[]) {
   };
 }
 
+export function parseWorkspaceSkillMarkdown(
+  content: string,
+  fallbackDirectoryName: string
+) {
+  const frontmatter = parseSkillFrontmatter(content);
+  const name = sanitizeSkillName(frontmatter.name || fallbackDirectoryName);
+  const body = stripSkillFrontmatter(content).trim() || content.trim();
+  const fallbackDescription =
+    body
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => Boolean(line) && !line.startsWith("#")) ?? "";
+  const description = (frontmatter.description?.trim() || fallbackDescription).slice(0, 500);
+
+  if (!name || !body) {
+    return null;
+  }
+
+  return {
+    body,
+    description,
+    name
+  };
+}
+
 function stripCommonSkillRoot(files: UploadedSkillFile[]) {
   if (files.some((file) => file.path === "SKILL.md")) {
     return files;
@@ -344,21 +369,69 @@ function stripCommonSkillRoot(files: UploadedSkillFile[]) {
 }
 
 function parseSkillFrontmatter(content: string) {
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
 
   if (!match) {
     return {};
   }
 
   const metadata: Record<string, string> = {};
+  const lines = match[1].split(/\r?\n/);
 
-  for (const line of match[1].split(/\r?\n/)) {
-    const [key, ...valueParts] = line.split(":");
-    const value = valueParts.join(":").trim();
-
-    if (key?.trim() && value) {
-      metadata[key.trim()] = value.replace(/^["']|["']$/g, "");
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    if (!line.trim() || line.trim().startsWith("#") || /^\s/.test(line)) {
+      continue;
     }
+
+    const colonIndex = line.indexOf(":");
+    if (colonIndex <= 0) {
+      continue;
+    }
+
+    const key = line.slice(0, colonIndex).trim();
+    const rawValue = line.slice(colonIndex + 1).trim();
+
+    if (/^[>|][+-]?$/.test(rawValue) || rawValue === "") {
+      const folded = rawValue.startsWith(">") || rawValue === "";
+      const blockLines: string[] = [];
+      let baseIndent = -1;
+
+      while (index + 1 < lines.length) {
+        const nextLine = lines[index + 1]!;
+        if (!nextLine.trim()) {
+          if (blockLines.length > 0) {
+            blockLines.push("");
+          }
+          index += 1;
+          continue;
+        }
+        const indent = nextLine.match(/^\s*/)?.[0].length ?? 0;
+        if (indent === 0) {
+          break;
+        }
+        if (baseIndent < 0) {
+          baseIndent = indent;
+        }
+        blockLines.push(nextLine.slice(Math.min(indent, baseIndent)));
+        index += 1;
+      }
+
+      const joined = folded
+        ? blockLines
+            .map((entry) => entry.trim())
+            .join("\n")
+            .replace(/([^\n])\n([^\n])/g, "$1 $2")
+            .trim()
+        : blockLines.join("\n").trim();
+
+      if (joined) {
+        metadata[key] = joined;
+      }
+      continue;
+    }
+
+    metadata[key] = rawValue.replace(/^["']|["']$/g, "");
   }
 
   return {

@@ -160,6 +160,8 @@ export type WorkflowFileRepository = {
   ): Promise<WorkflowFileMetadata>;
 };
 
+export type SkillOrigin = "uploaded" | "workspace";
+
 export type Skill = {
   id: string;
   projectId: string | null;
@@ -171,6 +173,8 @@ export type Skill = {
     path: string;
     content: string;
   }>;
+  origin?: SkillOrigin;
+  sourcePath?: string | null;
   sourceUrl: string | null;
   storagePath: string;
   createdAt: string;

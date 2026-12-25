@@ -6,7 +6,7 @@ import {
   normalizeArtifactOutput,
   parseExitEvaluationResponse
 } from "@forge/core";
-import { type NodeRun, type Task, type WorkflowFileMetadata } from "@forge/db";
+import { type ExecutorType, type NodeRun, type Skill, type Task, type WorkflowFileMetadata } from "@forge/db";
 import { getErrorMessage } from "../shared/errors.js";
 import { diagnostic } from "../shared/diagnostics.js";
 import { allocateContext } from "./context-budget.js";
@@ -36,15 +36,155 @@ function apiOptions(effort: ExecutorAssignment["effort"], temperature: number) {
   return effort ? { providerOptions: { openai: { reasoningEffort: effort } } } : { temperature };
 }
 
+export type ExecutionSkill = Pick<
+  Skill,
+  "body" | "description" | "name" | "ref"
+> & {
+  files?: Array<{ path: string; content: string }>;
+  origin?: Skill["origin"];
+  projectId?: string | null;
+  storagePath?: string;
+};
+
 type TaskWorkflowNodeExecutionRequestInput = {
+  executorType?: ExecutorType;
   node: Parameters<TaskWorkflowNodeExecutor>[0]["node"];
   nodeRuns: Array<Pick<NodeRun, "nodeId" | "output" | "status">>;
+  projectId?: string | null;
   retryContext?: string | null;
+  skills?: ExecutionSkill[];
   task: Pick<Task, "body" | "title">;
   taskDependencyOutputs?: TaskDependencyOutput[];
-  workflow: Pick<WorkflowFile, "artifacts" | "name" | "nodes">;
+  workflow: Pick<WorkflowFile, "artifacts" | "name" | "nodes"> & {
+    skills?: WorkflowFile["skills"];
+  };
   workflowFile: Pick<WorkflowFileMetadata, "name"> & { id?: string };
 };
+
+const MAX_INLINE_SKILL_AUXILIARY_CHARS = 16_000;
+
+function executionSkillRank(
+  skill: Pick<ExecutionSkill, "origin" | "projectId">,
+  projectId?: string | null
+): number {
+  if (skill.origin === "workspace") return 3;
+  if (projectId && skill.projectId === projectId) return 2;
+  return 1;
+}
+
+export function resolveWorkflowNodeSkills({
+  node,
+  projectId = null,
+  skills = [],
+  workflow
+}: {
+  node: Pick<Parameters<TaskWorkflowNodeExecutor>[0]["node"], "uses">;
+  projectId?: string | null;
+  skills?: ExecutionSkill[];
+  workflow?: { skills?: WorkflowFile["skills"] };
+}): ExecutionSkill[] {
+  const uses = node.uses ?? [];
+  if (uses.length === 0 || skills.length === 0) {
+    return [];
+  }
+
+  const byRef = new Map<string, ExecutionSkill>();
+  const byName = new Map<string, ExecutionSkill>();
+  for (const skill of skills) {
+    const currentByRef = byRef.get(skill.ref);
+    if (
+      !currentByRef ||
+      executionSkillRank(skill, projectId) > executionSkillRank(currentByRef, projectId)
+    ) {
+      byRef.set(skill.ref, skill);
+    }
+    const currentByName = byName.get(skill.name);
+    if (
+      !currentByName ||
+      executionSkillRank(skill, projectId) > executionSkillRank(currentByName, projectId)
+    ) {
+      byName.set(skill.name, skill);
+    }
+  }
+
+  const declaredRefById = new Map(
+    (workflow?.skills ?? []).map((entry) => [entry.id, entry.ref])
+  );
+  const resolved: ExecutionSkill[] = [];
+  const seenRefs = new Set<string>();
+
+  for (const rawUse of uses) {
+    if (!rawUse.startsWith("skill:")) {
+      continue;
+    }
+    const localId = rawUse.slice("skill:".length);
+    const targetRef = declaredRefById.get(localId) ?? rawUse;
+    const normalizedRef = targetRef.startsWith("skill:")
+      ? targetRef
+      : `skill:${targetRef}`;
+    const normalizedName = normalizedRef.slice("skill:".length);
+    const matched = byRef.get(normalizedRef) ?? byName.get(normalizedName);
+
+    if (matched && !seenRefs.has(matched.ref)) {
+      seenRefs.add(matched.ref);
+      resolved.push(matched);
+    }
+  }
+
+  return resolved;
+}
+
+function formatActiveSkillsSystemBlock(
+  skills: ExecutionSkill[],
+  executorType?: ExecutorType
+): string {
+  if (skills.length === 0) {
+    return "";
+  }
+
+  let remainingAuxiliaryChars = MAX_INLINE_SKILL_AUXILIARY_CHARS;
+  const blocks = skills.map((skill) => {
+    const auxiliaryFiles = (skill.files ?? []).filter((file) => file.path !== "SKILL.md");
+    const storagePath = skill.storagePath?.trim() ?? "";
+    const parts = [skill.body.trim()];
+
+    if (executorType === "local-cli" && storagePath) {
+      parts.push(`Skill directory: ${storagePath}`);
+      if (auxiliaryFiles.length > 0) {
+        parts.push(
+          `Supporting files (read on demand if needed): ${auxiliaryFiles.map((file) => file.path).join(", ")}`
+        );
+      }
+    } else if (auxiliaryFiles.length > 0 && remainingAuxiliaryChars > 0) {
+      const inlineFiles: string[] = [];
+      for (const file of auxiliaryFiles) {
+        if (remainingAuxiliaryChars <= 0) {
+          break;
+        }
+        const trimmedContent = file.content.trim();
+        if (!trimmedContent) {
+          continue;
+        }
+        const slice =
+          trimmedContent.length <= remainingAuxiliaryChars
+            ? trimmedContent
+            : `${trimmedContent.slice(0, remainingAuxiliaryChars)}\n...[truncated]`;
+        remainingAuxiliaryChars -= Math.min(trimmedContent.length, remainingAuxiliaryChars);
+        inlineFiles.push(`<file path="${file.path}">\n${slice}\n</file>`);
+      }
+      if (inlineFiles.length > 0) {
+        parts.push(`<supporting_files>\n${inlineFiles.join("\n")}\n</supporting_files>`);
+      }
+    }
+
+    const descriptionAttr = skill.description
+      ? ` description=${JSON.stringify(skill.description)}`
+      : "";
+    return `<skill name=${JSON.stringify(skill.name)} ref=${JSON.stringify(skill.ref)}${descriptionAttr}>\n${parts.filter(Boolean).join("\n\n")}\n</skill>`;
+  });
+
+  return `\n\nFollow the active Forge Skills assigned to this Workflow Node:\n\n${blocks.join("\n\n")}`;
+}
 
 const planningTypes = new Set(["planning", "planning-agent", "plan", "analyze", "analysis"]);
 
@@ -55,14 +195,25 @@ export function readOnlyArgs(preset?: string | null) {
 }
 
 export function buildTaskWorkflowNodeExecutionRequest({
+  executorType,
   node,
   nodeRuns,
+  projectId,
   retryContext,
+  skills,
   task,
   taskDependencyOutputs = [],
   workflow,
   workflowFile
 }: TaskWorkflowNodeExecutionRequestInput) {
+  const activeSkills = resolveWorkflowNodeSkills({
+    node,
+    projectId,
+    skills,
+    workflow
+  });
+  const skillsBlock = formatActiveSkillsSystemBlock(activeSkills, executorType);
+
   if (workflowFile.id === "direct-task" && node.type === "direct-agent") {
     const instructionText = node.instruction?.text?.trim() || task.body;
     const trimmedRetry = retryContext?.trim() ?? "";
@@ -75,7 +226,8 @@ export function buildTaskWorkflowNodeExecutionRequest({
     return {
       prompt: promptText,
       system:
-        "You are an AI assistant in Forge Task Chat. Respond directly, helpfully, and concisely in the user's language. Use Markdown when helpful (such as code blocks or lists). If conversation history is provided, continue the conversation naturally. If retry or verification feedback is provided, resolve the issues and return the updated response."
+        "You are an AI assistant in Forge Task Chat. Respond directly, helpfully, and concisely in the user's language. Use Markdown when helpful (such as code blocks or lists). If conversation history is provided, continue the conversation naturally. If retry or verification feedback is provided, resolve the issues and return the updated response." +
+        skillsBlock
     };
   }
 
@@ -126,7 +278,8 @@ export function buildTaskWorkflowNodeExecutionRequest({
       taskDependencyOutputs: dependencies
     }),
     system:
-      "You execute one Forge Workflow Node. Produce concise, usable work output for this node only. Use provided inputArtifacts as the source material for artifact inputs. If retryContext is provided, resolve all reported failures or review feedback. Default textual deliverables to Markdown. If you need to explain before the deliverable, end with a section titled 以下是最终版Markdown文档 and put only the final Markdown document after it."
+      "You execute one Forge Workflow Node. Produce concise, usable work output for this node only. Use provided inputArtifacts as the source material for artifact inputs. If retryContext is provided, resolve all reported failures or review feedback. Default textual deliverables to Markdown. If you need to explain before the deliverable, end with a section titled 以下是最终版Markdown文档 and put only the final Markdown document after it." +
+      skillsBlock
   };
 }
 
@@ -164,15 +317,19 @@ export async function executeTaskWorkflowNodeWithExecutor(
     workspacePath
   }: Parameters<TaskWorkflowNodeExecutor>[0],
   runLocalCli: LocalCliPromptExecutor,
-  images: TaskImage[] = []
+  images: TaskImage[] = [],
+  skills: ExecutionSkill[] = []
 ) {
   const effectiveSettings = resolveSettingsForExecutor(settings, executor);
   diagnostic("executor.start", { taskId: task.id, nodeRunId: nodeRun.id, workflowRunId: nodeRun.workflowRunId,
     executorType: executor?.executorType ?? "model-api", attempt: nodeRun.attemptCount, timeoutMs });
   const executionRequest = buildTaskWorkflowNodeExecutionRequest({
+    executorType: executor?.executorType ?? "model-api",
     node,
     nodeRuns,
+    projectId: task.projectId ?? null,
     retryContext,
+    skills,
     task,
     taskDependencyOutputs,
     workflow,

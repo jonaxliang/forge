@@ -287,7 +287,14 @@ export function SkillLibrary({
                             <div className="skill-metadata-item skill-metadata-source">
                               <dt>{t.settings.skillSourceLabel}</dt>
                               <dd>
-                                {skill.sourceConfigured ? (
+                                {skill.origin === "workspace" ? (
+                                  <span className="skill-source-summary">
+                                    <span>{t.settings.skillSourceWorkspace}</span>
+                                    {skill.sourcePath ? (
+                                      <code>{skill.sourcePath}</code>
+                                    ) : null}
+                                  </span>
+                                ) : skill.sourceConfigured ? (
                                   <span className="skill-source-summary">
                                     <span>{t.settings.linkedSkillSource}</span>
                                     {skill.sourceUrl ? (
@@ -318,9 +325,11 @@ export function SkillLibrary({
                             <div className="skill-metadata-item">
                               <dt>{t.settings.skillScopeFieldLabel}</dt>
                               <dd>
-                                {skill.projectId
-                                  ? t.settings.skillScopeProject
-                                  : t.settings.skillScopeGlobal}
+                                {skill.origin === "workspace"
+                                  ? t.settings.skillScopeWorkspace
+                                  : skill.projectId
+                                    ? t.settings.skillScopeProject
+                                    : t.settings.skillScopeGlobal}
                               </dd>
                             </div>
                             <div className="skill-metadata-item">
@@ -345,7 +354,7 @@ export function SkillLibrary({
                           >
                             {t.settings.viewSkill}
                           </ForgeButton>
-                          {skill.sourceConfigured ? (
+                          {skill.origin !== "workspace" && skill.sourceConfigured ? (
                             <ForgeButton
                               variant="secondary"
                               disabled={busy}
@@ -357,14 +366,16 @@ export function SkillLibrary({
                               {t.settings.updateSkillFromSource}
                             </ForgeButton>
                           ) : null}
-                          <ForgeButton
-                            variant="danger"
-                            disabled={busy}
-                            onClick={() => setPendingDelete(skill)}
-                            type="button"
-                          >
-                            {t.settings.deleteSkill}
-                          </ForgeButton>
+                          {skill.origin !== "workspace" ? (
+                            <ForgeButton
+                              variant="danger"
+                              disabled={busy}
+                              onClick={() => setPendingDelete(skill)}
+                              type="button"
+                            >
+                              {t.settings.deleteSkill}
+                            </ForgeButton>
+                          ) : null}
                         </div>
                       </article>
                     ))}

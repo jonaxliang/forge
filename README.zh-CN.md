@@ -252,7 +252,9 @@ Forge 通过模型 API 或 TRAE CLI、Codex CLI、Claude Code、Pi、OpenCode �
 ## 设置
 
 在 `/settings?section=model` 管理模型、单节点超时和工作流总时长上限。
-在「设置 → 扩展库」(`/settings?section=skills`) 通过链接或 ZIP 导入 Skill。
+在「设置 → 扩展库」(`/settings?section=skills`) 通过链接或 ZIP 导入 Skill，或查看从项目工作区
+`.forge/skills`、`.agents/skills`、`.claude/skills` 自动发现的只读仓库内置 Skill。智能工作流规划与
+声明了 `uses: ["skill:..."]` 的 Workflow Node 会按「仓库内置 > 项目 > 全局」优先级解析并注入 Skill。
 显示和复制的来源地址会省略用户名、密码、查询参数和片段，从来源更新时仍使用原链接。
 在 MCP 和 Plugin 分页可按项目新增、编辑和删除地址与描述。登记不会安装软件、
 连接服务或修改 CLI 配置。删除 Skill 或模型配置前需要确认。刷新页面或使用浏览器

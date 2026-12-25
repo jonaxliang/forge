@@ -52,6 +52,8 @@ export type UpdateProjectRequest = {
   autonomyMode?: AutonomyMode;
 };
 
+export type SkillOrigin = "uploaded" | "workspace";
+
 export type Skill = {
   id: string;
   projectId: string | null;
@@ -63,6 +65,8 @@ export type Skill = {
     path: string;
     content: string;
   }>;
+  origin?: SkillOrigin;
+  sourcePath?: string | null;
   sourceConfigured: boolean;
   sourceUrl?: string | null;
   createdAt: string;

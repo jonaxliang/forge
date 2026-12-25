@@ -202,8 +202,16 @@ export function registerRequirementRoutes(api: Hono, {
       if (files.some(file => (file.projectId ?? null) === projectId && file.name === name)) {
         return c.json({ error: "Template name already exists" }, 409);
       }
-      const steps = parseRunnableWorkflowDefinition(snapshot.definition).nodes.map(node => node.type);
-      const workflow = buildDynamicWorkflow(steps, name);
+      const parsedSnapshot = parseRunnableWorkflowDefinition(snapshot.definition);
+      const steps = parsedSnapshot.nodes.map(node => node.type);
+      const skillRefById = new Map((parsedSnapshot.skills ?? []).map(skill => [skill.id, skill.ref]));
+      const stepSkills = parsedSnapshot.nodes.flatMap(node => {
+        const bound = (node.uses ?? [])
+          .filter(entry => entry.startsWith("skill:"))
+          .map(entry => skillRefById.get(entry.slice("skill:".length)) ?? entry);
+        return bound.length > 0 ? [{ step: node.type, skills: bound }] : [];
+      });
+      const workflow = buildDynamicWorkflow(steps, name, stepSkills);
       const workflowFile = await workflowFiles.createWorkflowFileMetadata({
         projectId, name, definition: JSON.stringify(workflow), nodeCount: steps.length, templateType: "custom"
       });

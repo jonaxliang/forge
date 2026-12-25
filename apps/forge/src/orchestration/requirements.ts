@@ -19,6 +19,7 @@ import {
 import { type ExecutorResolver } from "./executors.js";
 import { type Services } from "../server/services.js";
 import { type WorkflowStarter } from "./workflow-start.js";
+import { listAvailableSkills, resolveEffectiveSkills } from "../workspace/skill-library.js";
 
 function prioritizeCriticalPaths(ready: Task[], tasks: Task[]) {
   const pending = tasks.filter(task => task.status === "init");
@@ -46,8 +47,10 @@ export function createRequirementLoop({
     executionSettings,
     decompositionResults,
     dispatchProjectPublishers,
+    projects,
     requirements,
     realtimeEvents,
+    skills,
     tasks,
     workflowRuns,
     workflowFiles,
@@ -91,6 +94,7 @@ export function createRequirementLoop({
   }
 
   async function savePlannedDecomposition(input: {
+    allowedSkillRefs?: Set<string>;
     executor: ExecutorAssignment;
     plannedDecomposition: PlannedRequirementTasks;
     requirement: {
@@ -99,8 +103,15 @@ export function createRequirementLoop({
       projectId: string | null;
     };
   }) {
+    const authorizedStepSkills = input.plannedDecomposition.stepSkills?.flatMap((entry) => {
+      const filtered = entry.skills
+        .map((ref) => (ref.startsWith("skill:") ? ref : `skill:${ref}`))
+        .filter((ref) => !input.allowedSkillRefs || input.allowedSkillRefs.has(ref));
+      return filtered.length > 0 ? [{ step: entry.step, skills: filtered }] : [];
+    });
     const workflow = input.requirement.workflowMode === "dynamic"
-      ? buildDynamicWorkflow(input.plannedDecomposition.steps) : null;
+      ? buildDynamicWorkflow(input.plannedDecomposition.steps, "Dynamic workflow", authorizedStepSkills)
+      : null;
     const decompositionResult =
       await decompositionResults.saveDecompositionResult({
         items: inferTaskDependencies(input.plannedDecomposition.items).map(({ id, title, body, sortOrder, dependsOn, orderOnly }) => ({
@@ -158,20 +169,29 @@ export function createRequirementLoop({
       ...questions.map((question) => `- ${question}`)
     ].join("\n");
 
+    const current = await requirements.getRequirement(input.requirement.id);
+    const shouldWaitHuman =
+      Boolean(current?.workflowMode || current?.autoLoop) &&
+      current?.loopStatus === "running";
+    if (shouldWaitHuman && current) {
+      await requirements.updateRequirementLoop({
+        id: current.id,
+        loopStatus: "waiting_human"
+      });
+    }
     const failed = await requirements.updateRequirementStatus({
       errorMessage,
       id: input.requirement.id,
       status: "decomposition_failed"
     });
-    if ((!failed.workflowMode && !failed.autoLoop) || failed.loopStatus !== "running") return failed;
-    const waiting = await requirements.updateRequirementLoop({
-      id: failed.id, loopStatus: "waiting_human"
-    });
-    realtimeEvents.publish({ requirement: waiting, type: "requirement.updated" });
-    return waiting;
+    if (shouldWaitHuman) {
+      realtimeEvents.publish({ requirement: failed, type: "requirement.updated" });
+    }
+    return failed;
   }
 
   async function handlePlannedDecomposition(input: {
+    allowedSkillRefs?: Set<string>;
     executor: ExecutorAssignment;
     plannedDecomposition: PlannedRequirementDecomposition;
     requirement: {
@@ -190,6 +210,7 @@ export function createRequirementLoop({
     }
 
     return savePlannedDecomposition({
+      allowedSkillRefs: input.allowedSkillRefs,
       executor: input.executor,
       plannedDecomposition: input.plannedDecomposition,
       requirement: input.requirement
@@ -215,12 +236,29 @@ export function createRequirementLoop({
       try {
         const ensured = await ensureRequirementWorkspace(input.requirement.id);
         const projectDefaults = await getProjectDefaults(input.requirement);
+        const resolvedWorkspacePath =
+          ensured?.workspace?.path ?? projectDefaults?.workspacePath ?? null;
+        const effectiveSkills = resolveEffectiveSkills(
+          await listAvailableSkills({
+            projectId: input.requirement.projectId,
+            projects,
+            skills,
+            workspacePath: resolvedWorkspacePath
+          }),
+          input.requirement.projectId
+        );
+        const planningSkills = effectiveSkills.map(({ description, name, ref }) => ({
+          description,
+          name,
+          ref
+        }));
         const plannedDecomposition = await planner({
           executor: input.executor,
           requirement: input.requirement,
           settings: input.settings,
+          skills: planningSkills,
           workflowFile: input.requirement.workflowMode === "dynamic" ? { ...input.workflowFile, id: "" } : input.workflowFile,
-          workspacePath: ensured?.workspace?.path ?? projectDefaults?.workspacePath ?? null
+          workspacePath: resolvedWorkspacePath
         });
 
         const current = await requirements.getRequirement(input.requirement.id);
@@ -229,23 +267,25 @@ export function createRequirementLoop({
           throw new Error("Requirement changed while planning. Generate a new plan.");
         }
         await handlePlannedDecomposition({
+          allowedSkillRefs: new Set(planningSkills.map((skill) => skill.ref)),
           executor: input.executor,
           plannedDecomposition,
           requirement: input.requirement
         });
       } catch (error) {
-        if ((await requirements.getRequirement(input.requirement.id))?.status !== "decomposing") return;
-        let failed = await requirements.updateRequirementStatus({
+        const latest = await requirements.getRequirement(input.requirement.id);
+        if (latest?.status !== "decomposing") return;
+        if (latest.autoLoop || (latest.workflowMode && latest.loopStatus === "running")) {
+          await requirements.updateRequirementLoop({
+            id: latest.id,
+            loopStatus: "failed"
+          });
+        }
+        const failed = await requirements.updateRequirementStatus({
           errorMessage: getErrorMessage(error),
           id: input.requirement.id,
           status: "decomposition_failed"
         });
-        if (failed.autoLoop || (failed.workflowMode && failed.loopStatus === "running")) {
-          failed = await requirements.updateRequirementLoop({
-            id: failed.id,
-            loopStatus: "failed"
-          });
-        }
         realtimeEvents.publish({
           requirement: failed,
           type: "requirement.updated"

@@ -6,6 +6,7 @@ import { getErrorMessage } from "../shared/errors.js";
 import { sanitizeSourceUrl } from "../shared/extension-registration-url.js";
 import { getSkillStoragePath, parseRemoteSkillSource, parseUploadedSkillArchive, writeSkillFiles } from "../integrations/skill-source.js";
 import { type Services } from "../server/services.js";
+import { isWorkspaceSkillId, listAvailableSkills } from "../workspace/skill-library.js";
 
 const skillArchiveSchema = z.object({
   contentBase64: z.string().trim().min(1),
@@ -28,20 +29,27 @@ function serializeSkill(skill: Skill) {
     files: skill.files,
     id: skill.id,
     name: skill.name,
+    origin: skill.origin ?? "uploaded",
     projectId: skill.projectId,
     ref: skill.ref,
     sourceConfigured: Boolean(skill.sourceUrl),
+    sourcePath: skill.sourcePath ?? null,
     sourceUrl: sanitizeSourceUrl(skill.sourceUrl),
     updatedAt: skill.updatedAt
   };
 }
 
-export function registerSkillRoutes(api: Hono, { skills, resolvedSkillStorageRoot, skillSourceFetcher }: Services) {
+export function registerSkillRoutes(api: Hono, { projects, skills, resolvedSkillStorageRoot, skillSourceFetcher }: Services) {
   api.get("/skills", async (c) => {
     const projectId = c.req.query("projectId") ?? null;
+    const availableSkills = await listAvailableSkills({
+      projectId,
+      projects,
+      skills
+    });
 
     return c.json({
-      skills: (await skills.listSkills(projectId)).map(serializeSkill)
+      skills: availableSkills.map(serializeSkill)
     });
   });
 
@@ -86,6 +94,13 @@ export function registerSkillRoutes(api: Hono, { skills, resolvedSkillStorageRoo
   });
 
   api.post("/skills/:id/update-from-source", async (c) => {
+    if (isWorkspaceSkillId(c.req.param("id"))) {
+      return c.json(
+        { error: "Workspace Skills are read-only and managed in the repository directory" },
+        400
+      );
+    }
+
     try {
       const currentSkill = (await skills.listSkills()).find(
         (skill) => skill.id === c.req.param("id")
@@ -124,6 +139,13 @@ export function registerSkillRoutes(api: Hono, { skills, resolvedSkillStorageRoo
   });
 
   api.delete("/skills/:id", async (c) => {
+    if (isWorkspaceSkillId(c.req.param("id"))) {
+      return c.json(
+        { error: "Workspace Skills are read-only and managed in the repository directory" },
+        400
+      );
+    }
+
     try {
       const skill = (await skills.listSkills()).find(
         (currentSkill) => currentSkill.id === c.req.param("id")
