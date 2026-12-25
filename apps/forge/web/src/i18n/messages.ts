@@ -483,6 +483,15 @@ export type Messages = {
     pathRequirementHelp: string;
     pathReview: string;
     pathReviewHelp: string;
+    onboardingGuideTitle: string;
+    onboardingStepProgress: (step: number, total: number) => string;
+    onboardingStepReady: string;
+    onboardingHintIdle: string;
+    onboardingHintReady: (name: string) => string;
+    onboardingNameHelp: string;
+    onboardingOptionsLabel: string;
+    onboardingOptionsDefault: string;
+    onboardingTip: string;
     workflowType: string;
     dynamic: string;
     predefined: string;

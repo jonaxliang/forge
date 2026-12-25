@@ -27,6 +27,10 @@ describe("i18n configuration", () => {
       expect(messages.settings.title).toBeTruthy();
       expect(messages.settings.executionTitle).toBeTruthy();
       expect(messages.workbench.firstProjectTitle).toBeTruthy();
+      expect(messages.workbench.onboardingGuideTitle).toBeTruthy();
+      expect(messages.workbench.onboardingHintIdle).toBeTruthy();
+      expect(messages.workbench.onboardingHintReady("Demo")).toContain("Demo");
+      expect(messages.workbench.onboardingOptionsLabel).toBeTruthy();
       expect(messages.settings.languageLabel).toBeTruthy();
       expect(messages.progress.artifacts).toBeTruthy();
       expect(messages.progress.workflowTemplates).toBeTruthy();

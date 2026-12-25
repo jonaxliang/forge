@@ -56,49 +56,558 @@ button.linked-tasks {
   width: 14px;
 }
 
-/* First-project Onboarding Cards */
+/* First-project Onboarding Stage */
 
-.first-project-card,
-.onboarding-list li {
-  border: 1px solid var(--forge-border-default);
-  border-radius: var(--forge-radius-panel);
-  background: var(--forge-surface-raised);
-  box-shadow: var(--forge-shadow-card);
+.workbench-panel.workbench-empty {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
 }
 
-.first-project-card button[type="submit"] {
-  color: #ffffff;
+.onboarding-ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.onboarding-glow {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(42px);
+  opacity: 0.85;
+}
+
+.onboarding-glow-primary {
+  top: -80px;
+  left: 16%;
+  width: min(560px, 70vw);
+  height: 300px;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 107, 26, 0.16) 0%,
+    rgba(255, 107, 26, 0.05) 56%,
+    transparent 100%
+  );
+}
+
+.onboarding-glow-secondary {
+  top: 40px;
+  right: 12%;
+  width: min(420px, 54vw);
+  height: 260px;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 176, 102, 0.09) 0%,
+    rgba(255, 107, 26, 0.025) 58%,
+    transparent 100%
+  );
+}
+
+.onboarding-mote {
+  position: absolute;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: #ffbe78;
+  box-shadow: 0 0 10px rgba(255, 128, 56, 0.8);
+  opacity: 0;
+}
+
+.onboarding-mote.mote-1 { left: 22%; top: 58%; }
+.onboarding-mote.mote-2 { left: 46%; top: 44%; width: 3px; height: 3px; }
+.onboarding-mote.mote-3 { left: 72%; top: 52%; }
+.onboarding-mote.mote-4 { left: 82%; top: 38%; width: 2.5px; height: 2.5px; }
+
+.first-project-header,
+.first-project-layout {
+  position: relative;
+  z-index: 1;
+}
+
+.first-project-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 780px;
+}
+
+.first-project-mascot-wrap {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.first-project-mascot-halo {
+  position: absolute;
+  inset: 4px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 107, 26, 0.30) 0%,
+    rgba(255, 107, 26, 0.08) 58%,
+    transparent 100%
+  );
+  filter: blur(10px);
+  transition: background 260ms var(--forge-ease), opacity 260ms var(--forge-ease);
+}
+
+.first-project-mascot-halo.is-ready {
+  background: radial-gradient(
+    circle,
+    rgba(48, 209, 88, 0.28) 0%,
+    rgba(255, 107, 26, 0.12) 60%,
+    transparent 100%
+  );
+}
+
+.first-project-mascot {
+  position: relative;
+  z-index: 1;
+  width: 58px;
+  height: 58px;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.42));
+}
+
+.workbench-panel.workbench-empty .workbench-copy {
+  gap: 6px;
+}
+
+.workbench-panel.workbench-empty .workbench-copy h2 {
+  font-size: clamp(22px, 2.2vw, 26px);
+  letter-spacing: -0.025em;
+  color: var(--forge-ink-heading);
+}
+
+.workbench-panel.workbench-empty .workbench-copy > p:not(.onboarding-gentle-reminder) {
+  font-size: 14px;
+  color: var(--forge-ink-muted);
+  line-height: 1.55;
+}
+
+.workbench-panel.workbench-empty .workbench-copy p.onboarding-gentle-reminder,
+.onboarding-gentle-reminder {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 4px 0 0;
+  padding: 6px 12px;
+  border-radius: var(--forge-radius-pill);
+  border: 1px solid rgba(255, 107, 26, 0.28);
+  background: rgba(255, 107, 26, 0.10);
+  color: #ffd9bf;
+  font-size: 12.5px;
+  font-weight: 520;
+  line-height: 1.45;
+  transition:
+    border-color 240ms var(--forge-ease),
+    background 240ms var(--forge-ease),
+    color 240ms var(--forge-ease);
+}
+
+.workbench-panel.workbench-empty .workbench-copy p.onboarding-gentle-reminder.is-ready,
+.onboarding-gentle-reminder.is-ready {
+  border-color: var(--forge-success-border);
+  background: rgba(48, 209, 88, 0.13);
+  color: #c8f9d3;
+}
+
+.onboarding-reminder-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--forge-accent);
+  box-shadow: 0 0 8px rgba(255, 107, 26, 0.8);
+  transition: background 240ms var(--forge-ease), box-shadow 240ms var(--forge-ease);
+}
+
+.onboarding-gentle-reminder.is-ready .onboarding-reminder-dot {
+  background: var(--forge-success-fg);
+  box-shadow: 0 0 8px rgba(48, 209, 88, 0.8);
+}
+
+.first-project-layout {
+  grid-template-columns: minmax(0, 1.12fr) minmax(300px, 0.88fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.first-project-card {
+  position: relative;
+  overflow: hidden;
+  padding: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--forge-radius-shell);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.01) 48%, transparent 100%),
+    rgba(24, 25, 32, 0.86);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    0 20px 48px rgba(0, 0, 0, 0.36);
+  transition:
+    border-color 240ms var(--forge-ease),
+    box-shadow 260ms var(--forge-ease);
+}
+
+.first-project-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -45%;
+  width: 48%;
+  height: 1.5px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 174, 96, 0.85) 50%,
+    transparent 100%
+  );
+  transition: opacity 220ms var(--forge-ease);
+}
+
+.first-project-card:focus-within,
+.first-project-card.is-ready {
+  border-color: rgba(255, 107, 26, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 1px rgba(255, 107, 26, 0.12),
+    0 24px 54px rgba(0, 0, 0, 0.42);
+}
+
+.first-project-form {
+  gap: 20px;
+}
+
+.first-project-name-field {
+  display: grid;
+  gap: 8px;
+}
+
+.first-project-name-field input.forge-input {
+  min-height: 42px;
+  padding-inline: 14px;
+  font-size: 14.5px;
+}
+
+.first-project-field-help {
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--forge-ink-muted);
+  line-height: 1.5;
+}
+
+.first-project-options {
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: rgba(14, 15, 20, 0.56);
+  transition: border-color 180ms var(--forge-ease), background 180ms var(--forge-ease);
+}
+
+.first-project-options:hover,
+.first-project-options[open] {
+  border-color: var(--forge-border-default);
+}
+
+.first-project-options > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--forge-ink-secondary);
+}
+
+.first-project-options-title {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.first-project-options-tag {
+  flex-shrink: 0;
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 9px;
+  border-radius: var(--forge-radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--forge-ink-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.first-project-options-body {
+  display: grid;
+  gap: 16px;
+  padding: 14px;
+  border-top: 1px solid var(--forge-border-subtle);
+}
+
+.first-project-submit {
+  position: relative;
+  overflow: hidden;
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 660;
+  transition: box-shadow 240ms var(--forge-ease), filter 160ms var(--forge-ease);
+}
+
+.first-project-submit.is-ready {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 8px 24px rgba(255, 107, 26, 0.28);
+}
+
+.first-project-storage-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--forge-border-subtle);
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.first-project-storage-note .workspace-icon {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--forge-ink-subtle);
+}
+
+/* Unified Onboarding Guide Timeline Panel */
+
+.first-project-guide {
+  display: grid;
+  gap: 18px;
+  padding: 24px 24px 20px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-shell);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.035), transparent 60%),
+    rgba(22, 23, 30, 0.68);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 14px 36px rgba(0, 0, 0, 0.26);
+}
+
+.onboarding-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.onboarding-guide-header h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--forge-ink-heading);
+  letter-spacing: -0.01em;
+}
+
+.onboarding-guide-progress {
+  padding: 3px 10px;
+  border-radius: var(--forge-radius-pill);
+  border: 1px solid var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb98a;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color 220ms var(--forge-ease),
+    background 220ms var(--forge-ease),
+    color 220ms var(--forge-ease);
+}
+
+.onboarding-guide-progress.is-ready {
+  border-color: var(--forge-success-border);
+  background: var(--forge-success-bg);
+  color: #b7f5c6;
+}
+
+.onboarding-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .onboarding-list li,
 .onboarding-list li:hover {
-  counter-increment: onboarding;
-  grid-template-columns: auto 1fr;
-  column-gap: 12px;
-  align-content: center;
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
+  padding: 4px 0 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   transform: none;
-  border-color: var(--forge-border-default);
 }
 
-.onboarding-list li::before {
-  content: counter(onboarding);
-  grid-row: span 2;
+.onboarding-list li:last-child,
+.onboarding-list li:last-child:hover {
+  padding-bottom: 4px;
+}
+
+.onboarding-list li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 38px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.10);
+  transition: background 280ms var(--forge-ease);
+}
+
+.onboarding-list li.is-done:not(:last-child)::after {
+  background: linear-gradient(
+    180deg,
+    rgba(48, 209, 88, 0.65) 0%,
+    rgba(255, 107, 26, 0.55) 100%
+  );
+}
+
+.onboarding-step-marker {
+  position: relative;
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  border: 1px solid var(--forge-border-default);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--forge-ink-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color 240ms var(--forge-ease),
+    background 240ms var(--forge-ease),
+    color 240ms var(--forge-ease),
+    box-shadow 240ms var(--forge-ease);
+}
+
+.onboarding-step-marker .workspace-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.onboarding-list li.is-active .onboarding-step-marker {
+  border-color: var(--forge-accent-border);
   background: var(--forge-accent-soft);
   color: var(--forge-accent-hover);
-  font-weight: 650;
+  box-shadow: 0 0 0 4px rgba(255, 107, 26, 0.12);
+}
+
+.onboarding-list li.is-done .onboarding-step-marker {
+  border-color: var(--forge-success-border);
+  background: var(--forge-success-bg);
+  color: var(--forge-success-fg);
+  box-shadow: 0 0 14px rgba(48, 209, 88, 0.22);
+}
+
+.onboarding-step-copy {
+  display: grid;
+  gap: 4px;
+  padding-top: 3px;
 }
 
 .onboarding-list strong {
   color: var(--forge-ink-primary);
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.35;
+}
+
+.onboarding-list li:not(.is-active):not(.is-done) strong {
+  color: var(--forge-ink-secondary);
 }
 
 .onboarding-list span {
   color: var(--forge-ink-muted);
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 1.55;
+}
+
+.onboarding-guide-tip {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--forge-border-subtle);
+  color: var(--forge-ink-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+@media (max-width: 960px) {
+  .first-project-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .first-project-header {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .first-project-mascot-wrap {
+    width: 48px;
+    height: 48px;
+  }
+
+  .first-project-mascot {
+    width: 44px;
+    height: 44px;
+  }
+
+  .onboarding-gentle-reminder {
+    border-radius: 12px;
+    padding: 7px 11px;
+  }
+
+  .first-project-card,
+  .first-project-guide {
+    padding: 18px 16px;
+    border-radius: var(--forge-radius-panel);
+  }
+
+  .first-project-options > summary {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+
+  .first-project-options-tag {
+    margin-left: 0;
+  }
 }
 
 /* --- Metric / Progress Ribbon (Obsidian + Tabular Numbers) --- */

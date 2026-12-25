@@ -10,6 +10,7 @@ import {
   type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
 import { ForgeAlert, ForgeButton, ForgeDialog } from "@forge/ui";
+import { MascotCue } from "../../shared/components/Feedback";
 import { useViewTransition } from "../../shared/components/Motion";
 import { TaskReview } from "./TaskReview";
 import { TaskWorklist } from "./TaskWorklist";
@@ -229,23 +230,49 @@ export function TaskModeWorkspace({
   if (!project) {
     return (
       <section className="codex-empty-shell">
+        <div className="onboarding-ambient" aria-hidden="true">
+          <span className="onboarding-glow onboarding-glow-primary" />
+          <span className="onboarding-mote mote-1" />
+          <span className="onboarding-mote mote-2" />
+          <span className="onboarding-mote mote-3" />
+        </div>
         <div className="codex-empty-card">
-          <p className="studio-label">
-            {isZh ? "任务模式" : "TASK MODE"}
-          </p>
-          <h2>
-            {hasProjects
-              ? isZh
-                ? "请先选择一个项目，再开始派发任务"
-                : "Select a Project to start dispatching tasks"
-              : isZh
-                ? "先创建一个项目，再开始派发任务"
-                : "Create a Project to start dispatching tasks"}
-          </h2>
+          <div className="codex-empty-header">
+            <div className="first-project-mascot-wrap" aria-hidden="true">
+              <span className="first-project-mascot-halo" />
+              <MascotCue className="first-project-mascot" variant="guide" />
+            </div>
+            <div className="codex-empty-title-group">
+              <p className="studio-label">
+                {isZh ? "任务模式" : "TASK MODE"}
+              </p>
+              <h2>
+                {hasProjects
+                  ? isZh
+                    ? "请先选择一个项目，再开始派发任务"
+                    : "Select a Project to start dispatching tasks"
+                  : isZh
+                    ? "先创建一个项目，再开始派发任务"
+                    : "Create a Project to start dispatching tasks"}
+              </h2>
+            </div>
+          </div>
           <p>
             {isZh
               ? "任务按项目组织。创建或选择项目后，即可派发任务给本机 CLI 或模型 API，或组合多个模型接力协作与并行对比。"
               : "Tasks are organized by Project. Create or select a Project to dispatch work to a Local CLI or Model API, or combine multiple models in sequential handoff or parallel comparison."}
+          </p>
+          <p className="onboarding-gentle-reminder">
+            <span className="onboarding-reminder-dot" aria-hidden="true" />
+            <span>
+              {hasProjects
+                ? isZh
+                  ? "也可以直接在左上角项目选择器里快速切换。"
+                  : "You can also switch directly from the Project picker in the top-left."
+                : isZh
+                  ? "只需取个名字就能开始，默认配置会自动帮你准备好。"
+                  : "Just pick a name to begin — sensible defaults are ready for you."}
+            </span>
           </p>
           <ForgeButton
             variant="ember"

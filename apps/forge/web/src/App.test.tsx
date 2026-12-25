@@ -40,6 +40,10 @@ describe("App workbench layout", () => {
 
     expect(markup).toContain("Create your first Project");
     expect(markup).toContain("Project name");
+    expect(markup).toContain("onboarding-gentle-reminder");
+    expect(markup).toContain("first-project-options");
+    expect(markup).toContain("Three quick steps");
+    expect(markup).toContain("Forge Server SQLite database");
     expect(markup).not.toContain("What should Forge help with?");
     expect(markup).not.toContain("Workflow template source");
     expect(markup).not.toContain("Import a Workflow File");

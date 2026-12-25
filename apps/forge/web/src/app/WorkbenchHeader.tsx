@@ -2,7 +2,7 @@ import { ForgeButton } from "@forge/ui";
 import { getRequirementClarificationPrompt } from "../features/requirements/planning";
 import { AttentionInboxPanel } from "../features/workflows/AttentionInboxPanel";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
-import { isIdleStatus, StatusMascotMessage } from "../shared/components/Feedback";
+import { isIdleStatus, MascotCue, StatusMascotMessage } from "../shared/components/Feedback";
 import type { Workbench } from "./useWorkbench";
 import { renderProjectForm } from "./renderProjectForm";
 
@@ -12,12 +12,14 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
       setActiveWorkbenchAction, locale, t, hasProjects, workbenchTitle,
       workbenchBody
     },
-    projects: { projectStatus, selectedProjectId },
+    projects: { projectName, projectStatus, selectedProjectId },
     board: { attentionInboxItems, directAttention, workflowRunsByTaskId, setWorkflowRunDetailDialog },
     sync: { refreshAttentionInbox, handleNavigatePage },
     workflowActions: { handleReviewWorkflowNodeRun, handleInboxAcceptTask, handleRetryTaskWorkflowNodeRun }
   } = workbench;
-  const projectForm = renderProjectForm(workbench);
+  const projectForm = renderProjectForm(workbench, { onboarding: !hasProjects });
+  const trimmedProjectName = projectName.trim();
+  const hasProjectName = trimmedProjectName.length > 0;
 
   return (
     <>
@@ -80,41 +82,98 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
         }`}
         aria-labelledby="workbench-heading"
       >
-        <div className="workbench-copy">
-          <h2 id="workbench-heading">{workbenchTitle}</h2>
-          <p>{workbenchBody}</p>
-        </div>
-
         {hasProjects ? (
-          <div className="workspace-actions">
-            <ForgeButton variant="ember" className="new-requirement" onClick={() => setActiveWorkbenchAction("requirement")} type="button">
-              <WorkspaceIcon name="plus" />
-              {t.workbench.newRequirement}
-            </ForgeButton>
-          </div>
+          <>
+            <div className="workbench-copy">
+              <h2 id="workbench-heading">{workbenchTitle}</h2>
+              <p>{workbenchBody}</p>
+            </div>
+            <div className="workspace-actions">
+              <ForgeButton variant="ember" className="new-requirement" onClick={() => setActiveWorkbenchAction("requirement")} type="button">
+                <WorkspaceIcon name="plus" />
+                {t.workbench.newRequirement}
+              </ForgeButton>
+            </div>
+          </>
         ) : (
-          <div className="first-project-layout">
-            <section className="first-project-card">
-              {projectForm}
-              {!isIdleStatus(projectStatus) ? (
-                <StatusMascotMessage className="live-note" status={projectStatus} t={t} />
-              ) : null}
-            </section>
-            <ol className="onboarding-list" aria-label={t.workbench.pathLabel}>
-              <li>
-                <strong>{t.workbench.pathProject}</strong>
-                <span>{t.workbench.pathProjectHelp}</span>
-              </li>
-              <li>
-                <strong>{t.workbench.pathRequirement}</strong>
-                <span>{t.workbench.pathRequirementHelp}</span>
-              </li>
-              <li>
-                <strong>{t.workbench.pathReview}</strong>
-                <span>{t.workbench.pathReviewHelp}</span>
-              </li>
-            </ol>
-          </div>
+          <>
+            <div className="onboarding-ambient" aria-hidden="true">
+              <span className="onboarding-glow onboarding-glow-primary" />
+              <span className="onboarding-glow onboarding-glow-secondary" />
+              <span className="onboarding-mote mote-1" />
+              <span className="onboarding-mote mote-2" />
+              <span className="onboarding-mote mote-3" />
+              <span className="onboarding-mote mote-4" />
+            </div>
+
+            <div className="first-project-header">
+              <div className="first-project-mascot-wrap" aria-hidden="true">
+                <span className={`first-project-mascot-halo${hasProjectName ? " is-ready" : ""}`} />
+                <MascotCue className="first-project-mascot" variant="guide" />
+              </div>
+              <div className="workbench-copy">
+                <h2 id="workbench-heading">{workbenchTitle}</h2>
+                <p>{workbenchBody}</p>
+                <p
+                  className={`onboarding-gentle-reminder${hasProjectName ? " is-ready" : ""}`}
+                  aria-live="polite"
+                >
+                  <span className="onboarding-reminder-dot" aria-hidden="true" />
+                  <span>
+                    {hasProjectName
+                      ? t.workbench.onboardingHintReady(trimmedProjectName)
+                      : t.workbench.onboardingHintIdle}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="first-project-layout">
+              <section className={`first-project-card${hasProjectName ? " is-ready" : ""}`}>
+                {projectForm}
+                {!isIdleStatus(projectStatus) ? (
+                  <StatusMascotMessage className="live-note" status={projectStatus} t={t} />
+                ) : null}
+              </section>
+
+              <aside className="first-project-guide">
+                <div className="onboarding-guide-header">
+                  <h3>{t.workbench.onboardingGuideTitle}</h3>
+                  <span className={`onboarding-guide-progress${hasProjectName ? " is-ready" : ""}`}>
+                    {hasProjectName
+                      ? t.workbench.onboardingStepReady
+                      : t.workbench.onboardingStepProgress(1, 3)}
+                  </span>
+                </div>
+                <ol className="onboarding-list" aria-label={t.workbench.pathLabel}>
+                  <li className={hasProjectName ? "is-done" : "is-active"}>
+                    <span className="onboarding-step-marker" aria-hidden="true">
+                      {hasProjectName ? <WorkspaceIcon name="done" /> : "1"}
+                    </span>
+                    <div className="onboarding-step-copy">
+                      <strong>{t.workbench.pathProject}</strong>
+                      <span>{t.workbench.pathProjectHelp}</span>
+                    </div>
+                  </li>
+                  <li className={hasProjectName ? "is-active" : undefined}>
+                    <span className="onboarding-step-marker" aria-hidden="true">2</span>
+                    <div className="onboarding-step-copy">
+                      <strong>{t.workbench.pathRequirement}</strong>
+                      <span>{t.workbench.pathRequirementHelp}</span>
+                    </div>
+                  </li>
+                  <li>
+                    <span className="onboarding-step-marker" aria-hidden="true">3</span>
+                    <div className="onboarding-step-copy">
+                      <strong>{t.workbench.pathReview}</strong>
+                      <span>{t.workbench.pathReviewHelp}</span>
+                    </div>
+                  </li>
+                </ol>
+                <p className="onboarding-guide-tip">{t.workbench.onboardingTip}</p>
+              </aside>
+            </div>
+          </>
         )}
       </section>
     </>

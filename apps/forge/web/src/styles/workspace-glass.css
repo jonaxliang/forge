@@ -121,8 +121,8 @@
 }
 .studio-shell .workbench-panel { padding: 18px var(--page-gutter); }
 .studio-shell .workbench-panel.workbench-empty {
-  padding: clamp(28px, 4.5vh, 56px) max(var(--page-inset), calc((100% - 1120px) / 2));
-  gap: 22px;
+  padding: clamp(36px, 6.5vh, 72px) max(var(--page-inset), calc((100% - 980px) / 2));
+  gap: 28px;
 }
 .studio-shell .studio-workspace .work-section {
   padding: clamp(18px, 2vw, 28px) var(--page-gutter);
@@ -475,5 +475,9 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   .studio-shell { --glass: #19191f; }
-  .studio-shell .codex-composer-card, .codex-thread-view .codex-chat-composer { background: #19191f; backdrop-filter: none; }
+  .studio-shell .codex-composer-card,
+  .codex-thread-view .codex-chat-composer,
+  .studio-shell .first-project-card,
+  .studio-shell .first-project-guide,
+  .studio-shell .codex-empty-card { background: #19191f; backdrop-filter: none; }
 }
