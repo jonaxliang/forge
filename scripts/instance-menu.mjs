@@ -96,15 +96,13 @@ export function renderInstances(rows, defaultId, columns = 80) {
 }
 
 export function renderFailure(item, action, info, reason) {
-  const label = { start: "启动", share: "共享迁移", restart: "重启", upgrade: "升级", rollback: "回退" }[action];
+  const label = { start: "启动", stop: "停止", share: "共享迁移", restart: "重启", upgrade: "升级", rollback: "回退" }[action];
   const current = info.status === "healthy"
     ? "当前运行版本 " + (info.revision ?? "未知") + " · PID " + info.pid
     : "当前状态 " + states[info.status][1] + "，无法确认运行版本";
   const hint = /^Wait for (work|running tasks)/.test(reason)
     ? "请等待任务和工作流结束后重试。"
-    : reason.includes("./forge.sh stop main")
-      ? "建议顺序  ./forge.sh stop main && ./forge.sh start " + item.id + " && ./forge.sh start main"
-      : "查看日志  ./forge.sh logs " + item.id;
+    : "查看日志  ./forge.sh logs " + item.id;
   return [
     styleText("red", bold("【" + label + "失败】" + item.name + " (" + item.id + " · " + (info.port ?? item.port) + ")")),
     "原因  " + reason,

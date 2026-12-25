@@ -1,12 +1,13 @@
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { background } from "./background.mjs";
 import { checkIdle, withPnpm } from "./instance.mjs";
-import { assertWorkspaceReady, prepareWorkspace } from "./share-workspace.mjs";
+import { assertWorkspaceReady, databaseHolders, prepareWorkspace } from "./share-workspace.mjs";
 import { pathsFor, repo } from "./instance-config.mjs";
-import { consolePath, instanceLogs } from "./logs.mjs";
+import { consolePath, instanceLogs, readNewLogTail } from "./logs.mjs";
 
 function buildManagedPath() {
   const home = homedir();
@@ -121,7 +122,7 @@ function createDriver({ item, root, label, run }) {
       const unit = label + ".service";
       const unitFile = join(unitDir, unit);
       const job = () => {
-        const output = run("systemctl", ["--user", "show", unit, "--property=LoadState,ActiveState,SubState,MainPID"]);
+        const output = run("systemctl", ["--user", "show", unit, "--property=LoadState,ActiveState,SubState,MainPID,Result"]);
         const props = Object.fromEntries(
           output.split("\n").map(line => {
             const idx = line.indexOf("=");
@@ -131,7 +132,7 @@ function createDriver({ item, root, label, run }) {
         if (!props.LoadState || props.LoadState === "not-found") return null;
         const pid = props.MainPID && /^[1-9]\d*$/.test(props.MainPID) ? props.MainPID : null;
         if (props.ActiveState === "inactive" && props.SubState === "dead" && !pid) return null;
-        return { pid };
+        return { pid, activeState: props.ActiveState, subState: props.SubState, result: props.Result };
       };
       const cleanup = (reload = false) => {
         const hadUnit = existsSync(unitFile);
@@ -222,7 +223,7 @@ function createDriver({ item, root, label, run }) {
   return null;
 }
 
-export function managed(item, action) {
+export function managed(item, action, { peers = [] } = {}) {
   const { root, label, database } = pathsFor(item);
   const legacy = item.id === "dev";
   const state = join(root, "install.json");
@@ -235,6 +236,54 @@ export function managed(item, action) {
     encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options
   })?.trim();
   const driver = createDriver({ item, root, label, run });
+
+  function portListeners(port) {
+    try {
+      const output = run("lsof", ["-nP", "-t", "-iTCP:" + port, "-sTCP:LISTEN"]);
+      if (!output) return [];
+      const pids = new Set(output.split(/\s+/));
+      if ([...pids].some(pid => !/^[1-9]\d*$/.test(pid))) return [];
+      return [...pids].map(Number);
+    } catch {
+      return [];
+    }
+  }
+
+  async function findAdoptionPeers() {
+    const holders = databaseHolders(original);
+    if (!holders.length) return [];
+    const candidates = peers.filter(peer => peer.runtime === "background" && peer.workspace === "default");
+    const inspected = await Promise.all(candidates.map(async peer => ({
+      peer, info: await background(peer, "inspect").catch(() => null)
+    })));
+    const matched = [];
+    for (const pid of holders) {
+      const found = inspected.find(entry => entry.info?.pid === pid);
+      if (!found) continue;
+      if (found.info.watch) {
+        throw new Error("正式服务 " + found.peer.id + " 正在前台监听模式运行，请先在原终端按 Ctrl+C 停止后再启动开发服务。");
+      }
+      if (found.info.status !== "healthy") {
+        throw new Error("实例 " + found.peer.id + " 状态异常（" + found.info.status + "），请先停止该实例后再启动开发服务。");
+      }
+      await checkIdle(found.peer.port);
+      matched.push({ peer: found.peer, pid, revision: found.info.revision });
+    }
+    return matched;
+  }
+
+  function pruneOldReleases(keepPaths) {
+    const releasesDir = join(root, "releases");
+    if (!existsSync(releasesDir)) return;
+    const keep = new Set(keepPaths.filter(Boolean).map(entry => basename(entry)));
+    try {
+      for (const name of readdirSync(releasesDir)) {
+        if (!keep.has(name)) rmSync(join(releasesDir, name), { recursive: true, force: true });
+      }
+    } catch {
+      /* Best-effort cleanup of unreferenced releases. */
+    }
+  }
 
   async function healthIssue(port) {
     const pid = driver.job()?.pid;
@@ -323,6 +372,7 @@ export function managed(item, action) {
     const log = consolePath(port);
     mkdirSync(resolve(log, ".."), { recursive: true, mode: 0o700 });
     writeFileSync(log, "", { flag: "a", mode: 0o600 });
+    const logOffset = statSync(log).size;
     const env = {
       PATH: buildManagedPath(),
       PORT: String(port), FORGE_HOST: "127.0.0.1",
@@ -336,10 +386,16 @@ export function managed(item, action) {
       let issue;
       for (let i = 0; i < 60; i++) {
         await delay(250);
+        const info = driver.job();
+        if (info && (info.activeState === "failed" || info.subState === "auto-restart")) {
+          issue = "托管进程启动后异常退出（" + (info.result && info.result !== "success" ? info.result : info.subState) + "）";
+          break;
+        }
         issue = await healthIssue(port);
         if (!issue) return;
       }
-      throw new Error("启动超时，" + issue);
+      const tail = readNewLogTail(log, logOffset);
+      throw new Error("启动超时，" + issue + (tail ? "\n" + tail : ""));
     } catch (error) {
       await stop(port, true);
       throw error;
@@ -380,9 +436,14 @@ export function managed(item, action) {
     if (action === "share" && !legacy) throw new Error("只有 dev 支持旧库迁移");
     const adopting = legacy && !saved.shared && (action === "share" || !saved.current);
     const shared = Boolean(!legacy || saved.shared || adopting);
-    if (legacy && shared && existsSync(workspace) && (!existsSync(sharedDatabase) ||
-        realpathSync(workspace) !== realpathSync(sharedDatabase))) {
-      throw new Error("A different user workspace is configured. Refusing to replace it.");
+    const workspaceEntry = lstatSync(workspace, { throwIfNoEntry: false });
+    if (legacy && shared && workspaceEntry) {
+      if (!existsSync(workspace)) {
+        throw new Error("共享工作区链接已损坏（" + workspace + "），请先修复或删除失效链接后重试。");
+      }
+      if (!existsSync(sharedDatabase) || realpathSync(workspace) !== realpathSync(sharedDatabase)) {
+        throw new Error("A different user workspace is configured. Refusing to replace it.");
+      }
     }
     const target = item.legacyCommand && !item.explicitPort ? port : item.port;
     if (driver.job() && (port !== target || (saved.workspace ?? "default") !== item.workspace)) {
@@ -392,7 +453,18 @@ export function managed(item, action) {
       if (port !== target || await healthIssue(port)) throw new Error("Check service status and stop before restarting.");
       return console.log("Already running", url);
     }
-    if (adopting) assertWorkspaceReady(original, join(root, "data/forge.sqlite"), sharedDatabase);
+    if (!driver.job()) {
+      const listeners = portListeners(target);
+      if (listeners.length) {
+        throw new Error("端口 " + target + " 已被其他进程占用（PID " + listeners.join(", ") + "），请先释放端口或修改实例端口。");
+      }
+    }
+    if (adopting) {
+      const handoffPeers = await findAdoptionPeers();
+      assertWorkspaceReady(original, join(root, "data/forge.sqlite"), sharedDatabase, {
+        allowedPids: handoffPeers.map(entry => entry.pid)
+      });
+    }
     for (const dir of ["data", "releases", "skills"]) mkdirSync(join(root, dir), { recursive: true, mode: 0o700 });
     if (shared) mkdirSync(resolve(sharedDatabase, ".."), { recursive: true });
     if (!existsSync(config)) writeFileSync(config, JSON.stringify({ skillsRoot: join(root, "skills") }));
@@ -418,32 +490,55 @@ export function managed(item, action) {
       }
       if (action === "restart" && current === saved.current) console.log("复用已安装版本", basename(current));
     }
+    const stoppedPeers = [];
+    let next;
     try {
       if (shared && !existsSync(join(current, "dist/server/instances.js"))) {
         throw new Error("Release lacks multi-instance support. Run ./forge.sh bootstrap share to migrate.");
       }
       const previous = !saved.independent ? undefined : current === saved.current ? saved.previous : saved.current;
-      const next = { current, workspace: item.workspace, port: target, previous, shared, independent: true };
+      next = { current, workspace: item.workspace, port: target, previous, shared, independent: true };
       const running = Boolean(driver.job());
       if (running && action === "start") throw new Error("Service already started.");
       if (running) await stop(port);
       try {
         if (adopting) {
+          const activePeers = await findAdoptionPeers();
+          for (const entry of activePeers) {
+            console.log("正在暂停空闲实例", entry.peer.id, "以完成共享工作区切换…");
+            await background(entry.peer, "stop");
+            stoppedPeers.push(entry);
+          }
           prepareWorkspace(original, join(root, "data/forge.sqlite"), sharedDatabase);
         }
         await start(next);
-        if (legacy && shared && !existsSync(workspace)) symlinkSync(sharedDatabase, workspace);
+        if (legacy && shared && !lstatSync(workspace, { throwIfNoEntry: false })) {
+          symlinkSync(sharedDatabase, workspace);
+        }
       } catch (error) {
         if (running && saved.current) await start(saved);
         throw error;
       }
       writeFileSync(state + ".tmp", JSON.stringify(next));
       renameSync(state + ".tmp", state);
+      pruneOldReleases([next.current, next.previous]);
     } catch (error) {
       if (builtRelease && builtRelease !== saved.current) {
         rmSync(builtRelease, { recursive: true, force: true });
       }
+      for (const entry of stoppedPeers) {
+        try {
+          console.log("正在恢复实例", entry.peer.id, "…");
+          await background(entry.peer, "relaunch", { revision: entry.revision });
+        } catch (restoreError) {
+          console.error("恢复实例 " + entry.peer.id + " 失败：", restoreError.message);
+        }
+      }
       throw error;
+    }
+    for (const entry of stoppedPeers) {
+      console.log("正在重新拉起实例", entry.peer.id, "（切换至共享工作区）…");
+      await background(entry.peer, "relaunch", { revision: entry.revision });
     }
     console.log("Forge " + item.id + " ready at http://localhost:" + target);
   }

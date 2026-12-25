@@ -39,17 +39,32 @@ const unmatchedQuery = `SELECT EXISTS (
   UNION ALL SELECT 1 FROM project_publishers
 );`;
 
-export function assertWorkspaceReady(source, legacy, target) {
+export function databaseHolders(source) {
+  if (!existsSync(source)) return [];
+  try {
+    const output = execFileSync("lsof", ["-t", source], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    if (!output) return [];
+    const pids = new Set(output.split(/\s+/));
+    if ([...pids].some(pid => !/^[1-9]\d*$/.test(pid))) throw new Error("无法识别占用数据库的进程。");
+    return [...pids].map(Number);
+  } catch (error) {
+    if (error.status === 1 && !error.stderr?.length) return [];
+    throw error;
+  }
+}
+
+export function assertWorkspaceReady(source, legacy, target, { allowedPids = [] } = {}) {
   if (existsSync(target)) throw new Error("Shared database already exists. Refusing to overwrite it.");
   if (!existsSync(source)) {
     if (existsSync(legacy)) throw new Error("Missing original Forge database.");
     return false;
   }
-  try {
-    execFileSync("lsof", ["-t", source], { stdio: ["ignore", "pipe", "pipe"] });
-    throw new Error("原数据库正被其他 Forge 进程占用，请先停止正式服务（./forge.sh stop main），完成开发服务启动后再重新启动 main。");
-  } catch (error) {
-    if (error.status !== 1 || error.stderr.length) throw error;
+  const allowed = new Set(allowedPids.map(Number));
+  const blocking = databaseHolders(source).filter(pid => !allowed.has(pid));
+  if (blocking.length) {
+    throw new Error(
+      "原数据库正被其他进程占用（PID " + blocking.join(", ") + "），请先停止占用进程后再启动开发服务。"
+    );
   }
   return true;
 }

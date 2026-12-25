@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createReadStream, createWriteStream, existsSync, mkdtempSync } from "node:fs";
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdtempSync, openSync, readSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -9,6 +9,28 @@ import { z } from "zod";
 
 export function consolePath(port, home = homedir()) {
   return join(home, ".forge", "logs", String(port), "server.log");
+}
+
+export function readNewLogTail(file, startOffset = 0, maxLines = 12) {
+  if (!existsSync(file)) return "";
+  try {
+    const size = statSync(file).size;
+    if (size <= startOffset) return "";
+    const maxBytes = 16 * 1024;
+    const readStart = Math.max(startOffset, size - maxBytes);
+    const length = size - readStart;
+    const buffer = Buffer.alloc(length);
+    const fd = openSync(file, "r");
+    try {
+      readSync(fd, buffer, 0, length, readStart);
+    } finally {
+      closeSync(fd);
+    }
+    const lines = buffer.toString("utf8").split(/\r?\n/).map(line => line.trimEnd()).filter(Boolean);
+    return lines.slice(-maxLines).join("\n");
+  } catch {
+    return "";
+  }
 }
 
 const id = z.string().regex(/^(?:(?:tsk|req|proj|ndr|wfr)_)?[a-f0-9-]{36}$/);

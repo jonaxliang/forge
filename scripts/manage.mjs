@@ -18,15 +18,20 @@ const usage = `./forge.sh [status|start|stop|restart|logs|export-logs|upgrade|ro
 ./forge.sh config validate|edit
 ./forge.sh dev | bootstrap start|stop|restart|status|logs|export-logs|upgrade|rollback|share`;
 
-async function execute(item, action) {
-  const runAction = item.runtime === "managed" ? managed : background;
+async function execute(item, action, config) {
+  const peers = config
+    ? Object.keys(config.instances).filter(id => id !== item.id).map(id => getInstance(config, id))
+    : [];
+  const runAction = item.runtime === "managed"
+    ? (target, act) => managed(target, act, { peers })
+    : background;
   try {
     if (item.runtime === "managed" && process.env.FORGE_SQLITE_PATH && ["start", "restart", "upgrade", "rollback", "share"].includes(action)) {
       throw new Error("托管实例请通过 workspace 配置数据库，无法使用临时 FORGE_SQLITE_PATH");
     }
     return await runAction(item, action);
   } catch (error) {
-    if (!["start", "share", "restart", "upgrade", "rollback"].includes(action)) throw error;
+    if (!["start", "stop", "share", "restart", "upgrade", "rollback"].includes(action)) throw error;
     const info = await runAction(item, "inspect").catch(() => ({ status: "error" }));
     throw new Error(renderFailure(item, action, info, error.message), { cause: error });
   }
@@ -36,7 +41,7 @@ async function status(config) {
   let ok = true;
   for (const key of Object.keys(config.instances)) {
     try {
-      if (await execute(getInstance(config, key), "status") === false) ok = false;
+      if (await execute(getInstance(config, key), "status", config) === false) ok = false;
     } catch (error) {
       console.error(key, error.message);
       ok = false;
@@ -84,7 +89,7 @@ async function update(config, proposed) {
   for (const [key, old] of Object.entries(config.instances)) {
     const value = next.instances[key];
     if (value && old.port === value.port && old.runtime === value.runtime && old.workspace === value.workspace) continue;
-    if (!await execute(getInstance(config, key), "isStopped")) throw new Error("请先停止 " + key);
+    if (!await execute(getInstance(config, key), "isStopped", config)) throw new Error("请先停止 " + key);
   }
   saveConfig(next);
   console.log("已保存", localFile);
@@ -183,14 +188,14 @@ async function run(config, args) {
     ...(daemon ? ["upgrade", "rollback"] : ["dev"])];
   if (item.id === "dev") allowed.push("share");
   if (!allowed.includes(action)) throw new Error(usage);
-  return execute(item, action);
+  return execute(item, action, config);
 }
 
 async function showInstances(config, keys) {
   const rows = await Promise.all(keys.map(async key => {
     const item = getInstance(config, key);
     try {
-      return { item, info: await execute(item, "inspect") };
+      return { item, info: await execute(item, "inspect", config) };
     } catch (error) {
       return { item, info: { status: "error", error: error.message } };
     }
@@ -243,7 +248,7 @@ async function menu() {
           if (action) {
             if (action === "restart") console.log(styleText("cyan", item.name), daemon ? "正在准备重启…" : "正在重新构建并重启…");
             rl.pause();
-            await execute(item, action);
+            await execute(item, action, config);
             rl.resume();
           }
         }

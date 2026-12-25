@@ -318,7 +318,7 @@ test("managed service falls back to detached daemon on Linux when systemd user i
     assert.match(run("status", "fallback"), /stopped/);
   });
 
-test("dev start fails fast before building when the original database is open and cleans up failed releases",
+test("dev start fails fast on external DB lock, port conflict, broken symlink, and cleans up failed releases",
   { skip: !["darwin", "linux"].includes(process.platform) }, async t => {
     const { cwd, asyncRun } = fixture(t);
     const dbDir = join(cwd, "apps/forge/.forge");
@@ -334,13 +334,34 @@ test("dev start fails fast before building when the original database is open an
 
     await assert.rejects(asyncRun("start", "dev"), error => {
       assert.equal(error.code, 1);
-      assert.match(error.stderr, /【启动失败】.*dev.*stop main/s);
+      assert.match(error.stderr, /【启动失败】.*dev.*PID 4242/s);
       return true;
     });
     assert.equal(existsSync(built), false);
     assert.equal(existsSync(join(cwd, ".forge/bootstrap/releases")), false);
 
+    // Port conflict fails fast before building.
+    mock("lsof", 'case "$*" in *-iTCP:18666*) echo 5150; exit 0 ;; *) exit 1 ;; esac');
+    await assert.rejects(asyncRun("start", "dev"), error => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /【启动失败】.*18666.*PID 5150/s);
+      return true;
+    });
+    assert.equal(existsSync(built), false);
+
+    // Broken workspace symlink fails fast before building.
     mock("lsof", "exit 1");
+    mkdirSync(join(cwd, ".forge"), { recursive: true });
+    symlinkSync(join(cwd, "missing.sqlite"), join(cwd, ".forge/workspace.sqlite"));
+    await assert.rejects(asyncRun("start", "dev"), error => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /【启动失败】.*链接已损坏/s);
+      return true;
+    });
+    assert.equal(existsSync(built), false);
+    rmSync(join(cwd, ".forge/workspace.sqlite"));
+
+    // Failed post-build validation cleans up the newly built release directory.
     mock("pnpm", `if test "$3" = deploy; then
   mkdir -p deployment/dist/web
   touch deployment/dist/index.js deployment/dist/web/index.html
@@ -355,4 +376,149 @@ fi`);
       execFileSync("ls", ["-A", join(cwd, ".forge/bootstrap/releases")], { encoding: "utf8" }).trim(),
       ""
     );
+  });
+
+test("dev start surfaces server.log crash tail immediately when systemd service fails",
+  { skip: process.platform !== "linux" }, async t => {
+    const { cwd, run, asyncRun } = fixture(t);
+    run("instance", "add", "broken", "--runtime", "managed", "--port", "29401", "--workspace", "sandbox");
+    const root = join(cwd, ".forge/instances/broken");
+    const release = join(root, "releases/0123456789-BROKEN");
+    mkdirSync(join(release, "dist/server"), { recursive: true });
+    writeFileSync(join(release, "dist/server/instances.js"), "");
+    writeFileSync(join(root, "install.json"), JSON.stringify({
+      current: release, port: 29401, shared: true, independent: true, workspace: "sandbox"
+    }));
+    writeFileSync(join(cwd, "systemctl"), `#!/bin/sh
+shift
+case "$1" in
+  show)
+    if [ "$2" = "--property=Version" ]; then echo "Version=255"; exit 0; fi
+    if [ -f "$HOME/failed" ]; then
+      printf 'LoadState=loaded\\nActiveState=failed\\nSubState=failed\\nMainPID=0\\nResult=exit-code\\n'
+    else
+      printf 'LoadState=not-found\\nActiveState=inactive\\nSubState=dead\\nMainPID=0\\nResult=success\\n'
+    fi
+    ;;
+  daemon-reload|enable|reset-failed) exit 0 ;;
+  restart)
+    echo "Fatal: simulated crash on boot" >> "$HOME/.forge/logs/29401/server.log"
+    touch "$HOME/failed"
+    ;;
+  disable|stop) rm -f "$HOME/failed" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
+    await assert.rejects(asyncRun("start", "broken"), error => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /【启动失败】.*异常退出.*Fatal: simulated crash on boot/s);
+      return true;
+    });
+  });
+
+test("dev start seamlessly pauses idle main, migrates shared workspace, prunes stale releases, and relaunches main without rebuild",
+  { skip: process.platform !== "linux" }, async t => {
+    const { cwd, run, asyncRun } = fixture(t);
+    const getFreePort = async () => {
+      const s = createServer();
+      s.listen(0, "127.0.0.1");
+      await once(s, "listening");
+      const { port } = s.address();
+      await new Promise(resolve => s.close(resolve));
+      return port;
+    };
+    const mainPort = await getFreePort();
+    const devPort = await getFreePort();
+    run("instance", "edit", "main", "--port", String(mainPort));
+    run("instance", "edit", "dev", "--port", String(devPort));
+
+    const appDir = join(cwd, "apps/forge");
+    const dbDir = join(appDir, ".forge");
+    mkdirSync(join(appDir, "dist"), { recursive: true });
+    mkdirSync(dbDir, { recursive: true });
+    const sqliteFile = join(dbDir, "forge.sqlite");
+    const { createRequire } = await import("node:module");
+    const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
+    const db = new DatabaseSync(sqliteFile);
+    db.exec("CREATE TABLE marker(v); INSERT INTO marker VALUES('ok');");
+    db.close();
+
+    // Stub main server that holds forge.sqlite open when workspace.sqlite is absent, and records which DB it opened.
+    writeFileSync(join(appDir, "dist/index.js"), `
+      import { createServer } from "node:http";
+      import { existsSync, openSync, closeSync, realpathSync, writeFileSync } from "node:fs";
+      import { join } from "node:path";
+      const port = Number(process.env.PORT);
+      const shared = join(process.env.HOME, ".forge/workspace.sqlite");
+      const dbPath = existsSync(shared) ? realpathSync(shared) : join(process.cwd(), ".forge/forge.sqlite");
+      const fd = openSync(dbPath, "r");
+      writeFileSync(join(process.env.HOME, "main-db.txt"), dbPath);
+      const server = createServer((req, res) => {
+        const busy = existsSync(join(process.env.HOME, "main-busy"));
+        res.end(JSON.stringify(req.url === "/api/health" ? { service: "forge", ok: true } : { port, busy }));
+      });
+      server.listen(port, "127.0.0.1");
+      process.on("SIGTERM", () => { closeSync(fd); server.close(() => process.exit(0)); });
+    `);
+
+    // Use real lsof and detached Linux daemon mode (no systemd) so real processes & sockets are exercised end-to-end.
+    rmSync(join(cwd, "lsof"));
+    writeFileSync(join(cwd, "systemctl"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const mock = (name, body) => writeFileSync(join(cwd, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 });
+    mock("git", `case "$1" in
+      rev-parse) echo "abcdef1234abcdef1234abcdef1234abcdef1234" ;;
+      status) echo "" ;;
+      archive) echo 1 > "$HOME/archived" ;;
+      *) exit 2 ;;
+    esac`);
+    mock("tar", "exit 0");
+    mock("corepack", "exit 0");
+    mock("pnpm", `echo "$*" >> "$HOME/pnpm.log"
+if test "$3" = deploy; then
+  mkdir -p deployment/dist/server deployment/dist/web
+  touch deployment/dist/server/instances.js deployment/dist/web/index.html
+  cat <<'EOF' > deployment/dist/index.js
+import { createServer } from "node:http";
+const port = Number(process.env.PORT);
+const server = createServer((req, res) => {
+  res.end(JSON.stringify(req.url === "/api/health" ? { service: "forge", ok: true } : { port, busy: false }));
+});
+server.listen(port, "127.0.0.1");
+process.on("SIGTERM", () => server.close(() => process.exit(0)));
+EOF
+fi`);
+
+    // Start main first (opens legacy forge.sqlite).
+    await asyncRun("start", "main");
+    t.after(async () => {
+      await asyncRun("stop", "dev").catch(() => undefined);
+      await asyncRun("stop", "main").catch(() => undefined);
+    });
+    assert.equal(readFileSync(join(cwd, "main-db.txt"), "utf8"), sqliteFile);
+
+    // Plant an orphaned stale release in bootstrap/releases to verify pruning.
+    const staleRelease = join(cwd, ".forge/bootstrap/releases/0000000000-STALE1");
+    mkdirSync(staleRelease, { recursive: true });
+
+    // If main is busy, dev start must fail fast BEFORE building.
+    writeFileSync(join(cwd, "main-busy"), "1");
+    await assert.rejects(asyncRun("start", "dev"), /【启动失败】.*Wait for work/s);
+    assert.equal(existsSync(join(cwd, "archived")), false);
+    rmSync(join(cwd, "main-busy"));
+
+    // Clear pnpm log so we can verify main relaunch does NOT run pnpm build.
+    writeFileSync(join(cwd, "pnpm.log"), "");
+
+    // Now start dev while main is idle: should seamlessly migrate and relaunch main onto shared workspace!
+    await asyncRun("start", "dev");
+
+    const sharedDb = join(cwd, ".forge/bootstrap/data/workspace.sqlite");
+    assert.equal(existsSync(sharedDb), true);
+    assert.equal(readFileSync(join(cwd, "main-db.txt"), "utf8"), sharedDb);
+    assert.match(run("status", "dev"), /healthy/);
+    assert.match(run("status", "main"), /healthy/);
+    assert.equal(existsSync(staleRelease), false);
+    // Verify pnpm was only called for dev build (install, build, deploy), never a second build for main relaunch.
+    const pnpmCalls = readFileSync(join(cwd, "pnpm.log"), "utf8").trim().split("\n");
+    assert.equal(pnpmCalls.filter(line => line.includes("build")).length, 1);
   });

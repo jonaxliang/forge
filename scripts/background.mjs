@@ -1,14 +1,14 @@
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync } from "node:fs";
-import { instanceLogs } from "./logs.mjs";
-import { resolve } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, statSync } from "node:fs";
+import { instanceLogs, readNewLogTail } from "./logs.mjs";
+import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { checkIdle, withPnpm } from "./instance.mjs";
 import { pathsFor, repo } from "./instance-config.mjs";
 
 const app = resolve(repo, "apps/forge");
 
-export async function background(item, action) {
+export async function background(item, action, options = {}) {
   const { port } = item;
   const { log, database } = pathsFor(item);
   const url = "http://127.0.0.1:" + port;
@@ -69,12 +69,21 @@ export async function background(item, action) {
     if (listener() !== pid) throw new Error("端口监听进程已变化。");
   }
 
+  function isAlive(pid) {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      return error.code !== "ESRCH";
+    }
+  }
+
   async function stop(pid) {
     await requireIdle(pid);
     process.kill(pid, "SIGTERM");
     for (let i = 0; i < 50; i++) {
       await delay(100);
-      if (!listener()) return console.log("实例已停止");
+      if (!listener() && !isAlive(pid)) return console.log("实例已停止");
     }
     throw new Error("实例尚未停止，请稍后重试。");
   }
@@ -90,21 +99,31 @@ export async function background(item, action) {
       throw new Error("端口被占用或实例不健康，拒绝操作。");
     }
     if (action === "stop") return current.pid ? stop(current.pid) : printServer(current);
-    if (action === "start" && current.pid) return printServer(current);
+    if ((action === "start" || action === "relaunch") && current.pid) return printServer(current);
     if (env.FORGE_SQLITE_PATH) mkdirSync(resolve(env.FORGE_SQLITE_PATH, ".."), { recursive: true });
     if (action === "dev") {
       if (current.pid) await stop(current.pid);
       return withPnpm(pnpm => pnpm(["--filter", "@forge/forge", "dev"], { env }));
     }
     if (current.pid) await requireIdle(current.pid);
-    const revision = read("git", "rev-parse", "--short=10", "HEAD") +
-      (read("git", "status", "--porcelain") ? "-dirty" : "");
-    withPnpm(pnpm => pnpm(["--filter", "@forge/forge...", "build"]));
+    let revision = options.revision;
+    if (action === "relaunch") {
+      if (!existsSync(join(app, "dist/index.js"))) {
+        throw new Error("缺少已构建产物 dist/index.js，无法免重建恢复实例。");
+      }
+      if (revision && !/^[a-f0-9]+(?:-dirty)?$/.test(revision)) revision = undefined;
+    } else {
+      revision = read("git", "rev-parse", "--short=10", "HEAD") +
+        (read("git", "status", "--porcelain") ? "-dirty" : "");
+      withPnpm(pnpm => pnpm(["--filter", "@forge/forge...", "build"]));
+    }
     if (current.pid) await stop(current.pid);
     if (listener()) throw new Error("端口已被占用。");
     mkdirSync(resolve(log, ".."), { recursive: true, mode: 0o700 });
+    const logOffset = existsSync(log) ? statSync(log).size : 0;
     const fd = openSync(log, "a", 0o600);
-    const child = spawn(process.execPath, ["dist/index.js", "--forge-revision=" + revision, "--forge-instance=" + item.id], {
+    const args = ["dist/index.js", ...(revision ? ["--forge-revision=" + revision] : []), "--forge-instance=" + item.id];
+    const child = spawn(process.execPath, args, {
       cwd: app, env, detached: true, stdio: ["ignore", fd, fd]
     });
     closeSync(fd);
@@ -114,7 +133,13 @@ export async function background(item, action) {
       const info = await inspect();
       if (info.pid === child.pid && info.status === "healthy") return printServer(info);
     }
-    throw new Error("启动未确认，请查看 ./forge.sh logs 和 ./forge.sh status。");
+    const tail = readNewLogTail(log, logOffset);
+    const detail = child.exitCode !== null
+      ? "进程启动后异常退出（exit " + child.exitCode + "）"
+      : child.signalCode
+        ? "进程启动后收到信号退出（" + child.signalCode + "）"
+        : "启动未确认，请查看 ./forge.sh logs " + item.id + " 和 ./forge.sh status。";
+    throw new Error(tail ? detail + "\n" + tail : detail);
   }
 
   if (action === "isStopped") return !listener();
