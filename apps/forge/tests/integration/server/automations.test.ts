@@ -122,4 +122,51 @@ describe("project automations", () => {
     await send({ op: "enable", id, enabled: true });
     expect(repo.due("9999")).toHaveLength(1);
   });
+
+  it("supports any read-only capable Local CLI and rejects presets without read-only support", async () => {
+    const repo = createSqliteAutomationRepository();
+    const calls: Array<{ presetId: string; permissionMode?: string; extraArgs?: string }> = [];
+    const app = createApp({
+      enableCronScheduler: false,
+      automationRepository: repo,
+      localCliExecutor: async input => {
+        calls.push({ presetId: input.presetId, permissionMode: input.permissionMode, extraArgs: input.extraArgs });
+        return {
+          stdout: JSON.stringify({ summary: "OK", findings: [] }),
+          stderr: "", exitCode: 0, durationMs: 0, command: "", args: [], trace: [], sessionId: null
+        };
+      }
+    });
+    const post = (path: string, data: unknown) => app.request(path, { method: "POST", body: JSON.stringify(data) });
+    const project = await (await post("/api/projects", {
+      name: "TEST-测试项目", defaultExecutorType: "local-cli", defaultLocalCliPreset: "trae", workspacePath: "/tmp"
+    })).json();
+    const path = "/api/projects/" + project.id + "/automations";
+
+    const unsupported = await post(path, {
+      op: "save",
+      config: { ...config, executorType: "local-cli", localCliPreset: "agy" }
+    });
+    expect(unsupported.status).toBe(400);
+    expect(await unsupported.json()).toEqual({ error: "Choose a Local CLI with read-only support and a project workspace" });
+
+    const created = await post(path, {
+      op: "save",
+      config: { ...config, executorType: "local-cli", localCliPreset: "trae" }
+    });
+    expect(created.status).toBe(200);
+    const { id } = await created.json();
+    await post(path, { op: "run", id });
+    await vi.waitFor(() => expect(repo.history(id)[0]?.status).toBe("succeeded"));
+    expect(calls[0]).toEqual({ presetId: "trae", permissionMode: "default", extraArgs: "--sandbox read-only" });
+
+    const updated = await post(path, {
+      op: "save", id, authorize: "/tmp",
+      config: { ...config, mode: "execute", executorType: "local-cli", localCliPreset: "trae" }
+    });
+    expect(updated.status).toBe(200);
+    await post(path, { op: "run", id });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]).toEqual({ presetId: "trae", permissionMode: "auto-approve", extraArgs: undefined });
+  });
 });

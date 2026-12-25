@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { getLocalCliPreset } from "@forge/core";
 import {
   changeAutomation, listAutomations, type AutomationCommand, type AutomationConfig,
   type AutomationEntry, type Project
@@ -132,11 +133,11 @@ export function Automations({ project, locale, models, templates, version }: Pro
                 executorType: model?.executorType, localCliPreset: model?.localCliPreset });
             }}>
               <option value="">{zh ? "项目默认" : "Project default"}</option>
-              {models.filter(m => m.executorType === "model-api" || ["claude", "codex"].includes(m.localCliPreset ?? ""))
+              {models.filter(m => m.executorType === "model-api" || Boolean(getLocalCliPreset(m.localCliPreset)?.readOnlyArgs))
                 .map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
             </ForgeSelect>
           </label>
-          <small>{cli ? (zh ? "支持 Codex 和 Claude Code，工具和联网能力取决于本机配置。" : "Codex and Claude Code use available local tools and network access.")
+          <small>{cli ? (zh ? "支持具备只读能力的本地 CLI，工具和联网能力取决于本机配置。" : "Supports read-only capable Local CLIs; available tools and network access depend on your local setup.")
             : (zh ? "模型 API 仅处理文本，无法读取工作区或实时检索。" : "Model API is text-only, without workspace or live search.")}</small>
           <label>{zh ? "决策权限" : "Permissions"}
             <ForgeSelect value={draft.mode} onChange={e => {
@@ -151,7 +152,9 @@ export function Automations({ project, locale, models, templates, version }: Pro
             {selectedModel?.executorType !== "local-cli" || !project.workspacePath
               ? (zh ? "请指定本地 CLI 模型并绑定项目目录。" : "Select a local CLI and bind a workspace.")
               : <label><ForgeCheckbox checked={authorized} onChange={e => authorize(e.target.checked)} />
-                {zh ? "允许定时修改项目文件，Codex 还可在工作区运行命令" : "Allow scheduled file edits and, with Codex, workspace commands"} · {project.workspacePath}</label>}
+                {selectedModel.localCliPreset === "claude"
+                  ? (zh ? "允许定时修改项目文件" : "Allow scheduled file edits")
+                  : (zh ? "允许定时修改项目文件并在工作区运行命令" : "Allow scheduled file edits and workspace commands")} · {project.workspacePath}</label>}
           </ForgeAlert>}
           <label>{zh ? "提醒策略" : "Notify me"}
             <ForgeSelect value={draft.notify} onChange={e => edit({ ...draft, notify: e.target.value as AutomationConfig["notify"] })}>

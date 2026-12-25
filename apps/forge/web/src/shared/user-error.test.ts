@@ -8,6 +8,8 @@ describe("userError", () => {
     ['Conflicting local changes: "src/界面.tsx"', "src/界面.tsx", "src/界面.tsx"],
     ["Run again to verify this version.", "验证后再应用", "before applying"],
     ["Image input requires Codex CLI, Claude Code or a vision-capable API model.", "图片已保存", "saved image"],
+    ["Choose a Local CLI with read-only support and a project workspace", "支持只读的本地 CLI", "read-only support"],
+    ["Select a Local CLI with read-only support or a Model API.", "支持只读的本地 CLI 或模型 API", "read-only support or a Model API"],
     ["Failed to fetch", "确认操作结果", "confirm the result"],
     ["Project already exists: TEST-测试项目", "换一个名称", "different Project name"],
     ["Task not found", "刷新任务列表", "Refresh the Task list"],

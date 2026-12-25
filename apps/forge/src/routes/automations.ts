@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getLocalCliPreset, localCliPresetIds } from "@forge/core";
 import type { Hono } from "hono";
 import { z } from "zod";
 import type { Services } from "../server/services.js";
@@ -11,7 +12,7 @@ const command = z.discriminatedUnion("op", [
     op: z.literal("save"), id: id.optional(), authorize: id.optional(),
     config: z.object({
       executorType: z.enum(["local-cli", "model-api"]).optional(),
-      localCliPreset: z.enum(["claude", "codex"]).nullable().optional(),
+      localCliPreset: z.enum(localCliPresetIds).nullable().optional(),
       name: id.max(120), goal: id.max(12000), intervalMinutes: z.number().int().min(5).max(525600),
       modelConfigId: id.nullable(), mode: z.enum(["report", "review", "execute"]),
       notify: z.enum(["always", "changes", "never"])
@@ -69,8 +70,8 @@ export function registerAutomationRoutes(api: Hono, services: Services & Executo
         }
         const preset = model ? model.localCliPreset : config.localCliPreset ?? project.defaultLocalCliPreset ?? settings.defaultLocalCliPreset;
         if ((kind ?? project.defaultExecutorType) === "local-cli" &&
-            (!project.workspacePath || !["codex", "claude"].includes(preset ?? ""))) {
-          return c.json({ error: "Choose Codex or Claude Code and a project workspace" }, 400);
+            (!project.workspacePath || !getLocalCliPreset(preset)?.readOnlyArgs)) {
+          return c.json({ error: "Choose a Local CLI with read-only support and a project workspace" }, 400);
         }
         automations.save({ id: lock, projectId,
           config: config.mode === "execute" ? { ...config, authorizedWorkspace: project.workspacePath! } : config,

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getLocalCliPreset } from "@forge/core";
 import { generateText } from "ai";
 import { z } from "zod";
 import type { Automation, AutomationRun } from "@forge/db";
@@ -62,20 +63,25 @@ export function createAutomations(services: Services & ExecutorResolver) {
       let output: string;
       const presetId = executor.localCliPreset;
       if (executor.executorType === "local-cli") {
-        if (!project.workspacePath || (presetId !== "codex" && presetId !== "claude")) {
-          throw new Error("Select a workspace and Codex or Claude Code.");
+        const preset = getLocalCliPreset(presetId);
+        if (!project.workspacePath || !preset?.readOnlyArgs) {
+          throw new Error("Select a workspace and a Local CLI with read-only support.");
         }
-        const readArgs = presetId === "claude" ? readOnlyArgs(presetId) + ",WebSearch,WebFetch"
-          : readOnlyArgs(presetId) + " -c web_search=live";
-        const writeArgs = presetId === "claude"
+        const readArgs = preset.id === "claude" ? readOnlyArgs(preset.id) + ",WebSearch,WebFetch"
+          : preset.id === "codex" ? readOnlyArgs(preset.id) + " -c web_search=live"
+          : readOnlyArgs(preset.id);
+        const writeArgs = preset.id === "claude"
           ? "--permission-mode acceptEdits --tools Read,Grep,Glob,Edit,Write,WebSearch,WebFetch"
-          : "--sandbox workspace-write -c web_search=live";
+          : preset.id === "codex" ? "--sandbox workspace-write -c web_search=live"
+          : effective.localCliExtraArgs || undefined;
+        const permissionMode = write && preset.id !== "claude" && preset.id !== "codex" && preset.supportsAutoApprove
+          ? "auto-approve" : "default";
         failure = "Local CLI failed. Check login, tools and workspace access.";
         output = (await runLocalCliPrompt({
-          presetId, cwd: project.workspacePath, prompt, streamJson: true,
+          presetId: preset.id, cwd: project.workspacePath, prompt, streamJson: true,
           model: effective.localCliModel || undefined,
           commandOverride: effective.localCliCommandOverride || undefined,
-          permissionMode: "default",
+          permissionMode,
           extraArgs: write ? writeArgs : readArgs, timeoutMs: 600000
         })).stdout;
       } else {

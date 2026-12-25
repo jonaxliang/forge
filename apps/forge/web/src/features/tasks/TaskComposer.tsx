@@ -209,9 +209,16 @@ export function TaskComposer({
   const needsDirectory = usesCli || (!readOnly && Boolean(verifyCommandInput.trim()));
   const useWorktree = needsDirectory && (isolated || collaborationMode === "development") && Boolean(gitStatus?.isGitRepo);
   const invalidPair = strategy === "pair" && selectedModels.length !== 2;
+  const readOnlyChoices = modelChoices.filter(choice => choice.ready &&
+    (choice.executorType === "model-api" || Boolean(getLocalCliPreset(choice.localCliPreset)?.readOnlyArgs)));
+  const readOnlyExamples = Array.from(new Set(readOnlyChoices.map(choice => choice.label)))
+    .slice(0, 2)
+    .join(isZh ? "、" : " or ");
   const teamError = readOnly && selectedModels.some(model => model.executorType === "local-cli" &&
     !getLocalCliPreset(model.localCliPreset)?.readOnlyArgs)
-    ? isZh ? "请选择支持只读的执行器，例如 Codex。实施前可切换模型。" : "Select a read-only capable agent such as Codex. Switch agents before implementation."
+    ? readOnlyExamples
+      ? isZh ? `请选择支持只读的执行器（当前可用：${readOnlyExamples}）。实施前可切换模型。` : `Select a read-only capable agent (available: ${readOnlyExamples}). Switch agents before implementation.`
+      : isZh ? "请选择支持只读的本机 CLI 或模型 API。实施前可切换模型。" : "Select a Local CLI with read-only support or a Model API. Switch agents before implementation."
     : collaborationMode === "development" && !useWorktree
     ? isZh ? "并行开发需要 Git 工作树和快速执行策略" : "Parallel development requires a Git worktree and Quick strategy"
     : members && (members.length !== selectedModels.length ||

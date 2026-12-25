@@ -442,6 +442,124 @@ describe("P0 & P2 Web UI components", () => {
     expect(emptyHtml).not.toContain("codex-model-pills");
     expect(emptyHtml).not.toContain("Codex CLI");
 
+    const readOnlyWithInstalledHtml = renderToStaticMarkup(
+      <TaskModeWorkspace
+        executionSettings={null}
+        localClis={[
+          {
+            binary: "agy",
+            description: "Antigravity CLI",
+            docsHint: "agy -p",
+            id: "agy",
+            installed: true,
+            name: "Antigravity CLI",
+            resolvedPath: "/mock/agy",
+            supportsAutoApprove: true,
+            supportsModelFlag: true,
+            version: "1.0"
+          },
+          {
+            binary: "claude",
+            description: "Claude Code CLI",
+            docsHint: "claude -p",
+            id: "claude",
+            installed: true,
+            name: "Claude Code",
+            resolvedPath: "/mock/claude",
+            supportsAutoApprove: true,
+            supportsModelFlag: true,
+            version: "2.1"
+          },
+          {
+            binary: "traecli",
+            description: "TRAE CLI",
+            docsHint: "traecli exec",
+            id: "trae",
+            installed: true,
+            name: "TRAE CLI",
+            resolvedPath: "/mock/traecli",
+            supportsAutoApprove: true,
+            supportsModelFlag: true,
+            version: "1.0"
+          }
+        ]}
+        locale="zh"
+        onCreateProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onTaskCreated={vi.fn()}
+        onTaskDeleted={vi.fn()}
+        onTaskUpdated={vi.fn()}
+        onWorkflowRunsUpdated={vi.fn()}
+        project={{
+          artifactStorageMode: "local-only",
+          autonomyMode: "auto",
+          createdAt: "2026-12-16T00:00:00.000Z",
+          dbStrategy: "sqlite",
+          defaultExecutorType: "local-cli",
+          defaultLocalCliPreset: "agy",
+          id: "proj_ro_1",
+          name: "Demo",
+          taskDefaults: {
+            strategy: "analysis", isolated: true, commands: "",
+            models: ["local-cli:agy"], mode: "single"
+          },
+          updatedAt: "2026-12-16T00:00:00.000Z",
+          workspacePath: "/tmp/demo"
+        }}
+        tasks={[]}
+        workflowRunsByTaskId={{}}
+      />
+    );
+    expect(readOnlyWithInstalledHtml).toContain("请选择支持只读的执行器（当前可用：Claude Code、TRAE CLI）。实施前可切换模型。");
+    expect(readOnlyWithInstalledHtml).not.toContain("Codex");
+
+    const readOnlyWithoutInstalledHtml = renderToStaticMarkup(
+      <TaskModeWorkspace
+        executionSettings={null}
+        localClis={[
+          {
+            binary: "agy",
+            description: "Antigravity CLI",
+            docsHint: "agy -p",
+            id: "agy",
+            installed: true,
+            name: "Antigravity CLI",
+            resolvedPath: "/mock/agy",
+            supportsAutoApprove: true,
+            supportsModelFlag: true,
+            version: "1.0"
+          }
+        ]}
+        locale="zh"
+        onCreateProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onTaskCreated={vi.fn()}
+        onTaskDeleted={vi.fn()}
+        onTaskUpdated={vi.fn()}
+        onWorkflowRunsUpdated={vi.fn()}
+        project={{
+          artifactStorageMode: "local-only",
+          autonomyMode: "auto",
+          createdAt: "2026-12-16T00:00:00.000Z",
+          dbStrategy: "sqlite",
+          defaultExecutorType: "local-cli",
+          defaultLocalCliPreset: "agy",
+          id: "proj_ro_2",
+          name: "Demo",
+          taskDefaults: {
+            strategy: "analysis", isolated: true, commands: "",
+            models: ["local-cli:agy"], mode: "single"
+          },
+          updatedAt: "2026-12-16T00:00:00.000Z",
+          workspacePath: "/tmp/demo"
+        }}
+        tasks={[]}
+        workflowRunsByTaskId={{}}
+      />
+    );
+    expect(readOnlyWithoutInstalledHtml).toContain("请选择支持只读的本机 CLI 或模型 API。实施前可切换模型。");
+    expect(readOnlyWithoutInstalledHtml).not.toContain("Codex");
+
     const threadHtml = renderToStaticMarkup(
       <TaskModeWorkspace
         executionSettings={null}

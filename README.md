@@ -287,7 +287,7 @@ models. Use **Recheck** to compare findings with the current workspace. Model re
 acceptance. Check the evidence before accepting.
 
 Antigravity CLI (agy) supports streamed results and named session resumption on eligible quick follow-ups.
-Its plan mode can write files, so use a read-only capable CLI such as Codex for inspections.
+Its plan mode can write files, so use a read-only capable CLI or Model API for inspections.
 
 ## Task images
 
@@ -304,10 +304,10 @@ missed intervals into one run and prevents overlapping runs of the same automati
 
 The default read-only mode saves proposals in run history. Dismiss a proposal
 or turn it into a Task or a Requirement with a workflow template. Report mode
-skips decisions. Model API runs are text-only. File access and live research
-require a workspace and a capable Codex or Claude Code installation. Scheduled
-edits require explicit authorization. Interrupted writes pause the schedule.
-Check the workspace before resuming.
+skips decisions. Model API runs are text-only. Workspace access and live
+research require a workspace and a read-only capable Local CLI installation.
+Scheduled edits require explicit authorization. Interrupted writes pause the
+schedule. Check the workspace before resuming.
 
 For Feishu alerts, subscribe to Automation notification under Settings →
 Project automation. Reports may include project content. Deleting an automation
