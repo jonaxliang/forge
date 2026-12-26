@@ -134,7 +134,7 @@ export function TaskReview({
   const [patch, setPatch] = useState<TaskWorkspaceResult>();
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<{
-    action: "fork" | "restore" | "discard" | "apply" | "resume";
+    action: "fork" | "restore" | "discard" | "resume";
     commit?: string;
   }>();
   const [goal, setGoal] = useState("");
@@ -204,7 +204,7 @@ export function TaskReview({
     }
   }
 
-  async function syncAndResolveWithAi() {
+  async function syncAndResolveWithAi(applyAfterCleanRebase = false) {
     setBusy(true);
     setError("");
     try {
@@ -234,9 +234,35 @@ export function TaskReview({
         );
         return;
       }
+      if (applyAfterCleanRebase) {
+        const applied = await taskWorkspaceAction(task.id, "apply", result.revision);
+        setPatch(undefined);
+        onUpdate(applied.task);
+        return;
+      }
       setPatch(result.diff !== undefined ? result : undefined);
     } catch (e) {
       setError(userError(e, isZh ? "zh" : "en"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyDirectly() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await taskWorkspaceAction(task.id, "apply");
+      setPatch(undefined);
+      onUpdate(result.task);
+    } catch (e) {
+      const rawMessage = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+      const text = userError(e, isZh ? "zh" : "en");
+      if (/冲突|conflict/i.test(rawMessage) || /冲突|conflict/i.test(text)) {
+        await syncAndResolveWithAi(true);
+        return;
+      }
+      setError(text);
     } finally {
       setBusy(false);
     }
@@ -459,13 +485,12 @@ export function TaskReview({
               </ForgeButton>
             ) : null}
             {showWorktreeActions &&
-            patch &&
             !ws?.applied &&
-            canApply &&
-            patch.diff ? (
+            canApply ? (
               <ForgeButton
-                disabled={busy || patch.truncated}
-                data-forge-hint={taskHints.apply} onClick={() => setConfirmation({ action: "apply" })}
+                disabled={busy}
+                data-forge-hint={taskHints.apply}
+                onClick={() => void applyDirectly()}
                 size="sm"
                 variant={task.status === "pending_acceptance" ? "secondary" : "ember"}
               >
@@ -756,11 +781,7 @@ export function TaskReview({
                   {patch.summary || zh("没有变更", "No changes")}
                   {"\n"}
                   {patch.diff}
-                  {patch.truncated &&
-                    zh(
-                      "差异过大，请在工作树中检查",
-                      "Diff truncated. Inspect the worktree."
-                    )}
+                  {patch.truncated && `\n${taskViews.incompleteDiff}`}
                 </pre>
               ) : null}
             </>
@@ -796,8 +817,7 @@ export function TaskReview({
     resume: taskViews.resumeStep,
     fork: zh("从这里新建任务", "Start a new task here"),
     restore: zh("恢复", "Restore"),
-    discard: zh("删除独立目录", "Delete isolated directory"),
-    apply: zh("应用到项目", "Apply to project")
+    discard: zh("删除独立目录", "Delete isolated directory")
   }[action];
   const cancel = () => setConfirmation(undefined);
   const confirm = () => {
@@ -860,10 +880,6 @@ export function TaskReview({
             discard: zh(
               "将删除独立目录及其中的全部文件，包括 Git 忽略的文件。此操作无法撤销。继续？",
               "Remove the isolated worktree including ignored files? This cannot be undone."
-            ),
-            apply: zh(
-              "将已查看的补丁应用到项目工作目录，不自动提交。继续？",
-              "Apply this patch to the project without committing?"
             )
           }[action]}
         </ForgeDialog>,

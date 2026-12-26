@@ -57,7 +57,7 @@ test("project inspection carries selected findings and decisions through impleme
   assert.deepEqual(errors, []);
 });
 
-test("isolated task completion applies only reviewed changes and keeps partial success visible", async t => {
+test("isolated task completion auto-applies in one click, handles large diffs, conflicts, and partial success", async t => {
   const { context, project, open, errors } = await setupWorkspace(t);
   const response = await context.request.post("/api/tasks", {
     data: { projectId: project.id, title: "Update files", body: "Edit", executorType: "model-api" }
@@ -67,68 +67,69 @@ test("isolated task completion applies only reviewed changes and keeps partial s
   task.execution = { strategy: "quick", isolated: true, pending: [], verifiedTree: "tree",
     workspace: { root: "/tmp/project", path: "/tmp/isolated", base: "abcdef123" } };
   const calls = [];
+  let applyAttempt = 0;
   await context.route("**/api/tasks", route => route.fulfill({ json: { tasks: [task] } }));
   await context.route("**/api/tasks/*/workspace", route => {
     const { action, revision } = route.request().postDataJSON();
     calls.push([action, revision]);
     if (action === "apply") {
-      if (calls.length === 2) return route.fulfill({ status: 409, json: { error: "Apply failed" } });
+      applyAttempt += 1;
+      if (applyAttempt === 1) return route.fulfill({ status: 409, json: { error: "Apply failed" } });
+      if (applyAttempt === 2) return route.fulfill({ status: 409, json: { error: 'Conflicting local changes: "a.ts"' } });
       task.execution.workspace.applied = true;
       task.updatedAt = new Date().toISOString();
     }
-    return route.fulfill({ json: { task, revision: "reviewed", diff: "+change", truncated: calls.length === 1 && !checkedTruncation } });
+    if (action === "rebase") {
+      return route.fulfill({ json: { task, revision: "rebased-rev", diff: "+rebased", truncated: true, conflicts: [] } });
+    }
+    return route.fulfill({ json: { task, revision: "reviewed", diff: "+change", truncated: true } });
   });
   await context.route("**/api/tasks/*/acceptance", route => {
     calls.push(["complete"]);
-    if (calls.length === 5) return route.fulfill({ status: 409, json: { error: "Completion failed" } });
+    if (calls.filter(c => c[0] === "complete").length === 1) {
+      return route.fulfill({ status: 409, json: { error: "Completion failed" } });
+    }
     return route.fulfill({ json: { task: { ...task, status: "completed", updatedAt: new Date().toISOString() } } });
   });
   const page = await open("/tasks", 1400);
   const button = name => page.getByRole("button", { name, exact: true });
-  await button("Mark complete only").waitFor();
   await page.getByText("Not applied to project", { exact: true }).waitFor();
-  let checkedTruncation = false;
   const primary = page.locator(".codex-thread-header .codex-header-primary-btn");
   assert.equal(await primary.innerText(), "Apply to project and complete");
+  assert.equal(await button("Mark complete only").count(), 0);
   await assertStableHover(primary);
-  for (const [control, hint] of [[primary, "Review changes"], [button("Mark complete only"), "Project files stay unchanged"]]) {
-    await control.hover();
-    await page.getByRole("tooltip").filter({ hasText: hint }).waitFor();
-  }
+  await primary.hover();
+  await page.getByRole("tooltip").filter({ hasText: "Apply isolated changes directly" }).waitFor();
+
+  // First click: direct apply error (no preview dialog opens).
   await primary.click();
-  const preview = page.getByRole("dialog", { name: "Apply to project and complete" });
-  await preview.waitFor();
-  assert.ok(await preview.getByRole("button", { name: "Apply and complete" }).isDisabled());
-  await page.keyboard.press("Escape");
-  await preview.waitFor({ state: "hidden" });
-  assert.deepEqual(calls, [["diff", undefined]]);
-  checkedTruncation = true;
-  calls.length = 0;
-  for (const width of [1400, 320]) {
-    await page.setViewportSize({ width, height: 850 });
-    for (const control of [primary, button("Mark complete only")]) {
-      const box = await control.boundingBox();
-      assert.ok(box.x >= 0 && box.x + box.width <= width);
-    }
-    await primary.click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByText("+change").waitFor();
-    await dialog.getByRole("button", { name: "Apply and complete" }).click();
-    if (width === 1400) {
-      await page.getByText("Apply failed").waitFor();
-      assert.deepEqual(calls, [["diff", undefined], ["apply", "reviewed"]]);
-    }
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-  }
+  await page.getByText("Apply failed").waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.deepEqual(calls, [["apply", undefined]]);
+
+  // Second click at 320px: conflict auto-rebases and retries apply (even with truncated: true), then shows partial success if completion fails.
+  await page.setViewportSize({ width: 320, height: 850 });
+  const box = await primary.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 320);
+  await primary.click();
   await page.getByText("Applied to project", { exact: true }).waitFor();
   await page.getByText("Completion failed").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+
   await button("Mark complete").click();
   await page.locator(".codex-thread-header").getByText("Completed").waitFor();
-  assert.deepEqual(calls.slice(2), [["diff", undefined], ["apply", "reviewed"], ["complete"], ["complete"]]);
+  assert.deepEqual(calls, [
+    ["apply", undefined],
+    ["apply", undefined],
+    ["rebase", undefined],
+    ["apply", "rebased-rev"],
+    ["complete"],
+    ["complete"]
+  ]);
   assert.deepEqual(errors, []);
 });
 
-test("isolated task completion can leave files untouched and apply later without accepting twice", async t => {
+test("isolated task completion can leave files untouched via more menu and apply directly later", async t => {
   const { context, project, open, errors } = await setupWorkspace(t);
   const response = await context.request.post("/api/tasks", {
     data: { projectId: project.id, title: "Apply later", body: "Edit", executorType: "model-api" }
@@ -152,21 +153,18 @@ test("isolated task completion can leave files untouched and apply later without
       task.execution.workspace.applied = true;
       task.updatedAt = new Date().toISOString();
     }
-    return route.fulfill({ json: { task, revision: "checked", diff: "+change" } });
+    return route.fulfill({ json: { task, revision: "checked", diff: "+change", truncated: true } });
   });
   await context.addInitScript(() => localStorage.setItem("forge.locale", "zh"));
   const page = await open("/tasks", 320);
   const header = page.locator(".codex-thread-header");
-  const only = header.getByRole("button", { name: "仅标记为已完成" });
-  await only.hover();
-  await page.getByRole("tooltip").filter({ hasText: "项目文件不变" }).waitFor();
+  await header.getByTestId("task-more-actions").click();
+  const only = header.getByRole("menuitem", { name: "仅标记为已完成" });
   await only.click();
   await header.getByRole("button", { name: "应用到项目", exact: true }).click();
-  await page.getByRole("dialog").getByText("+change").waitFor();
-  assert.deepEqual(calls, ["complete", "diff"]);
-  await page.getByRole("dialog").getByRole("button", { name: "应用到项目" }).click();
   await header.getByRole("button", { name: "应用到项目" }).waitFor({ state: "hidden" });
-  assert.deepEqual(calls, ["complete", "diff", "apply"]);
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.deepEqual(calls, ["complete", "apply"]);
   assert.deepEqual(errors, []);
 });
 

@@ -729,7 +729,17 @@ describe("Direct task execution", () => {
       await taskPatch(ws, "apply", patch.revision);
       expect(await readFile(join(root, "b"), "utf8")).toBe("new\n");
       expect(git("diff", "--cached")).toBe("");
-      await taskPatch(ws, "discard", patch.revision);
+
+      // Direct one-click apply works without an explicit revision even when preview diff is > 200KB (truncated).
+      const largeContent = "line-of-large-patch-data-0123456789\n".repeat(7000);
+      await writeFile(join(ws.path, "large.txt"), largeContent);
+      const largeDiff = await taskPatch(ws, "diff");
+      expect(largeDiff.truncated).toBe(true);
+      await taskPatch(ws, "apply", undefined, largeDiff.tree);
+      expect(await readFile(join(root, "large.txt"), "utf8")).toBe(largeContent);
+
+      await expect(taskPatch(ws, "discard", undefined)).rejects.toThrow("Refresh");
+      await taskPatch(ws, "discard", largeDiff.revision);
     } finally {
       await rm(ws.path, { recursive: true, force: true });
       await rm(root, { recursive: true, force: true });

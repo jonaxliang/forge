@@ -54,6 +54,8 @@ const guidance: [RegExp, string, string][] = [
     "请将项目工作目录设为 Git 仓库根目录。", "Set the Project workspace to the root of a Git repository."],
   [/^Changes updated\. Refresh the diff first\.$/,
     "文件已变化，请刷新并重新查看差异。", "Files changed. Refresh and review the diff again."],
+  [/^No unapplied changes\.$/,
+    "没有可应用的文件改动。", "No file changes to apply."],
   [/^Run again to verify this version\.$/,
     "当前版本尚未通过验证。请重新运行任务并验证后再应用。", "Run the task again to verify this version before applying it."],
   [/^(Task is already running|Already running)$/,

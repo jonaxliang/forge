@@ -10,13 +10,13 @@ type TaskThreadHeaderProps = {
   isZh: boolean;
   openTaskModelDialog: (task: Task) => void;
   handleAcceptTask: (task: Task) => Promise<void>;
-  onReviewChanges: (task: Task) => Promise<void>;
+  onApplyChanges: (task: Task) => Promise<void>;
   handleRunTask: (task: Task) => Promise<void>;
   handleDeleteTask: (task: Task) => Promise<void>;
 };
 
 export function TaskThreadHeader({
-  selectedTask, busy, isZh, openTaskModelDialog, handleAcceptTask, onReviewChanges, handleRunTask, handleDeleteTask
+  selectedTask, busy, isZh, openTaskModelDialog, handleAcceptTask, onApplyChanges, handleRunTask, handleDeleteTask
 }: TaskThreadHeaderProps) {
   const { taskHints, taskStatus, taskViews } = getMessages(isZh ? "zh" : "en");
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
@@ -100,25 +100,24 @@ export function TaskThreadHeader({
           <ForgeButton
             className="codex-header-primary-btn"
             disabled={busy}
-            aria-haspopup="dialog"
             data-forge-hint={canComplete ? taskHints.applyAndComplete : taskHints.apply}
-            onClick={() => void onReviewChanges(selectedTask)}
+            onClick={() => void onApplyChanges(selectedTask)}
             size="sm"
             variant="ember"
           >
             {canComplete ? taskViews.applyAndComplete : taskViews.applyToProject}
           </ForgeButton>
         )}
-        {canComplete ? (
+        {canComplete && !unapplied ? (
           <ForgeButton
-            className={unapplied ? undefined : "codex-header-primary-btn"}
+            className="codex-header-primary-btn"
             disabled={busy}
-            data-forge-hint={unapplied ? taskHints.completeOnly : taskHints.accept}
+            data-forge-hint={taskHints.accept}
             onClick={() => void handleAcceptTask(selectedTask)}
             size="sm"
-            variant={unapplied ? "secondary" : "ember"}
+            variant="ember"
           >
-            {unapplied ? taskViews.completeOnly : taskViews.complete}
+            {taskViews.complete}
           </ForgeButton>
         ) : selectedTask.status === "init" ? (
           <ForgeButton
@@ -149,6 +148,20 @@ export function TaskThreadHeader({
           </IconButton>
           {isMoreMenuOpen ? (
             <div className="codex-more-popover" role="menu">
+              {unapplied && canComplete ? (
+                <ForgeButton variant="custom"
+                  data-forge-hint={taskHints.completeOnly}
+                  disabled={busy}
+                  onClick={() => {
+                    setIsMoreMenuOpen(false);
+                    void handleAcceptTask(selectedTask);
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  {taskViews.completeOnly}
+                </ForgeButton>
+              ) : null}
               <ForgeButton variant="custom"
                 disabled={
                   selectedTask.status === "running" ||

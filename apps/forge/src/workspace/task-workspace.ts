@@ -350,7 +350,9 @@ export async function taskPatch(ws: Workspace, action: "diff" | "apply" | "disca
     const digest = createHash("sha256").update(patch).digest("hex");
     diagnostic("git.patch", { action, digest: digest.slice(0, 12), bytes: patch.length, tree: tree.slice(0, 12) });
     if (action !== "diff") {
-      if (revision !== digest) throw new Error("Changes updated. Refresh the diff first.");
+      if (action === "discard" ? revision !== digest : revision !== undefined && revision !== digest) {
+        throw new Error("Changes updated. Refresh the diff first.");
+      }
       if (action === "discard") {
         await git(ws.root, ["worktree", "remove", "--force", ws.path]);
         diagnostic("worktree.discarded");

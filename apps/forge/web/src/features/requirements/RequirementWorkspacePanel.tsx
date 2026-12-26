@@ -25,7 +25,7 @@ export function RequirementWorkspacePanel({
 }: RequirementWorkspacePanelProps) {
   const [busy, setBusy] = useState(false);
   const [patch, setPatch] = useState<RequirementWorkspaceResult | null>(null);
-  const [dialogMode, setDialogMode] = useState<"diff" | "apply" | "discard" | null>(null);
+  const [dialogMode, setDialogMode] = useState<"diff" | "discard" | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "success" | "danger"; text: string } | null>(null);
 
   const ws = requirement.workspace;
@@ -42,14 +42,14 @@ export function RequirementWorkspacePanel({
     linkedTasks.length > 0 &&
     linkedTasks.every((task) => task.status === "pending_acceptance" || task.status === "completed");
 
-  async function runAction(action: "diff" | "apply" | "discard" | "verify" | "rebase", nextDialog?: "diff" | "apply" | "discard") {
+  async function runAction(action: "diff" | "apply" | "discard" | "verify" | "rebase", nextDialog?: "diff" | "discard") {
     setBusy(true);
     setNotice(null);
     try {
       const result = await requirementWorkspaceAction(
         requirement.id,
         action,
-        action === "apply" || action === "discard" ? patch?.revision : undefined
+        action === "discard" ? patch?.revision : undefined
       );
       onUpdated(result.requirement);
       if (action === "diff") {
@@ -82,7 +82,35 @@ export function RequirementWorkspacePanel({
         setPatch(null);
       }
     } catch (error) {
-      setNotice({ tone: "danger", text: userError(error, t.locale) });
+      const rawMessage = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+      const text = userError(error, t.locale);
+      if (action === "apply" && (/冲突|conflict/i.test(rawMessage) || /冲突|conflict/i.test(text))) {
+        try {
+          const rebased = await requirementWorkspaceAction(requirement.id, "rebase");
+          onUpdated(rebased.requirement);
+          setPatch(rebased.diff !== undefined ? rebased : null);
+          if (rebased.conflicts?.length) {
+            setNotice({
+              tone: "danger",
+              text: t.taskViews.rebaseConflicts(rebased.conflicts.join(", "))
+            });
+            return;
+          }
+          if (rebased.results?.some((item) => !item.passed)) {
+            setNotice({ tone: "danger", text: t.taskViews.failedChecks });
+            return;
+          }
+          const applied = await requirementWorkspaceAction(requirement.id, "apply", rebased.revision);
+          onUpdated(applied.requirement);
+          setDialogMode(null);
+          setPatch(null);
+          setNotice({ tone: "success", text: t.taskViews.applied });
+        } catch (rebaseError) {
+          setNotice({ tone: "danger", text: userError(rebaseError, t.locale) });
+        }
+        return;
+      }
+      setNotice({ tone: "danger", text });
     } finally {
       setBusy(false);
     }
@@ -135,7 +163,7 @@ export function RequirementWorkspacePanel({
           {!ws.applied && allTasksFinished && ws.verifiedTree ? (
             <ForgeButton
               disabled={busy}
-              onClick={() => void runAction("diff", "apply")}
+              onClick={() => void runAction("apply")}
               size="sm"
               type="button"
               variant="ember"
@@ -174,16 +202,6 @@ export function RequirementWorkspacePanel({
               <ForgeButton onClick={() => setDialogMode(null)} type="button">
                 {t.workbench.close}
               </ForgeButton>
-              {dialogMode === "apply" && patch.diff && !patch.truncated ? (
-                <ForgeButton
-                  disabled={busy}
-                  onClick={() => void runAction("apply")}
-                  type="button"
-                  variant="ember"
-                >
-                  {t.taskViews.applyToProject}
-                </ForgeButton>
-              ) : null}
               {dialogMode === "discard" ? (
                 <ForgeButton
                   disabled={busy}
@@ -200,11 +218,9 @@ export function RequirementWorkspacePanel({
           open
           size="lg"
           title={
-            dialogMode === "apply"
-              ? t.taskViews.applyToProject
-              : dialogMode === "discard"
-                ? zh("删除独立目录", "Delete isolated directory")
-                : zh("需求文件改动", "Requirement file changes")
+            dialogMode === "discard"
+              ? zh("删除独立目录", "Delete isolated directory")
+              : zh("需求文件改动", "Requirement file changes")
           }
         >
           <div className="acceptance-changes">

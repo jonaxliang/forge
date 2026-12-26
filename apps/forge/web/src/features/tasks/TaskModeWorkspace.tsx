@@ -148,11 +148,7 @@ export function TaskModeWorkspace({
 
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState<TaskNotice>(null);
-  const [review, setReview] = useState<
-    | (AcceptanceReview & { id: string; refreshed: boolean })
-    | { action: "apply"; id: string; revision: string; diff: string; summary?: string; truncated?: boolean; complete: boolean; conflictError?: string }
-    | null
-  >(null);
+  const [review, setReview] = useState<(AcceptanceReview & { id: string; refreshed: boolean }) | null>(null);
   const labels = getMessages(locale).taskViews;
 
   // Workspace directory, Files & Git Changes state
@@ -518,63 +514,54 @@ export function TaskModeWorkspace({
     }
   }
 
-  async function reviewChanges(task: Task) {
+  async function finishAppliedTask(appliedTask: Task, complete: boolean) {
+    onTaskUpdated(appliedTask);
+    if (project) refreshGitStatus(project.id);
+    if (!appliedTask.execution?.workspace?.applied) return;
+    if (complete) await handleAcceptTask(appliedTask);
+    else setNotice({ tone: "success", text: labels.applied });
+  }
+
+  async function applyTaskChanges(task: Task) {
+    const complete = task.status === "pending_acceptance";
     setTaskBusy(task.id, true);
     setNotice(null);
     try {
-      const { revision, summary, diff, truncated } = await taskWorkspaceAction(task.id, "diff");
-      const complete = task.status === "pending_acceptance";
-      if (!diff || !revision) {
+      const result = await taskWorkspaceAction(task.id, "apply");
+      await finishAppliedTask(result.task, complete);
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+      const text = userError(error, locale);
+      if (/^No unapplied changes\.$/i.test(rawMessage.trim())) {
         setNotice({ tone: "info", text: complete ? labels.noApplicableChanges : labels.noChanges });
         return;
       }
-      setReview({ action: "apply", id: task.id, revision, summary, diff, truncated, complete });
-    } catch (error) {
-      setNotice({ tone: "danger", text: userError(error, locale) });
-    } finally {
-      setTaskBusy(task.id, false);
-    }
-  }
-
-  async function rebaseFromApplyDialog(task: Task, current: Extract<NonNullable<typeof review>, { action: "apply" }>) {
-    setTaskBusy(task.id, true);
-    setNotice(null);
-    try {
-      const result = await taskWorkspaceAction(task.id, "rebase");
-      onTaskUpdated(result.task);
-      if (result.conflicts?.length) {
-        const files = result.conflicts.join(", ");
-        setReview(null);
-        await handleRunTask(
-          result.task,
-          isZh
-            ? `已将项目目录最新改动同步到独立工作树，以下文件存在 Git 合并冲突标记（<<<<<<< / ======= / >>>>>>>）：${files}。请保留双方有效改动解决冲突，并运行验证命令确认通过。`
-            : `Synced latest project changes into the isolated worktree. Resolve Git conflict markers (<<<<<<< / ======= / >>>>>>>) in ${files} while preserving both sides' intended changes, then run checks to verify.`
-        );
+      if (/冲突|conflict/i.test(rawMessage) || /冲突|conflict/i.test(text)) {
+        try {
+          const rebased = await taskWorkspaceAction(task.id, "rebase");
+          onTaskUpdated(rebased.task);
+          if (rebased.conflicts?.length) {
+            const files = rebased.conflicts.join(", ");
+            await handleRunTask(
+              rebased.task,
+              isZh
+                ? `已将项目目录最新改动同步到独立工作树，以下文件存在 Git 合并冲突标记（<<<<<<< / ======= / >>>>>>>）：${files}。请保留双方有效改动解决冲突，并运行验证命令确认通过。`
+                : `Synced latest project changes into the isolated worktree. Resolve Git conflict markers (<<<<<<< / ======= / >>>>>>>) in ${files} while preserving both sides' intended changes, then run checks to verify.`
+            );
+            return;
+          }
+          if (rebased.results?.some(r => !r.passed)) {
+            setNotice({ tone: "danger", text: labels.failedChecks });
+            return;
+          }
+          const applied = await taskWorkspaceAction(task.id, "apply", rebased.revision);
+          await finishAppliedTask(applied.task, complete);
+        } catch (rebaseError) {
+          setNotice({ tone: "danger", text: userError(rebaseError, locale) });
+        }
         return;
       }
-      if (result.results?.some(r => !r.passed)) {
-        setReview(null);
-        setNotice({ tone: "danger", text: labels.failedChecks });
-        return;
-      }
-      if (result.diff && result.revision) {
-        setReview({
-          action: "apply",
-          id: task.id,
-          revision: result.revision,
-          diff: result.diff,
-          summary: result.summary,
-          truncated: result.truncated,
-          complete: current.complete
-        });
-        setNotice({ tone: "success", text: labels.rebasedClean });
-      } else {
-        setReview(null);
-        setNotice({ tone: "info", text: labels.noChanges });
-      }
-    } catch (error) {
-      setNotice({ tone: "danger", text: userError(error, locale) });
+      setNotice({ tone: "danger", text });
     } finally {
       setTaskBusy(task.id, false);
     }
@@ -588,17 +575,6 @@ export function TaskModeWorkspace({
     }
     setTaskBusy(task.id, true);
     try {
-      if (changes.action === "apply") {
-        const result = await taskWorkspaceAction(task.id, "apply", changes.revision);
-        setReview(null);
-        onTaskUpdated(result.task);
-        if (project) refreshGitStatus(project.id);
-        if (result.task.execution?.workspace?.applied) {
-          if (changes.complete) await handleAcceptTask(result.task);
-          else setNotice({ tone: "success", text: labels.applied });
-        }
-        return;
-      }
       setReview(null);
       const result = await taskWorkspaceAction(task.id, "verify");
       onTaskUpdated(result.task);
@@ -606,13 +582,8 @@ export function TaskModeWorkspace({
         ? { tone: "success", text: labels.passedChecks }
         : { tone: "danger", text: labels.failedChecks });
     } catch (error) {
-      const text = userError(error, locale, changes.action === "apply" ? undefined : labels.failedChecks);
-      if (changes.action === "apply" && /冲突|conflict/i.test(text)) {
-        setReview({ ...changes, conflictError: text });
-      } else {
-        setReview(null);
-        setNotice({ tone: "danger", text });
-      }
+      setReview(null);
+      setNotice({ tone: "danger", text: userError(error, locale, labels.failedChecks) });
     } finally {
       setTaskBusy(task.id, false);
     }
@@ -775,7 +746,7 @@ export function TaskModeWorkspace({
                   isZh={isZh}
                   openTaskModelDialog={editor.openTaskModelDialog}
                   handleAcceptTask={handleAcceptTask}
-                  onReviewChanges={reviewChanges}
+                  onApplyChanges={applyTaskChanges}
                   handleRunTask={handleRunTask}
                   handleDeleteTask={handleDeleteTask}
                 />
@@ -797,43 +768,26 @@ export function TaskModeWorkspace({
                 ) : null}
 
                 {review?.id === selectedTask.id &&
-                  selectedTask.status === (review.action === "apply" && !review.complete ? "completed" : "pending_acceptance") && createPortal(
+                  selectedTask.status === "pending_acceptance" && createPortal(
                   <ForgeDialog key={review.revision} open size="lg"
-                    title={review.action === "apply" ? (review.complete ? labels.applyAndComplete : labels.applyToProject) : labels.changesTitle}
+                    title={labels.changesTitle}
                     eyebrow={selectedTask.title} closeLabel={labels.closeChanges}
                     onClose={() => setReview(null)}
                     footer={<>
                       <ForgeButton onClick={() => setReview(null)}>{labels.closeChanges}</ForgeButton>
-                      {review.action === "apply" && (
-                        <ForgeButton
-                          variant={review.conflictError ? "ember" : "secondary"}
-                          disabled={busyTaskIds.has(selectedTask.id)}
-                          onClick={() => void rebaseFromApplyDialog(selectedTask, review)}
-                        >
-                          {review.conflictError ? labels.rebaseResolve : labels.rebase}
-                        </ForgeButton>
-                      )}
-                      <ForgeButton variant={review.action === "apply" && review.conflictError ? "secondary" : "ember"}
-                        disabled={busyTaskIds.has(selectedTask.id) ||
-                          (review.action === "apply" && (Boolean(review.conflictError) || review.truncated ||
-                            !!selectedTask.execution?.pending.length ||
-                            !selectedTask.execution?.workspace || selectedTask.execution.workspace.applied))}
+                      <ForgeButton variant="ember"
+                        disabled={busyTaskIds.has(selectedTask.id)}
                         onClick={() => void resolveReview(selectedTask, review)}>
-                        {review.action === "apply" ? (review.complete ? labels.confirmApply : labels.applyToProject) :
-                          review.action === "manual" ? labels.manualAccept :
+                        {review.action === "manual" ? labels.manualAccept :
                           review.action === "verify" ? labels.verifyNow : labels.rerunNow}
                       </ForgeButton>
                     </>}>
                     <div className="acceptance-changes">
-                      {review.action === "apply" && review.conflictError && (
-                        <ForgeAlert tone="danger">{review.conflictError}</ForgeAlert>
-                      )}
-                      {review.action !== "apply" && review.refreshed && <p role="alert">{labels.changedAgain}</p>}
-                      <div>{review.action === "apply" ? (review.complete ? labels.applyHint : labels.applyOnlyHint) :
-                        review.action === "manual" ? labels.manualHint :
+                      {review.refreshed && <p role="alert">{labels.changedAgain}</p>}
+                      <div>{review.action === "manual" ? labels.manualHint :
                         review.action === "verify" ? labels.verifyHint : labels.rerunHint}</div>
                       {review.action === "verify" && <code>{selectedTask.verifyCommands?.join(" · ")}</code>}
-                      {review.action === "apply" ? <div>{review.summary}</div> : <strong>{review.files.join(" · ")}</strong>}
+                      <strong>{review.files.join(" · ")}</strong>
                       {review.truncated && <div>{labels.incompleteDiff}</div>}
                       {renderColorizedDiff(review.diff)}
                     </div>
