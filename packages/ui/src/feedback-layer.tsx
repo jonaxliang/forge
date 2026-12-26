@@ -16,6 +16,7 @@ export function ForgeFeedbackLayer({ messages }: { messages: Messages }) {
     const { signal } = controller;
     let anchor: HTMLElement | undefined;
     let error = false;
+    let suppressFocusHint = false;
     let timer: number | undefined;
     let description: string | null = null;
     let previousInvalid: string | null = null;
@@ -67,7 +68,7 @@ export function ForgeFeedbackLayer({ messages }: { messages: Messages }) {
       const target = event.target.closest<HTMLElement>("[data-forge-hint]");
       if (event instanceof PointerEvent && event.relatedTarget instanceof Node && target?.contains(event.relatedTarget)) return;
       const text = target?.dataset.forgeHint;
-      if (!target || !text || anchor === target || (event.type === "focusin" && !target.matches(":focus-visible"))) return;
+      if (!target || !text || anchor === target || (event.type === "focusin" && (suppressFocusHint || !target.matches(":focus-visible")))) return;
       clearTimeout(timer);
       timer = window.setTimeout(() => {
         if (target.isConnected && !error && target.getAttribute("aria-expanded") !== "true") show(target, text);
@@ -102,11 +103,19 @@ export function ForgeFeedbackLayer({ messages }: { messages: Messages }) {
     document.addEventListener("pointerout", leave, { signal });
     document.addEventListener("focusin", hint, { signal });
     document.addEventListener("focusout", hide, { signal });
-    document.addEventListener("pointerdown", hide, { signal });
+    document.addEventListener("pointerdown", () => {
+      suppressFocusHint = false;
+      hide();
+    }, { signal });
     document.addEventListener("input", hide, { signal });
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape") hide();
-    }, { signal });
+      if (event.key === "Escape") {
+        suppressFocusHint = true;
+        hide();
+      } else if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
+        suppressFocusHint = false;
+      }
+    }, { capture: true, signal });
     window.addEventListener("scroll", position, { capture: true, signal });
     window.addEventListener("resize", position, { signal });
     return () => {

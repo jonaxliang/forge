@@ -509,8 +509,8 @@ test("navigation, task and dialog controls stay in place on hover", async t => {
 
 test("primary actions highlight once on keyboard focus or hover and respect reduced motion", async t => {
   const { open } = await setupWorkspace(t);
-  const page = await open("/tasks", 1400);
-  const action = page.getByTestId("new-task-button");
+  const page = await open("/requirements", 1400);
+  const action = page.getByRole("button", { name: "New Requirement", exact: true });
   const sheen = () => action.evaluate(el => {
     const style = getComputedStyle(el, "::after");
     return style.content !== "none" && style.animationName !== "none" && style.animationIterationCount === "1";
