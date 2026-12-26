@@ -19,9 +19,11 @@ import { readNodeExecutorLabel, formatNodeRoleLabel, formatChatTime, formatDurat
 import { getStatusText, getStatusTone, renderTaskModelSummary } from "./task-presentation";
 import { readLocal, saveLocal } from "./task-drafts";
 import { reviewLayout } from "./TaskReview";
+import { parseDecisionPrompt } from "./decision-cards";
+import { TaskDecisionCard } from "./TaskDecisionCard";
 
 export function TaskConversation({
-  scope, locale, selectedTask, selectedRuns, isBusy, onRetry, children
+  scope, locale, selectedTask, selectedRuns, isBusy, onRetry, onSubmitDecision, onFillDecision, children
 }: {
   scope: string;
   locale: "zh" | "en";
@@ -29,6 +31,8 @@ export function TaskConversation({
   selectedRuns: WorkflowRunWithNodes[];
   isBusy: boolean;
   onRetry: (task: Task, feedback?: string) => void;
+  onSubmitDecision?: (reply: string) => void;
+  onFillDecision?: (reply: string) => void;
   children: ReactNode;
 }) {
   const isZh = locale === "zh";
@@ -204,6 +208,14 @@ export function TaskConversation({
     );
     const isCopied = copiedMessageId === nodeRun.id;
     const trace = nodeRun.trace ?? [];
+    const decisionPrompt =
+      isLatestTurn &&
+      nodeRun.status === "succeeded" &&
+      task.status !== "running" &&
+      Boolean(onSubmitDecision) &&
+      nodeRun.output
+        ? parseDecisionPrompt(nodeRun.output)
+        : null;
 
     return (
       <div
@@ -322,6 +334,7 @@ export function TaskConversation({
             <div className="codex-chat-body">
               <MarkdownMessage
                 content={nodeRun.output}
+                hideDecisionBlock={decisionPrompt?.source === "protocol"}
                 isStreaming={isRunning}
                 locale={locale}
               />
@@ -357,6 +370,16 @@ export function TaskConversation({
               </ForgeSummary>
               <pre>{nodeRun.verificationOutput}</pre>
             </ForgeDetails>
+          ) : null}
+          {decisionPrompt && onSubmitDecision ? (
+            <TaskDecisionCard
+              disabled={isBusy}
+              key={nodeRun.id}
+              locale={locale}
+              onFillComposer={onFillDecision}
+              onSubmit={onSubmitDecision}
+              prompt={decisionPrompt}
+            />
           ) : null}
           {isLatestTurn && inlineReview && children}
         </div>
@@ -511,12 +534,32 @@ export function TaskConversation({
       ));
     }
 
+    const finalDecisionNode = synthesizeNode ?? [...orderedNodes].reverse().find((node) => node.status === "succeeded" && Boolean(node.output));
+    const multiNodeDecisionPrompt =
+      isLatestTurn &&
+      task.status !== "running" &&
+      Boolean(onSubmitDecision) &&
+      finalDecisionNode?.status === "succeeded" &&
+      finalDecisionNode.output
+        ? parseDecisionPrompt(finalDecisionNode.output)
+        : null;
+
     return (
       <div className="codex-chat-row is-assistant is-collab-row">
         <div className="codex-collab-stage">
           {progress}
           {switcher}
           {renderResults()}
+          {multiNodeDecisionPrompt && finalDecisionNode && onSubmitDecision ? (
+            <TaskDecisionCard
+              disabled={isBusy}
+              key={finalDecisionNode.id}
+              locale={locale}
+              onFillComposer={onFillDecision}
+              onSubmit={onSubmitDecision}
+              prompt={multiNodeDecisionPrompt}
+            />
+          ) : null}
         </div>
       </div>
     );

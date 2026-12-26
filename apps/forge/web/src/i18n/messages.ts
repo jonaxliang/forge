@@ -816,6 +816,20 @@ export type Messages = {
     pending_acceptance: string;
     running: string;
   };
+  taskDecisions: {
+    title: string;
+    progress: (answered: number, total: number) => string;
+    selectRecommended: string;
+    clearAll: string;
+    recommendedTag: string;
+    multiSelectTag: string;
+    customTrigger: string;
+    customPlaceholder: string;
+    emptyHint: string;
+    readyHint: (answered: number, total: number) => string;
+    fillInput: string;
+    submit: string;
+  };
   status: {
     projectIdle: string;
     workflowIdle: string;

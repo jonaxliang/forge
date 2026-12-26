@@ -791,6 +791,8 @@ export function TaskModeWorkspace({
                   selectedRuns={selectedRuns}
                   isBusy={busyTaskIds.has(selectedTask.id)}
                   onRetry={handleRunTask}
+                  onFillDecision={(reply) => setFollowUpFeedback(reply)}
+                  onSubmitDecision={(reply) => void handleRunTask(selectedTask, reply, false, true)}
                 >
                   <TaskReview key={selectedTask.id + latestRun?.workflowRun.id} task={selectedTask} run={latestRun} isZh={isZh}
                     projectShortId={project?.shortId}

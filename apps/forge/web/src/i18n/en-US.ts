@@ -926,6 +926,23 @@ export const en: Messages = {
     pending_acceptance: "Awaiting confirmation",
     running: "Running"
   },
+  taskDecisions: {
+    title: "Quick decisions",
+    progress: (answered, total) => `${answered}/${total} selected`,
+    selectRecommended: "Select recommended",
+    clearAll: "Clear",
+    recommendedTag: "Recommended",
+    multiSelectTag: "Multi-select",
+    customTrigger: "Add custom note",
+    customPlaceholder: "Enter a custom choice or note…",
+    emptyHint: "Pick options above to reply without typing option codes.",
+    readyHint: (answered, total) =>
+      answered >= total
+        ? `All ${total} answered. Submit to continue with the agent.`
+        : `${answered}/${total} answered. Submit now or keep selecting.`,
+    fillInput: "Fill composer",
+    submit: "Submit & continue"
+  },
   status: {
     projectIdle: "No project created yet",
     workflowIdle: "No workflow imported yet",

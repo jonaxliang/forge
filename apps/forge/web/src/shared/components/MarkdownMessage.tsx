@@ -5,6 +5,18 @@ type MarkdownMessageProps = {
   content: string;
   locale: "zh" | "en";
   isStreaming?: boolean;
+  hideDecisionBlock?: boolean;
+};
+
+type NestedListBlock = {
+  type: "ul" | "ol";
+  start?: number;
+  items: string[];
+};
+
+type MarkdownListItem = {
+  text: string;
+  children?: NestedListBlock[];
 };
 
 type MarkdownBlock =
@@ -12,10 +24,23 @@ type MarkdownBlock =
   | { type: "heading"; level: number; text: string }
   | { type: "hr" }
   | { type: "blockquote"; lines: string[] }
-  | { type: "ul"; items: string[] }
-  | { type: "ol"; items: string[] }
+  | { type: "ul"; items: MarkdownListItem[] }
+  | { type: "ol"; start: number; items: MarkdownListItem[] }
   | { type: "table"; headers: string[]; rows: string[][] }
   | { type: "paragraph"; lines: string[] };
+
+function countIndent(line: string): number {
+  let width = 0;
+  for (const ch of line) {
+    if (ch === " ") width += 1;
+    else if (ch === "\t") width += 2;
+    else break;
+  }
+  return width;
+}
+
+const UL_ITEM_RE = /^\s*[-*+]\s+(.+)$/;
+const OL_ITEM_RE = /^\s*(\d+)[.)]\s+(.+)$/;
 
 function splitTableRow(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
@@ -110,25 +135,111 @@ function parseMarkdownBlocks(source: string): MarkdownBlock[] {
       continue;
     }
 
-    // Unordered list
-    if (/^[-*+]\s+/.test(trimmed)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i]!)) {
-        items.push(lines[i]!.replace(/^\s*[-*+]\s+/, ""));
+    // Unordered list (supports one-level indented sub-lists)
+    if (UL_ITEM_RE.test(trimmed)) {
+      const baseIndent = countIndent(line);
+      const items: MarkdownListItem[] = [];
+      while (i < lines.length) {
+        const curr = lines[i]!;
+        const currTrim = curr.trim();
+        if (!currTrim) {
+          const next = lines[i + 1];
+          if (
+            next &&
+            ((countIndent(next) <= baseIndent && UL_ITEM_RE.test(next)) ||
+              (countIndent(next) > baseIndent && (UL_ITEM_RE.test(next) || OL_ITEM_RE.test(next))))
+          ) {
+            i += 1;
+            continue;
+          }
+          break;
+        }
+        const indent = countIndent(curr);
+        if (indent > baseIndent && items.length > 0 && (UL_ITEM_RE.test(curr) || OL_ITEM_RE.test(curr))) {
+          const parent = items[items.length - 1]!;
+          const subIsOl = OL_ITEM_RE.test(curr);
+          const subItems: string[] = [];
+          let subStart: number | undefined;
+          while (i < lines.length) {
+            const subLine = lines[i]!;
+            if (!subLine.trim()) break;
+            if (countIndent(subLine) <= baseIndent) break;
+            const subMatch = subIsOl ? OL_ITEM_RE.exec(subLine) : UL_ITEM_RE.exec(subLine);
+            if (!subMatch) break;
+            if (subIsOl && subStart === undefined) subStart = Number(subMatch[1]);
+            subItems.push(subIsOl ? subMatch[2]! : subMatch[1]!);
+            i += 1;
+          }
+          if (subItems.length > 0) {
+            parent.children = [
+              ...(parent.children ?? []),
+              subIsOl ? { type: "ol", start: subStart, items: subItems } : { type: "ul", items: subItems }
+            ];
+            continue;
+          }
+        }
+        if (indent > baseIndent) break;
+        const match = UL_ITEM_RE.exec(curr);
+        if (!match) break;
+        items.push({ text: match[1]! });
         i += 1;
       }
       blocks.push({ items, type: "ul" });
       continue;
     }
 
-    // Ordered list
-    if (/^\d+[.)]\s+/.test(trimmed)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i]!)) {
-        items.push(lines[i]!.replace(/^\s*\d+[.)]\s+/, ""));
+    // Ordered list (preserves explicit start number and one-level indented sub-lists)
+    if (OL_ITEM_RE.test(trimmed)) {
+      const baseIndent = countIndent(line);
+      const firstMatch = OL_ITEM_RE.exec(line);
+      const start = firstMatch ? Number(firstMatch[1]) : 1;
+      const items: MarkdownListItem[] = [];
+      while (i < lines.length) {
+        const curr = lines[i]!;
+        const currTrim = curr.trim();
+        if (!currTrim) {
+          const next = lines[i + 1];
+          if (
+            next &&
+            ((countIndent(next) <= baseIndent && OL_ITEM_RE.test(next)) ||
+              (countIndent(next) > baseIndent && (UL_ITEM_RE.test(next) || OL_ITEM_RE.test(next))))
+          ) {
+            i += 1;
+            continue;
+          }
+          break;
+        }
+        const indent = countIndent(curr);
+        if (indent > baseIndent && items.length > 0 && (UL_ITEM_RE.test(curr) || OL_ITEM_RE.test(curr))) {
+          const parent = items[items.length - 1]!;
+          const subIsOl = OL_ITEM_RE.test(curr);
+          const subItems: string[] = [];
+          let subStart: number | undefined;
+          while (i < lines.length) {
+            const subLine = lines[i]!;
+            if (!subLine.trim()) break;
+            if (countIndent(subLine) <= baseIndent) break;
+            const subMatch = subIsOl ? OL_ITEM_RE.exec(subLine) : UL_ITEM_RE.exec(subLine);
+            if (!subMatch) break;
+            if (subIsOl && subStart === undefined) subStart = Number(subMatch[1]);
+            subItems.push(subIsOl ? subMatch[2]! : subMatch[1]!);
+            i += 1;
+          }
+          if (subItems.length > 0) {
+            parent.children = [
+              ...(parent.children ?? []),
+              subIsOl ? { type: "ol", start: subStart, items: subItems } : { type: "ul", items: subItems }
+            ];
+            continue;
+          }
+        }
+        if (indent > baseIndent) break;
+        const match = OL_ITEM_RE.exec(curr);
+        if (!match) break;
+        items.push({ text: match[2]! });
         i += 1;
       }
-      blocks.push({ items, type: "ol" });
+      blocks.push({ items, start: Number.isFinite(start) && start > 0 ? start : 1, type: "ol" });
       continue;
     }
 
@@ -216,6 +327,13 @@ function renderInlineMarkdown(text: string): ReactNode[] {
             {label}
           </a>
         );
+      } else if (href.trim().toLowerCase().startsWith("file://")) {
+        const displayPath = href.trim().replace(/^file:\/\//i, "");
+        nodes.push(
+          <code className="md-inline-code md-file-ref" data-forge-hint={displayPath} key={key}>
+            {label}
+          </code>
+        );
       } else {
         nodes.push(token);
       }
@@ -276,12 +394,52 @@ function CodeBlock({
   );
 }
 
+function renderListItem(
+  item: MarkdownListItem,
+  cursor: ReactNode
+) {
+  return (
+    <>
+      {renderInlineMarkdown(item.text)}
+      {!item.children?.length ? cursor : null}
+      {item.children?.map((sub, subIdx) =>
+        sub.type === "ol" ? (
+          <ol
+            className="md-list md-ol md-sublist"
+            key={subIdx}
+            start={sub.start && sub.start !== 1 ? sub.start : undefined}
+          >
+            {sub.items.map((subItem, itemIdx) => (
+              <li key={itemIdx}>
+                {renderInlineMarkdown(subItem)}
+                {subIdx === item.children!.length - 1 && itemIdx === sub.items.length - 1 ? cursor : null}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <ul className="md-list md-sublist" key={subIdx}>
+            {sub.items.map((subItem, itemIdx) => (
+              <li key={itemIdx}>
+                {renderInlineMarkdown(subItem)}
+                {subIdx === item.children!.length - 1 && itemIdx === sub.items.length - 1 ? cursor : null}
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </>
+  );
+}
+
 export function MarkdownMessage({
   content,
   locale,
-  isStreaming = false
+  isStreaming = false,
+  hideDecisionBlock = false
 }: MarkdownMessageProps) {
-  const blocks = parseMarkdownBlocks(content);
+  const blocks = parseMarkdownBlocks(content).filter(
+    (block) => !(hideDecisionBlock && block.type === "code" && block.lang.toLowerCase() === "forge-decisions")
+  );
 
   if (blocks.length === 0) {
     return (
@@ -342,19 +500,21 @@ export function MarkdownMessage({
               <ul className="md-list" key={index}>
                 {block.items.map((item, idx) => (
                   <li key={idx}>
-                    {renderInlineMarkdown(item)}
-                    {idx === block.items.length - 1 ? cursor : null}
+                    {renderListItem(item, idx === block.items.length - 1 ? cursor : null)}
                   </li>
                 ))}
               </ul>
             );
           case "ol":
             return (
-              <ol className="md-list md-ol" key={index}>
+              <ol
+                className="md-list md-ol"
+                key={index}
+                start={block.start !== 1 ? block.start : undefined}
+              >
                 {block.items.map((item, idx) => (
                   <li key={idx}>
-                    {renderInlineMarkdown(item)}
-                    {idx === block.items.length - 1 ? cursor : null}
+                    {renderListItem(item, idx === block.items.length - 1 ? cursor : null)}
                   </li>
                 ))}
               </ol>

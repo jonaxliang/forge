@@ -951,6 +951,23 @@ export const zh: Messages = {
     pending_acceptance: "待确认",
     running: "执行中"
   },
+  taskDecisions: {
+    title: "快速拍板",
+    progress: (answered, total) => `${answered}/${total} 已选`,
+    selectRecommended: "全选推荐",
+    clearAll: "清空",
+    recommendedTag: "推荐",
+    multiSelectTag: "可多选",
+    customTrigger: "补充或自定义",
+    customPlaceholder: "输入自定义方案或补充说明…",
+    emptyHint: "点选上方方案即可生成回复，无需手敲编号。",
+    readyHint: (answered, total) =>
+      answered >= total
+        ? `已选完 ${total} 项，提交后将直接发给 Agent 继续。`
+        : `已选 ${answered}/${total} 项，可直接提交或继续勾选。`,
+    fillInput: "填入输入框",
+    submit: "提交选择并继续"
+  },
   status: {
     projectIdle: "尚未创建项目",
     workflowIdle: "尚未导入工作流",
