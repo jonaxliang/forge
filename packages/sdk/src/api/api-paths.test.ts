@@ -6,6 +6,7 @@ import {
   getServerHealth,
   getInstanceStatus,
   listProjects,
+  listLocalCliQuotas,
   listLatestTaskWorkflowRuns,
   listSkills,
   retryTaskWorkflowNodeRun,
@@ -32,6 +33,30 @@ function stubJsonResponse(body: unknown) {
 }
 
 describe("Forge SDK API paths", () => {
+  it("loads local CLI plan quotas through the API namespace", async () => {
+    const fetchMock = stubJsonResponse({
+      quotas: {
+        codex: {
+          presetId: "codex",
+          planType: "pro",
+          windows: [],
+          credits: null,
+          fetchedAt: "2026-12-26T00:00:00.000Z"
+        }
+      }
+    });
+
+    const quotas = await listLocalCliQuotas("http://localhost:8666", {
+      presetId: "codex",
+      refresh: true
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8666/api/local-clis/quota?presetId=codex&refresh=true"
+    );
+    expect(quotas.codex?.planType).toBe("pro");
+  });
+
   it("checks only the selected process for active work", async () => {
     const fetchMock = stubJsonResponse({ port: 18666, busy: false });
     expect(await getInstanceStatus("http://localhost:18666")).toEqual({ port: 18666, busy: false });

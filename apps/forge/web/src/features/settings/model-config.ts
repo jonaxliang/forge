@@ -1,7 +1,7 @@
 import { localCliPresets } from "@forge/core";
 import type {
   DetectedLocalCli, ExecutionSettings, ExecutorType, LocalCliPermissionMode,
-  LocalCliPresetId, ModelConfig, ModelProviderKind, Project
+  LocalCliPresetId, LocalCliQuotaMap, ModelConfig, ModelProviderKind, Project
 } from "@forge/sdk";
 import {
   getModelSettingsForProviderChange,
@@ -125,6 +125,7 @@ export type ModelConfigSettingsPanelProps = {
     updatedProject?: Project
   ) => void;
   initialEditorKind?: ExecutorType | null;
+  initialLocalCliQuotas?: LocalCliQuotaMap;
 };
 
 export type InlineAlert = {

@@ -3,10 +3,10 @@ import { getMessages } from "../../i18n";
 import { userError } from "../../shared/user-error";
 import { ModelLogo } from "../../shared/components/ModelLogo";
 import { MascotCue } from "../../shared/components/Feedback";
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  createModelConfig, deleteModelConfig, setDefaultModelConfig, testModelConfig,
-  updateExecutionSettings, type DetectedLocalCli, type LocalCliPresetId, type ModelConfig
+  createModelConfig, deleteModelConfig, listLocalCliQuotas, setDefaultModelConfig, testModelConfig,
+  updateExecutionSettings, type DetectedLocalCli, type LocalCliPresetId, type LocalCliQuotaMap, type ModelConfig
 } from "@forge/sdk";
 import {
   deriveModelConfigsFromSettings, FALLBACK_LOCAL_CLI_PRESETS,
@@ -29,7 +29,8 @@ export function ModelConfigSettingsPanel({
   selectedProject,
   onRefreshLocalClis,
   onExecutionSettingsUpdated,
-  initialEditorKind = null
+  initialEditorKind = null,
+  initialLocalCliQuotas
 }: ModelConfigSettingsPanelProps) {
   const isZh = locale === "zh";
   const effectiveLocalClis =
@@ -44,6 +45,10 @@ export function ModelConfigSettingsPanel({
   const [pageAlert, setPageAlert] = useState<InlineAlert | null>(null);
   const [cardAlerts, setCardAlerts] = useState<Record<string, InlineAlert>>({});
   const [busyCardIds, setBusyCardIds] = useState<Record<string, string>>({});
+  const [localCliQuotas, setLocalCliQuotas] = useState<LocalCliQuotaMap>(
+    initialLocalCliQuotas ?? {}
+  );
+  const [refreshingQuotas, setRefreshingQuotas] = useState(false);
 
   const t = getMessages(locale);
   const [pendingDelete, setPendingDelete] = useState<ModelConfig | null>(null);
@@ -67,6 +72,55 @@ export function ModelConfigSettingsPanel({
     () => new Map(effectiveLocalClis.map((cli) => [cli.id, cli])),
     [effectiveLocalClis]
   );
+
+  const shouldLoadCodexQuota = useMemo(() => {
+    const hasConfiguredCodex = modelConfigs.some(
+      (item) => item.kind === "local-cli" && item.localCliPreset === "codex"
+    );
+    if (!hasConfiguredCodex) return false;
+    return localClis.length === 0 || Boolean(cliById.get("codex")?.installed);
+  }, [modelConfigs, localClis.length, cliById]);
+
+  const loadLocalCliQuotas = useCallback(async (refresh = false) => {
+    setRefreshingQuotas(true);
+    try {
+      const next = await listLocalCliQuotas("", { presetId: "codex", refresh });
+      setLocalCliQuotas((current) => {
+        const updated = { ...current };
+        if (next.codex) {
+          updated.codex = next.codex;
+        } else {
+          delete updated.codex;
+        }
+        return updated;
+      });
+    } catch {
+      // Quota lookup is optional; hide silently when unavailable.
+    } finally {
+      setRefreshingQuotas(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!shouldLoadCodexQuota || initialLocalCliQuotas) return;
+    let cancelled = false;
+    setRefreshingQuotas(true);
+    void listLocalCliQuotas("", { presetId: "codex" })
+      .then((next) => {
+        if (!cancelled) {
+          setLocalCliQuotas(next);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) {
+          setRefreshingQuotas(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldLoadCodexQuota, initialLocalCliQuotas]);
 
   // Determine which config is active default for display
   const activeDefaultId = useMemo(() => {
@@ -319,7 +373,12 @@ export function ModelConfigSettingsPanel({
           <div className="model-config-header-actions">
             <ForgeButton
               disabled={detectingLocalClis}
-              onClick={() => void onRefreshLocalClis()}
+              onClick={() => {
+                void onRefreshLocalClis();
+                if (shouldLoadCodexQuota) {
+                  void loadLocalCliQuotas(true);
+                }
+              }}
               type="button"
             >
               {detectingLocalClis
@@ -371,24 +430,31 @@ export function ModelConfigSettingsPanel({
 
         {filteredConfigs.length > 0 ? (
           <div className="model-config-list" data-testid="model-config-list">
-            {filteredConfigs.map((config) => (
-              <ModelConfigCard
-                key={config.id}
-                config={config}
-                effectiveLocalClis={effectiveLocalClis}
-                cliInfo={config.kind === "local-cli" && config.localCliPreset
-                  ? cliById.get(config.localCliPreset as LocalCliPresetId)
-                  : undefined}
-                isDefault={config.id === activeDefaultId}
-                isZh={isZh}
-                busyAction={busyCardIds[config.id]}
-                cardAlert={cardAlerts[config.id]}
-                handleSetDefault={handleSetDefault}
-                handleTestSavedConfig={handleTestSavedConfig}
-                openEditEditor={openEditEditor}
-                onDelete={setPendingDelete}
-              />
-            ))}
+            {filteredConfigs.map((config) => {
+              const presetId = config.kind === "local-cli"
+                ? (config.localCliPreset as LocalCliPresetId | undefined)
+                : undefined;
+              const quota = presetId ? localCliQuotas[presetId] : undefined;
+              return (
+                <ModelConfigCard
+                  key={config.id}
+                  config={config}
+                  effectiveLocalClis={effectiveLocalClis}
+                  cliInfo={presetId ? cliById.get(presetId) : undefined}
+                  quota={quota}
+                  refreshingQuota={refreshingQuotas}
+                  onRefreshQuota={quota ? () => loadLocalCliQuotas(true) : undefined}
+                  isDefault={config.id === activeDefaultId}
+                  isZh={isZh}
+                  busyAction={busyCardIds[config.id]}
+                  cardAlert={cardAlerts[config.id]}
+                  handleSetDefault={handleSetDefault}
+                  handleTestSavedConfig={handleTestSavedConfig}
+                  openEditEditor={openEditEditor}
+                  onDelete={setPendingDelete}
+                />
+              );
+            })}
           </div>
         ) : (
           <div className="model-config-empty" data-testid="model-config-empty">

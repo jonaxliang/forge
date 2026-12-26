@@ -206,4 +206,44 @@ describe("Execution settings API", () => {
     });
     expect(calls).toEqual([]);
   });
+
+  it("returns local CLI plan quotas when available and validates query parameters", async () => {
+    const calls: unknown[] = [];
+    const app = createApp({
+      localCliQuotaReader: async (options) => {
+        calls.push(options);
+        return {
+          codex: {
+            presetId: "codex",
+            planType: "pro",
+            windows: [
+              { windowDurationMins: 10080, usedPercent: 4, remainingPercent: 96, resetsAt: 1798855237 }
+            ],
+            credits: null,
+            fetchedAt: "2026-12-26T00:00:00.000Z"
+          }
+        };
+      }
+    });
+
+    const response = await app.request("/api/local-clis/quota?presetId=codex&refresh=true");
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      quotas: {
+        codex: {
+          presetId: "codex",
+          planType: "pro",
+          windows: [
+            { windowDurationMins: 10080, usedPercent: 4, remainingPercent: 96, resetsAt: 1798855237 }
+          ],
+          credits: null,
+          fetchedAt: "2026-12-26T00:00:00.000Z"
+        }
+      }
+    });
+    expect(calls).toEqual([{ presetId: "codex", refresh: true }]);
+
+    const badResponse = await app.request("/api/local-clis/quota?presetId=not-a-preset");
+    expect(badResponse.status).toBe(400);
+  });
 });

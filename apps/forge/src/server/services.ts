@@ -33,6 +33,7 @@ import { diagnostic, failureKind } from "../shared/diagnostics.js";
 import { createRealtimeTaskRepository, createRealtimeWorkflowRunRepository } from "../realtime/repositories.js";
 import { type PublishFetcher } from "../integrations/publishers.js";
 import { createLocalCliDetector, executeLocalCliPrompt } from "../execution/local-cli-runner.js";
+import { createLocalCliQuotaReader, type LocalCliQuotaReader } from "../execution/local-cli-quota.js";
 import { type SkillSourceFetcher } from "../integrations/skill-source.js";
 import {
   createTaskWorkflowRunner,
@@ -58,6 +59,7 @@ export type AppDependencies = {
   fetchSkillSource?: SkillSourceFetcher;
   localCliDetector?: LocalCliDetector;
   localCliExecutor?: LocalCliPromptExecutor;
+  localCliQuotaReader?: LocalCliQuotaReader;
   modelApiTester?: ModelApiTester;
   projectRepository?: ProjectRepository;
   publishFetcher?: PublishFetcher;
@@ -90,6 +92,7 @@ export function createServices({
   fetchSkillSource,
   localCliDetector,
   localCliExecutor,
+  localCliQuotaReader,
   modelApiTester,
   projectRepository,
   publishFetcher,
@@ -166,6 +169,7 @@ export function createServices({
     ? createWorkflowLibrary(storedFiles, projects, workflowStorageRoot)
     : storedFiles;
   const detectLocalClis = localCliDetector ?? createLocalCliDetector();
+  const readLocalCliQuotas = localCliQuotaReader ?? createLocalCliQuotaReader();
   const runLocalCliPrompt = localCliExecutor ?? executeLocalCliPrompt;
   async function loadEffectiveSkills(projectId: string | null, workspacePath: string | null) {
     return resolveEffectiveSkills(
@@ -262,6 +266,7 @@ export function createServices({
     workflowRuns,
     workflowFiles,
     detectLocalClis,
+    readLocalCliQuotas,
     runLocalCliPrompt,
     planner,
     taskWorkflowRunner,

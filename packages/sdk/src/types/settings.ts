@@ -30,6 +30,29 @@ export type DetectedLocalCli = {
   supportsAutoApprove: boolean;
 };
 
+export type LocalCliQuotaWindow = {
+  windowDurationMins: number | null;
+  usedPercent: number;
+  remainingPercent: number;
+  resetsAt: number | null;
+};
+
+export type LocalCliQuotaCredits = {
+  hasCredits: boolean;
+  unlimited: boolean;
+  balance: string | null;
+};
+
+export type LocalCliQuota = {
+  presetId: LocalCliPresetId;
+  planType: string;
+  windows: LocalCliQuotaWindow[];
+  credits: LocalCliQuotaCredits | null;
+  fetchedAt: string;
+};
+
+export type LocalCliQuotaMap = Partial<Record<LocalCliPresetId, LocalCliQuota>>;
+
 export type ModelConfig = {
   id: string;
   name: string;

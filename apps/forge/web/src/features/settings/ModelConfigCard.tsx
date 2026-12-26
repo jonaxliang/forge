@@ -1,12 +1,24 @@
 import { StatusBadge, ForgeButton } from "@forge/ui";
-import type { DetectedLocalCli, ModelConfig } from "@forge/sdk";
+import type { DetectedLocalCli, LocalCliQuota, ModelConfig } from "@forge/sdk";
 import { ModelLogo } from "../../shared/components/ModelLogo";
+import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { getCliPresetLabel, getProviderLabel, type InlineAlert } from "./model-config";
+import {
+  formatCreditsBalance,
+  formatPlanLabel,
+  formatQuotaWindowLabel,
+  formatResetCountdown,
+  formatResetExactTime,
+  getQuotaTone
+} from "./model-quota";
 
 type ModelConfigCardProps = {
   config: ModelConfig;
   effectiveLocalClis: DetectedLocalCli[];
   cliInfo?: DetectedLocalCli;
+  quota?: LocalCliQuota;
+  refreshingQuota?: boolean;
+  onRefreshQuota?: () => Promise<void>;
   busyAction?: string;
   cardAlert?: InlineAlert;
   isDefault: boolean;
@@ -18,7 +30,8 @@ type ModelConfigCardProps = {
 };
 
 export function ModelConfigCard({
-  config, effectiveLocalClis, cliInfo, busyAction, cardAlert, isDefault, isZh,
+  config, effectiveLocalClis, cliInfo, quota, refreshingQuota, onRefreshQuota,
+  busyAction, cardAlert, isDefault, isZh,
   handleSetDefault, handleTestSavedConfig, openEditEditor, onDelete
 }: ModelConfigCardProps) {
   let statusTone: "success" | "muted" | "danger" | "info" = "success";
@@ -45,98 +58,183 @@ export function ModelConfigCard({
     statusText = isZh ? "缺少 API Key" : "API Key required";
   }
 
+  const planLabel = quota ? formatPlanLabel(quota.planType) : "";
+  const creditsLabel = quota ? formatCreditsBalance(quota.credits, isZh) : null;
+
   return (
     <article
       className={`model-config-card${isDefault ? " is-default" : ""}`}
       data-testid={`model-config-card-${config.id}`}
     >
       <div className="model-config-card-row">
-        <div className="model-config-card-main">
-          <div className="model-config-card-title-row">
-            <strong>
-              <ModelLogo brand={config.kind === "local-cli" ? config.localCliPreset : config.modelProvider} />
-              {config.name}
-            </strong>
-            <StatusBadge showBeacon={false}>
-              {config.kind === "local-cli"
-                ? isZh
-                  ? "本机 CLI"
-                  : "Local CLI"
-                : isZh
-                  ? "模型 API"
-                  : "Model API"}
-            </StatusBadge>
-            {isDefault ? (
-              <StatusBadge showBeacon={false} tone="ember">
-                {isZh ? "当前默认" : "Default"}
-              </StatusBadge>
-            ) : null}
-            <StatusBadge showBeacon={false} tone={statusTone === "muted" ? "neutral" : statusTone}>
-              {statusText}
-            </StatusBadge>
+        <div className="model-config-card-identity">
+          <div className="model-config-card-icon" aria-hidden="true">
+            <ModelLogo
+              brand={config.kind === "local-cli" ? config.localCliPreset : config.modelProvider}
+              fallback={<WorkspaceIcon name={config.kind === "local-cli" ? "terminal" : "plug"} />}
+            />
           </div>
 
-          {config.kind === "local-cli" ? (
-            <div className="model-config-card-meta">
-              <span>
-                {getCliPresetLabel(
-                  config.localCliPreset,
-                  effectiveLocalClis
-                )}
-              </span>
-              {config.localCliModel ? (
-                <code>{config.localCliModel}</code>
-              ) : null}
-              <span>
-                {config.localCliPermissionMode === "default"
-                  ? isZh
-                    ? "CLI 默认权限"
-                    : "CLI default perms"
-                  : isZh
-                    ? "自动授权"
-                    : "Auto-approve"}
-              </span>
-              {config.localCliCommandOverride || cliInfo?.resolvedPath ? (
-                <code
-                  className="model-config-endpoint"
-                  data-forge-hint={
-                    config.localCliCommandOverride ||
-                    cliInfo?.resolvedPath ||
-                    ""
-                  }
-                >
-                  {config.localCliCommandOverride ||
-                    cliInfo?.resolvedPath}
-                </code>
-              ) : null}
-            </div>
-          ) : (
-            <div className="model-config-card-meta">
-              <span>{getProviderLabel(config.modelProvider)}</span>
-              {config.modelName ? <code>{config.modelName}</code> : null}
-              {config.modelBaseUrl ? (
-                <code
-                  className="model-config-endpoint"
-                  data-forge-hint={config.modelBaseUrl}
-                >
-                  {config.modelBaseUrl}
-                </code>
-              ) : null}
-              <span>
-                {config.apiKeyConfigured
-                  ? isZh
-                    ? "API Key 已保存"
-                    : "API Key saved"
-                  : config.configured
+          <div className="model-config-card-main">
+            <div className="model-config-card-title-row">
+              <strong>{config.name}</strong>
+              <div className="model-config-card-badges">
+                <StatusBadge showBeacon={false}>
+                  {config.kind === "local-cli"
                     ? isZh
-                      ? "免 API Key"
-                      : "No key needed"
+                      ? "本机 CLI"
+                      : "Local CLI"
                     : isZh
-                      ? "未填写 API Key"
-                      : "No API Key"}
-              </span>
+                      ? "模型 API"
+                      : "Model API"}
+                </StatusBadge>
+                {isDefault ? (
+                  <StatusBadge showBeacon={false} tone="ember">
+                    {isZh ? "当前默认" : "Default"}
+                  </StatusBadge>
+                ) : null}
+                <StatusBadge showBeacon={false} tone={statusTone === "muted" ? "neutral" : statusTone}>
+                  {statusText}
+                </StatusBadge>
+              </div>
             </div>
-          )}
+
+            {config.kind === "local-cli" ? (
+              <div className="model-config-card-meta">
+                <span>
+                  {getCliPresetLabel(
+                    config.localCliPreset,
+                    effectiveLocalClis
+                  )}
+                </span>
+                {config.localCliModel ? (
+                  <span><code className="model-config-meta-pill">{config.localCliModel}</code></span>
+                ) : null}
+                <span>
+                  {config.localCliPermissionMode === "default"
+                    ? isZh
+                      ? "CLI 默认权限"
+                      : "CLI default perms"
+                    : isZh
+                      ? "自动授权"
+                      : "Auto-approve"}
+                </span>
+                {config.localCliCommandOverride || cliInfo?.resolvedPath ? (
+                  <code
+                    className="model-config-endpoint"
+                    data-forge-hint={
+                      config.localCliCommandOverride ||
+                      cliInfo?.resolvedPath ||
+                      ""
+                    }
+                  >
+                    {config.localCliCommandOverride ||
+                      cliInfo?.resolvedPath}
+                  </code>
+                ) : null}
+              </div>
+            ) : (
+              <div className="model-config-card-meta">
+                <span>{getProviderLabel(config.modelProvider)}</span>
+                {config.modelName ? (
+                  <span><code className="model-config-meta-pill">{config.modelName}</code></span>
+                ) : null}
+                {config.modelBaseUrl ? (
+                  <code
+                    className="model-config-endpoint"
+                    data-forge-hint={config.modelBaseUrl}
+                  >
+                    {config.modelBaseUrl}
+                  </code>
+                ) : null}
+                <span>
+                  {config.apiKeyConfigured
+                    ? isZh
+                      ? "API Key 已保存"
+                      : "API Key saved"
+                    : config.configured
+                      ? isZh
+                        ? "免 API Key"
+                        : "No key needed"
+                      : isZh
+                        ? "未填写 API Key"
+                        : "No API Key"}
+                </span>
+              </div>
+            )}
+
+            {quota ? (
+              <div
+                className="model-config-quota-row"
+                data-testid={`model-config-quota-${config.id}`}
+              >
+                {planLabel ? (
+                  <span className="model-config-quota-plan">
+                    {`${planLabel} Plan`}
+                  </span>
+                ) : null}
+
+                {quota.windows.map((win, index) => {
+                  const windowLabel = formatQuotaWindowLabel(win.windowDurationMins, isZh);
+                  const resetCountdown = formatResetCountdown(win.resetsAt, isZh);
+                  const resetExact = formatResetExactTime(win.resetsAt, isZh);
+                  const tone = getQuotaTone(win.remainingPercent);
+
+                  return (
+                    <span
+                      key={`${win.windowDurationMins ?? "window"}-${index}`}
+                      className={`model-config-quota-window tone-${tone}`}
+                      data-forge-hint={
+                        resetExact
+                          ? isZh
+                            ? `${windowLabel} · 已用 ${win.usedPercent}% · 重置时间：${resetExact}`
+                            : `${windowLabel} · ${win.usedPercent}% used · Resets ${resetExact}`
+                          : undefined
+                      }
+                    >
+                      <span className="model-config-quota-label">{windowLabel}</span>
+                      <span className="model-config-quota-meter" aria-hidden="true">
+                        <span
+                          className="model-config-quota-fill"
+                          style={{ width: `${win.remainingPercent}%` }}
+                        />
+                      </span>
+                      <strong className="model-config-quota-value">
+                        {isZh ? `剩余 ${win.remainingPercent}%` : `${win.remainingPercent}% left`}
+                      </strong>
+                      {resetCountdown ? (
+                        <span className="model-config-quota-reset">{resetCountdown}</span>
+                      ) : null}
+                    </span>
+                  );
+                })}
+
+                {creditsLabel ? (
+                  <span className="model-config-quota-credits">{creditsLabel}</span>
+                ) : null}
+
+                {onRefreshQuota ? (
+                  <ForgeButton
+                    size="xs"
+                    variant="ghost"
+                    className="model-config-quota-refresh"
+                    disabled={Boolean(refreshingQuota)}
+                    onClick={() => void onRefreshQuota()}
+                    type="button"
+                    aria-label={isZh ? "刷新额度" : "Refresh quota"}
+                  >
+                    {refreshingQuota
+                      ? isZh
+                        ? "刷新中…"
+                        : "Refreshing…"
+                      : isZh
+                        ? "刷新"
+                        : "Refresh"}
+                  </ForgeButton>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <div className="model-config-card-actions">

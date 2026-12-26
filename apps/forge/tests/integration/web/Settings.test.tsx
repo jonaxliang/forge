@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "../../../web/src/App";
+import { ModelConfigSettingsPanel } from "../../../web/src/features/settings/ModelConfigSettingsPanel";
 import { getModelSettingsForProviderChange } from "../../../web/src/features/settings/model-settings";
 import { shouldShowModelConfigurationStatus } from "../../../web/src/features/settings/status";
 
@@ -444,5 +445,108 @@ describe("Settings", () => {
         requirementCount: 0
       })
     ).toBe(false);
+  });
+
+  it("renders a compact plan quota row only for configured CLI models with a subscription plan", () => {
+    const timestamp = "2026-12-26T00:00:00.000Z";
+    const markup = renderToStaticMarkup(
+      <ModelConfigSettingsPanel
+        locale="zh"
+        detectingLocalClis={false}
+        selectedProject={null}
+        onRefreshLocalClis={async () => undefined}
+        onExecutionSettingsUpdated={() => undefined}
+        localClis={[
+          {
+            id: "codex",
+            name: "Codex CLI",
+            description: "OpenAI Codex CLI",
+            binary: "codex",
+            installed: true,
+            resolvedPath: "/usr/local/bin/codex",
+            version: "0.180.0",
+            docsHint: "codex exec --json -",
+            supportsModelFlag: true,
+            supportsAutoApprove: true
+          },
+          {
+            id: "claude",
+            name: "Claude Code",
+            description: "Anthropic Claude Code CLI",
+            binary: "claude",
+            installed: true,
+            resolvedPath: "/usr/local/bin/claude",
+            version: "1.0.0",
+            docsHint: "claude -p",
+            supportsModelFlag: true,
+            supportsAutoApprove: true
+          }
+        ]}
+        executionSettings={{
+          defaultExecutorType: "local-cli",
+          defaultModelConfigId: "mc_codex",
+          modelBaseUrl: "https://api.openai.com/v1",
+          modelConfigured: true,
+          modelName: "gpt-4.1-mini",
+          modelProvider: "openai",
+          updatedAt: timestamp,
+          modelConfigs: [
+            {
+              id: "mc_codex",
+              name: "Codex CLI",
+              kind: "local-cli",
+              localCliPreset: "codex",
+              localCliPermissionMode: "auto-approve",
+              apiKeyConfigured: false,
+              configured: true,
+              createdAt: timestamp,
+              updatedAt: timestamp
+            },
+            {
+              id: "mc_claude",
+              name: "Claude Code",
+              kind: "local-cli",
+              localCliPreset: "claude",
+              localCliPermissionMode: "auto-approve",
+              apiKeyConfigured: false,
+              configured: true,
+              createdAt: timestamp,
+              updatedAt: timestamp
+            },
+            {
+              id: "mc_api",
+              name: "OpenAI API",
+              kind: "model-api",
+              modelProvider: "openai",
+              modelName: "gpt-4.1",
+              modelBaseUrl: "https://api.openai.com/v1",
+              apiKeyConfigured: true,
+              configured: true,
+              createdAt: timestamp,
+              updatedAt: timestamp
+            }
+          ]
+        }}
+        initialLocalCliQuotas={{
+          codex: {
+            presetId: "codex",
+            planType: "pro",
+            windows: [
+              { windowDurationMins: 10080, usedPercent: 2, remainingPercent: 98, resetsAt: null }
+            ],
+            credits: { hasCredits: true, unlimited: false, balance: "25795.84" },
+            fetchedAt: timestamp
+          }
+        }}
+      />
+    );
+
+    expect(markup).toContain('data-testid="model-config-quota-mc_codex"');
+    expect(markup).toContain("Pro Plan");
+    expect(markup).toContain("周额度");
+    expect(markup).toContain("剩余 98%");
+    expect(markup).toContain("Credits 25,796");
+    expect(markup).not.toContain('data-testid="model-config-quota-mc_claude"');
+    expect(markup).not.toContain('data-testid="model-config-quota-mc_api"');
   });
 });

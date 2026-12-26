@@ -85,7 +85,7 @@ function nvmBins(env: NodeJS.ProcessEnv, home: string) {
   return nvmCliDirectories(root, versions, env.NVM_BIN);
 }
 
-function cliEnvironment(command: string, env: NodeJS.ProcessEnv) {
+export function cliEnvironment(command: string, env: NodeJS.ProcessEnv) {
   const bin = dirname(command);
   return /\/versions\/node\/v\d+\.\d+\.\d+\/bin$/.test(bin) || bin === env.NVM_BIN
     ? { ...env, PATH: [bin, env.PATH].filter(Boolean).join(delimiter) }

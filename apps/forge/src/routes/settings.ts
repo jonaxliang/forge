@@ -173,13 +173,18 @@ const scanCliSchema = z.object({
   refresh: z.enum(["true", "false"]).optional()
 });
 
+const quotaCliSchema = z.object({
+  presetId: z.enum(localCliPresetIds).optional(),
+  refresh: z.enum(["true", "false"]).optional()
+});
+
 function validateCliReply(result: { stdout: string; exitCode: number }) {
   if (result.exitCode !== 0 || result.stdout.trim().toLowerCase() !== "ok") {
     throw new Error(result.stdout.trim() ? "CLI did not return the expected reply (ok)." : "CLI returned no output.");
   }
 }
 
-export function registerSettingsRoutes(api: Hono, { executionSettings, projects, detectLocalClis, runLocalCliPrompt, testModelApi }: Services) {
+export function registerSettingsRoutes(api: Hono, { executionSettings, projects, detectLocalClis, readLocalCliQuotas, runLocalCliPrompt, testModelApi }: Services) {
   api.get("/local-clis", async (c) => {
     const query = scanCliSchema.safeParse(c.req.query());
     if (!query.success) return c.json({ error: "Invalid CLI scan options" }, 400);
@@ -188,6 +193,17 @@ export function registerSettingsRoutes(api: Hono, { executionSettings, projects,
       presetId, includeVersion: includeVersion !== "false", refresh: refresh === "true"
     });
     return c.json({ localClis: detected.filter(cli => !presetId || cli.id === presetId) });
+  });
+
+  api.get("/local-clis/quota", async (c) => {
+    const query = quotaCliSchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid CLI quota options" }, 400);
+    const { presetId, refresh } = query.data;
+    const quotas = await readLocalCliQuotas({
+      presetId,
+      refresh: refresh === "true"
+    });
+    return c.json({ quotas });
   });
 
   api.post("/local-clis/test", async (c) => {

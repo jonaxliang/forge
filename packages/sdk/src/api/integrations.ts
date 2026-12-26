@@ -3,6 +3,7 @@ import type {
   Requirement,
   DetectedLocalCli,
   LocalCliPresetId,
+  LocalCliQuotaMap,
   TestLocalCliRequest,
   AttentionInboxItem,
   ProjectTrigger,
@@ -26,6 +27,22 @@ export async function listLocalClis(baseUrl = "", options: {
 
   const body = (await response.json()) as { localClis: DetectedLocalCli[] };
   return body.localClis;
+}
+
+export async function listLocalCliQuotas(baseUrl = "", options: {
+  presetId?: LocalCliPresetId; refresh?: boolean;
+} = {}): Promise<LocalCliQuotaMap> {
+  const query = new URLSearchParams();
+  if (options.presetId) query.set("presetId", options.presetId);
+  if (options.refresh) query.set("refresh", "true");
+  const response = await fetch(apiUrl(baseUrl, "/local-clis/quota" + (query.size ? "?" + query : "")));
+
+  if (!response.ok) {
+    throw new Error(`Local CLI quota check failed with status ${response.status}`);
+  }
+
+  const body = (await response.json()) as { quotas: LocalCliQuotaMap };
+  return body.quotas ?? {};
 }
 
 export async function testLocalCli(
