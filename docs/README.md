@@ -4,7 +4,8 @@
 
 | 想了解什么 | 从哪里开始 |
 | --- | --- |
-| 当前功能、配置和限制 | [中文 README](../README.zh-CN.md) · [English README](../README.md) |
+| 项目概览、核心能力与快速上手 | [English README](../README.md) · [简体中文](../README.zh-CN.md) · [日本語](../README.ja.md) · [Français](../README.fr.md) · [한국어](../README.ko.md) · [Español](../README.es.md) · [Deutsch](../README.de.md) |
+| 多实例管理、共享工作区迁移、诊断日志与 `forgecli` | [运维与实例管理指南](operations.md) |
 | 模型选择、智能分配、预算和并行开发 | [配置任务协作](task-collaboration.md) |
 | 交付效率、统计口径和原生 CLI 对照实验 | [交付效率与基准测试](efficiency.md) |
 | 本地开发、测试和提交 PR | [贡献指南](../CONTRIBUTING.md) · [Agent 工作约定](../AGENTS.md) |
