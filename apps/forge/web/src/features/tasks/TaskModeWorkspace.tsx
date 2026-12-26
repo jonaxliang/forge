@@ -576,7 +576,10 @@ export function TaskModeWorkspace({
               rebased.task,
               isZh
                 ? `已将项目目录最新改动同步到独立工作树，以下文件存在 Git 合并冲突标记（<<<<<<< / ======= / >>>>>>>）：${files}。请保留双方有效改动解决冲突，并运行验证命令确认通过。`
-                : `Synced latest project changes into the isolated worktree. Resolve Git conflict markers (<<<<<<< / ======= / >>>>>>>) in ${files} while preserving both sides' intended changes, then run checks to verify.`
+                : `Synced latest project changes into the isolated worktree. Resolve Git conflict markers (<<<<<<< / ======= / >>>>>>>) in ${files} while preserving both sides' intended changes, then run checks to verify.`,
+              false,
+              false,
+              { autoApplyAfterRun: { complete } }
             );
             return;
           }
@@ -795,6 +798,12 @@ export function TaskModeWorkspace({
                     isZh={isZh}
                     state={mergeProgressByTaskId[selectedTask.id]!}
                   />
+                ) : selectedTask.status === "running" && selectedTask.execution?.autoApplyAfterRun ? (
+                  <ForgeAlert tone="info">
+                    {isZh
+                      ? `AI 解冲并验证通过后，将自动合入本地项目${selectedTask.execution.autoApplyAfterRun.complete ? "并完成任务" : ""}。`
+                      : `Once AI conflict resolution passes checks, changes will auto-apply to the project${selectedTask.execution.autoApplyAfterRun.complete ? " and complete the task" : ""}.`}
+                  </ForgeAlert>
                 ) : null}
 
                 {notice ? (
@@ -859,7 +868,7 @@ export function TaskModeWorkspace({
                     onFork={fork => { onTaskCreated(fork); handleSelectTaskThread(fork.id); }}
                     busy={busyTaskIds.has(selectedTask.id)}
                     setBusy={busy => setTaskBusy(selectedTask.id, busy)}
-                    onUpdate={updated => { onTaskUpdated(updated); refreshGitStatus(project.id); }} onContinue={feedback => void handleRunTask(selectedTask, feedback)}
+                    onUpdate={updated => { onTaskUpdated(updated); refreshGitStatus(project.id); }} onContinue={(feedback, transition) => void handleRunTask(selectedTask, feedback, false, false, transition)}
                     onConsume={() => void handleRunTask(selectedTask, undefined, true)} />
                   {latestRun?.workflowRun.status === "succeeded" && <TaskWorklist
                     key={latestRun.workflowRun.id + JSON.stringify(selectedTask.execution?.decisions)}

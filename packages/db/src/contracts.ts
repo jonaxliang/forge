@@ -547,6 +547,7 @@ export type TaskExecution = TaskEnvironment & {
   strategy: TaskStrategy;
   isolated: boolean;
   pending: string[];
+  autoApplyAfterRun?: { complete: boolean };
   workspace?: { root: string; path: string; base: string; applied?: boolean; initialized?: boolean };
 };
 

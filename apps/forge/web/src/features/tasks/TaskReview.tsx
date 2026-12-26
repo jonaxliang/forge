@@ -4,6 +4,7 @@ import {
   excerptVerificationLog,
   parseTaskImages,
   taskWorkspaceAction,
+  type RunDirectTaskRequest,
   type Task,
   type TaskWorkspaceResult,
   type WorkflowRunWithNodes
@@ -42,7 +43,7 @@ type Props = {
   busy: boolean;
   setBusy: (busy: boolean) => void;
   onFork: (task: Task) => void;
-  onContinue: (feedback: string) => void;
+  onContinue: (feedback: string, transition?: RunDirectTaskRequest) => void;
   onResume: (task: Task, runId: string, nodeId: string) => Promise<void>;
   onConsume: () => void;
 };
@@ -230,7 +231,8 @@ export function TaskReview({
           zh(
             `已将项目目录最新改动同步到独立工作树，以下文件存在 Git 合并冲突标记（<<<<<<< / ======= / >>>>>>>）：${files}。请保留双方有效改动解决冲突，并运行验证命令确认通过。`,
             `Synced latest project changes into the isolated worktree. Resolve Git conflict markers (<<<<<<< / ======= / >>>>>>>) in ${files} while preserving both sides' intended changes, then run checks to verify.`
-          )
+          ),
+          applyAfterCleanRebase ? { autoApplyAfterRun: { complete: false } } : undefined
         );
         return;
       }
@@ -243,7 +245,8 @@ export function TaskReview({
               "Merged latest project changes into the isolated worktree, but post-merge checks failed. Fix compatibility issues using the check output below and re-verify:"
             ),
             formatFailureLogsForRepair(undefined, result.results)
-          ].filter(Boolean).join("\n")
+          ].filter(Boolean).join("\n"),
+          applyAfterCleanRebase ? { autoApplyAfterRun: { complete: false } } : undefined
         );
         return;
       }

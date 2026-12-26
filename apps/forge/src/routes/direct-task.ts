@@ -15,6 +15,7 @@ import {
   checkWorkspace,
   createTaskWorkspace,
   rebaseWorkspace,
+  removeWorkspace,
   taskPatch,
   checkpoint,
   restoreCheckpoint,
@@ -228,7 +229,7 @@ export function registerDirectTaskRoutes(api: Hono, {
       const patch = await taskPatch(ws, action, revision, task.execution.verifiedTree);
       const applied = action === "apply" ? await checkpoint(ws, "Applied", patch.tree) : undefined;
       const updated = action === "diff" ? task : await tasks.updateTask({
-        id: task.id, execution: { ...task.execution, workspace: applied ? { ...ws, base: applied.commit, applied: true } : undefined, checkpoints: applied ? task.execution.checkpoints : [], verifiedTree: applied ? patch.tree : undefined }
+        id: task.id, execution: { ...task.execution, autoApplyAfterRun: undefined, workspace: applied ? { ...ws, base: applied.commit, applied: true } : undefined, checkpoints: applied ? task.execution.checkpoints : [], verifiedTree: applied ? patch.tree : undefined }
       });
       if (action === "discard" && !ws.applied && task.status === "pending_acceptance") {
         return c.json({ ...patch, task: await tasks.updateTaskStatus({ id: task.id, status: "cancelled" }) });
@@ -394,24 +395,41 @@ export function registerDirectTaskRoutes(api: Hono, {
           readOnlyArgs(executor.localCliPreset);
         }
       }
+      let switchedToMainDirectory: string | undefined;
       if (local || verifyCommands.length || execution.isolated) {
         const root = await checkedDirectory(projectDefaults?.workspacePath);
-        if (!execution.isolated && !readOnly) {
-          await reserveDirectory(root);
-          reservedRoot = root;
-          execution.directory = root;
-        }
-        if (execution.workspace) {
+        if (execution.workspace?.applied && collaborationMode !== "development") {
           await checkWorkspace(execution.workspace, root);
-          if (execution.workspace.applied) {
-            if (!execution.verifiedTree) throw new Error("Legacy workspace. Review and remove it first.");
-            execution.workspace.applied = false;
+          if (!execution.verifiedTree) throw new Error("Legacy workspace. Review and remove it first.");
+          const appliedWorkspace = execution.workspace;
+          if (!readOnly) {
+            await reserveDirectory(root);
+            reservedRoot = root;
           }
-        } else if (execution.isolated) {
-          execution.workspace = await createTaskWorkspace(root, execution.snapshot ? "snapshot" : undefined);
-          if (phase && originalExecution) {
-            await tasks.updateTask({ id: task.id, execution: { ...originalExecution, workspace: execution.workspace } });
-          } else task = await tasks.updateTask({ id: task.id, execution });
+          await removeWorkspace(appliedWorkspace);
+          execution.workspace = undefined;
+          execution.isolated = false;
+          execution.checkpoints = [];
+          execution.directory = root;
+          switchedToMainDirectory = root;
+        } else {
+          if (!execution.isolated && !readOnly) {
+            await reserveDirectory(root);
+            reservedRoot = root;
+            execution.directory = root;
+          }
+          if (execution.workspace) {
+            await checkWorkspace(execution.workspace, root);
+            if (execution.workspace.applied) {
+              if (!execution.verifiedTree) throw new Error("Legacy workspace. Review and remove it first.");
+              execution.workspace.applied = false;
+            }
+          } else if (execution.isolated) {
+            execution.workspace = await createTaskWorkspace(root, execution.snapshot ? "snapshot" : undefined);
+            if (phase && originalExecution) {
+              await tasks.updateTask({ id: task.id, execution: { ...originalExecution, workspace: execution.workspace } });
+            } else task = await tasks.updateTask({ id: task.id, execution });
+          }
         }
       }
       const maxRetries = payload.data.maxRetries ?? Math.max(
@@ -486,6 +504,13 @@ export function registerDirectTaskRoutes(api: Hono, {
         }
       }
 
+      if (switchedToMainDirectory) {
+        conversationHistory.push({
+          user: "[Forge workspace transition]",
+          assistant: `The isolated worktree changes have been applied to the main project directory (${switchedToMainDirectory}) and the temporary worktree has been removed. This turn is now running directly in the main project directory (${switchedToMainDirectory}).`
+        });
+      }
+
       const { directWorkflow, executorAssignments } = buildDirectTaskWorkflowPlan({
         collaborationMode: execution.strategy === "pair" ? "single" : collaborationMode,
         collaborators: resolvedCollaborators,
@@ -556,6 +581,7 @@ export function registerDirectTaskRoutes(api: Hono, {
         });
       }
 
+      execution.autoApplyAfterRun = payload.data.autoApplyAfterRun;
       task = await tasks.updateTask({ id: task.id, ...(phase && !readOnly ? { verifyCommands } : {}), execution: {
         ...execution, pending: execution.pending.slice(consumed),
         ...(!readOnly ? { checks: undefined, verifiedTree: undefined } : {})

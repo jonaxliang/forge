@@ -6,10 +6,13 @@ import { checkpoint, workspaceTree } from "../workspace/task-workspace.js";
 export function createWorkflowEvents({
     requirements,
     realtimeEvents,
+    tasks,
     workflowRuns,
     dispatchProjectPublishers,
     driveRequirementAutoLoop
-  }: Services & RequirementLoop, consumePending: (taskId: string) => Promise<Response>) {
+  }: Services & RequirementLoop,
+  consumePending: (taskId: string) => Promise<Response>,
+  autoApplyTask?: (taskId: string, complete: boolean) => Promise<Response>) {
 
   async function handleWorkflowRunnerEvent(event: TaskWorkflowRunnerEvent) {
     const requirement = await requirements.getRequirement(event.task.requirementId);
@@ -57,6 +60,15 @@ export function createWorkflowEvents({
     }
 
     if (event.type === "run.failed") {
+      if (event.task.mode === "direct" && event.task.execution?.autoApplyAfterRun) {
+        const latest = await tasks.getTask(event.task.id);
+        if (latest?.execution?.autoApplyAfterRun) {
+          await tasks.updateTask({
+            id: latest.id,
+            execution: { ...latest.execution, autoApplyAfterRun: undefined }
+          });
+        }
+      }
       if ((requirement?.autoLoop || (requirement?.workflowMode && ["running", "waiting_human"].includes(requirement.loopStatus)))) {
         const updated = await requirements.updateRequirementLoop({
           id: requirement.id,
@@ -80,6 +92,18 @@ export function createWorkflowEvents({
     if (event.type === "workflowRun.succeeded") {
       if (event.task.mode === "direct" && event.task.execution?.pending.length) {
         await consumePending(event.task.id);
+      } else if (event.task.mode === "direct" && event.task.execution?.autoApplyAfterRun && autoApplyTask) {
+        const latest = await tasks.getTask(event.task.id);
+        const pendingAutoApply = latest?.execution?.autoApplyAfterRun;
+        if (latest?.execution && pendingAutoApply) {
+          await tasks.updateTask({
+            id: latest.id,
+            execution: { ...latest.execution, autoApplyAfterRun: undefined }
+          });
+          if (latest.execution.workspace && !latest.execution.workspace.applied && latest.execution.verifiedTree) {
+            await autoApplyTask(latest.id, pendingAutoApply.complete).catch(() => undefined);
+          }
+        }
       }
       if (requirement?.workspace?.path) {
         const tree = await workspaceTree(requirement.workspace.path).catch(() => undefined);

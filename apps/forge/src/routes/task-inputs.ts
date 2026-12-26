@@ -66,6 +66,7 @@ export const runDirectTaskSchema = z.object({
   collaborators: z.array(taskCollaboratorSchema).optional(),
   executorType: z.enum(executorTypes).optional(),
   feedback: z.string().trim().optional(),
+  autoApplyAfterRun: z.object({ complete: z.boolean() }).optional(),
   localCliPreset: z.string().trim().nullable().optional(),
   maxRetries: z.number().int().min(0).max(5).optional(),
   verifyCommands: z.array(z.string().trim().min(1)).optional()

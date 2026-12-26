@@ -622,7 +622,7 @@ describe("Direct task execution", () => {
     }
   }, 30000);
 
-  it("pins verification, preserves a dirty baseline, continues after apply and restores independent forks", async () => {
+  it("pins verification, preserves a dirty baseline, restores independent forks, and moves follow-ups to the main project after apply", async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "forge-snapshot-")));
     const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
     git("init", "-q");
@@ -631,8 +631,12 @@ describe("Direct task execution", () => {
     git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base");
     await writeFile(join(root, "a"), "dirty\n");
     await writeFile(join(root, "b"), "new\n");
+    const observedCwds: string[] = [];
+    const observedPrompts: string[] = [];
     let count = 0;
-    const app = createApp({ taskWorkflowNodeExecutor: async ({ workspacePath }) => {
+    const app = createApp({ taskWorkflowNodeExecutor: async ({ workspacePath, node }) => {
+      observedCwds.push(workspacePath!);
+      observedPrompts.push(node.instruction.text ?? "");
       expect(await readFile(join(workspacePath!, "b"), "utf8")).toBe("new\n");
       expect(await readFile(join(workspacePath!, "a"), "utf8")).toBe(count ? "round1\n" : "dirty\n");
       await writeFile(join(workspacePath!, "a"), "round" + (++count) + "\n");
@@ -648,27 +652,36 @@ describe("Direct task execution", () => {
       await finish();
       const first = await task.action("diff");
       const path = first.task.execution.workspace.path;
+      expect(observedCwds[0]).toBe(path);
       expect(first.diff).toContain("-dirty");
+      expect(await readFile(join(path, "setup.log"), "utf8")).toBe("setup\n");
       await writeFile(join(path, "a"), "tampered\n");
       const changed = await task.action("diff");
       expect((await task.action("apply", { revision: changed.revision })).error).toContain("changed");
       expect((await app.request(task.path + "/acceptance", { method: "POST" })).status).toBe(409);
       await writeFile(join(path, "a"), "round1\n");
-      const applied = await task.action("apply", { revision: first.revision });
-      expect(applied.task.execution.workspace.applied).toBe(true);
-      expect((await task.run({ feedback: "second" })).status).toBe(201);
-      await finish();
-      const second = await task.action("diff");
-      expect(second.diff).toContain("-round1");
-      expect(await readFile(join(path, "setup.log"), "utf8")).toBe("setup\n");
       const fork = (await task.action("fork", { title: "alternative" })).task;
-      expect(fork.execution.context).toHaveLength(2);
-      const restored = await task.action("restore", { checkpoint: first.task.execution.checkpoints.at(-1).commit, revision: second.revision });
+      expect(fork.execution.context).toHaveLength(1);
+      const restored = await task.action("restore", { checkpoint: first.task.execution.checkpoints[0].commit, revision: first.revision });
       expect(restored.task.status).toBe("init");
-      expect(await readFile(join(path, "a"), "utf8")).toBe("round1\n");
-      expect(await readFile(join(fork.execution.workspace.path, "a"), "utf8")).toBe("round2\n");
+      expect(await readFile(join(path, "a"), "utf8")).toBe("dirty\n");
+      expect(await readFile(join(fork.execution.workspace.path, "a"), "utf8")).toBe("round1\n");
+
+      // Re-run in worktree, apply to main project, then verify follow-up runs directly in main project directory (root).
+      count = 0;
+      expect((await task.run()).status).toBe(201);
+      await finish();
+      const applied = await task.action("apply");
+      expect(applied.task.execution.workspace.applied).toBe(true);
       expect(await readFile(join(root, "a"), "utf8")).toBe("round1\n");
       expect(git("diff", "--cached")).toBe("");
+
+      expect((await task.run({ feedback: "deploy from main" })).status).toBe(201);
+      await finish();
+      expect(observedCwds.at(-1)).toBe(root);
+      expect(observedPrompts.at(-1)).toContain("applied to the main project directory");
+      expect(await readFile(join(root, "a"), "utf8")).toBe("round2\n");
+      await expect(readFile(join(path, "a"))).rejects.toMatchObject({ code: "ENOENT" });
     } finally {
       for (const line of git("worktree", "list", "--porcelain").split("\n")) {
         if (line.startsWith("worktree ") && line.includes("/.forge/worktrees/task-")) {
@@ -835,4 +848,66 @@ describe("Direct task execution", () => {
       await rm(root, { recursive: true, force: true });
     }
   }, 30000);
+
+  it("auto-applies and completes after conflict-resolution run and runs subsequent deploy in main repo", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "forge-auto-apply-")));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    await writeFile(join(root, "changelog.txt"), "v1\n");
+    git("add", ".");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base");
+
+    const observedCwds: string[] = [];
+    let turn = 0;
+    const app = createApp({
+      taskWorkflowNodeExecutor: async ({ workspacePath }) => {
+        turn += 1;
+        observedCwds.push(workspacePath!);
+        if (turn === 1) {
+          await writeFile(join(workspacePath!, "changelog.txt"), "v1\ntask-entry\n");
+          return "edited changelog";
+        }
+        if (turn === 2) {
+          await writeFile(join(workspacePath!, "changelog.txt"), "v1\nmain-entry\ntask-entry\n");
+          return "resolved conflict";
+        }
+        return "deployed from " + workspacePath;
+      }
+    });
+    const task = await setup(app, { isolated: true }, root);
+    try {
+      expect((await task.run()).status).toBe(201);
+      await vi.waitFor(async () => expect((await task.runs()).at(-1)?.workflowRun.status).toBe("succeeded"), { timeout: 20000 });
+
+      await writeFile(join(root, "changelog.txt"), "v1\nmain-entry\n");
+      const rebased = await task.action("rebase");
+      expect(rebased.conflicts).toEqual(["changelog.txt"]);
+
+      expect((await task.run({
+        feedback: "Resolve conflict markers in changelog.txt",
+        autoApplyAfterRun: { complete: true }
+      })).status).toBe(201);
+
+      await vi.waitFor(async () => {
+        const res = await app.request("/api/tasks");
+        const current = (await res.json()).tasks.find((t: { id: string }) => "/api/tasks/" + t.id === task.path);
+        expect(current.status).toBe("completed");
+        expect(current.execution.workspace.applied).toBe(true);
+        expect(current.execution.autoApplyAfterRun).toBeUndefined();
+      }, { timeout: 20000 });
+      expect(await readFile(join(root, "changelog.txt"), "utf8")).toBe("v1\nmain-entry\ntask-entry\n");
+
+      expect((await task.run({ feedback: "deploy all" })).status).toBe(201);
+      await vi.waitFor(async () => expect((await task.runs()).length).toBe(3), { timeout: 20000 });
+      await vi.waitFor(async () => expect((await task.runs()).at(-1)?.workflowRun.status).toBe("succeeded"), { timeout: 20000 });
+      expect(observedCwds[2]).toBe(root);
+    } finally {
+      for (const line of git("worktree", "list", "--porcelain").split("\n")) {
+        if (line.startsWith("worktree ") && line.includes("/.forge/worktrees/task-")) {
+          git("worktree", "remove", "--force", line.slice(9));
+        }
+      }
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 60000);
 });

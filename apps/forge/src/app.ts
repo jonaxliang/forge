@@ -45,10 +45,29 @@ export function createApp(options: AppDependencies = {}) {
   const resolved = { ...services, ...createExecutorResolver(services) };
   const workflows = { ...resolved, ...createWorkflowStarter(resolved) };
   const loop = { ...workflows, ...createRequirementLoop(workflows) };
-  const events = createWorkflowEvents(loop, async taskId =>
-    api.request(`/tasks/${taskId}/run`, {
-      method: "POST", body: JSON.stringify({ consumePending: true })
-    })
+  const events = createWorkflowEvents(
+    loop,
+    async taskId =>
+      api.request(`/tasks/${taskId}/run`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ consumePending: true })
+      }),
+    async (taskId, complete) => {
+      const applied = await api.request(`/tasks/${taskId}/workspace`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "apply" })
+      });
+      if (applied.ok && complete) {
+        await api.request(`/tasks/${taskId}/acceptance`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({})
+        });
+      }
+      return applied;
+    }
   );
   const scheduler = createTriggerScheduler(loop);
   const { recoverWorkflows } = createRecovery(loop);
