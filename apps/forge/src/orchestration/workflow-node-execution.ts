@@ -305,7 +305,9 @@ export function createNodeExecution({
         if (controller.signal.aborted) return;
         const preview = finalExecution?.previewUrl ? await capturePreview(finalExecution, "after") : undefined;
         if (controller.signal.aborted) return;
-        if (verifiedTree && checkedPath && verifiedTree !== await workspaceTree(checkedPath)) {
+        const ranPostExecutionChecks =
+          verifyCommands.length > 0 || shouldRunEvaluator || Boolean(finalExecution?.previewUrl);
+        if (ranPostExecutionChecks && verifiedTree && checkedPath && verifiedTree !== await workspaceTree(checkedPath)) {
           throw new Error("Files changed during verification. Run again to check this version.");
         }
         if (preview?.checked === false) {

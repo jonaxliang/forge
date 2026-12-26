@@ -394,9 +394,32 @@ describe("Direct task execution", () => {
     }
     expect((await task.run()).status).toBe(201);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
-      extraArgs: "--sandbox read-only", permissionMode: "default"
+      extraArgs: '--sandbox read-only -c approval_policy="never"', permissionMode: "default"
     })));
     await vi.waitFor(async () => expect((await task.runs())[0].workflowRun.status).toBe("succeeded"));
+  });
+
+  it("keeps safe user reasoning flags in read-only mode while stripping unsafe extra args", async ({ onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), "forge-ro-args-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const invoke = vi.fn(async () => ({
+      command: "codex", args: [], stdout: "Inspection", stderr: "", durationMs: 2, exitCode: 0, sessionId: null, trace: []
+    }));
+    const app = createApp({ localCliExecutor: invoke });
+    await app.request("/api/execution-settings", {
+      method: "PATCH",
+      body: JSON.stringify({
+        defaultExecutorType: "local-cli",
+        defaultLocalCliPreset: "codex",
+        localCliExtraArgs: "--dangerously-bypass-approvals-and-sandbox --effort high --reasoning-summary detailed --unsafe"
+      })
+    });
+    const task = await setup(app, { strategy: "analysis", localCliPreset: "codex" }, root);
+    expect((await task.run()).status).toBe(201);
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      permissionMode: "default",
+      extraArgs: '--sandbox read-only -c approval_policy="never" --effort high --reasoning-summary detailed'
+    })));
   });
 
   it("retains follow-ups after failure until explicitly resumed", async () => {

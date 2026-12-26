@@ -175,7 +175,7 @@ describe("Collaborator model selection", () => {
     expect(run.status).toBe(201);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
     expect(invoke).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      model: "mini", extraArgs: "--sandbox read-only -c model_reasoning_effort=low", permissionMode: "default"
+      model: "mini", extraArgs: '--sandbox read-only -c approval_policy="never" -c model_reasoning_effort=low', permissionMode: "default"
     }));
     expect(invoke).toHaveBeenNthCalledWith(2, expect.objectContaining({
       model: "large", extraArgs: "-c model_reasoning_effort=high", prompt: expect.stringContaining("First draft")

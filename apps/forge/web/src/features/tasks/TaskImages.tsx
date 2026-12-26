@@ -30,8 +30,8 @@ export function useTaskImages(scope: string) {
     event.preventDefault();
     add(images);
   }
-  async function attach(projectId: string, text: string) {
-    const ids = await Promise.all(files.map(file => uploadTaskImage(projectId, file)));
+  async function attach(projectId: string, text: string, filesToUpload: File[] = files) {
+    const ids = await Promise.all(filesToUpload.map(file => uploadTaskImage(projectId, file)));
     return [text, ...ids.map(taskImageRef)].filter(Boolean).join("\n");
   }
   return { files, invalid, update, add, paste, attach };

@@ -22,13 +22,22 @@ import { reviewLayout } from "./TaskReview";
 import { parseDecisionPrompt } from "./decision-cards";
 import { TaskDecisionCard } from "./TaskDecisionCard";
 
+export type OptimisticConversationTurn = {
+  id: string;
+  text: string;
+  imageCount?: number;
+  createdAt: string;
+  queued?: boolean;
+};
+
 export function TaskConversation({
-  scope, locale, selectedTask, selectedRuns, isBusy, onRetry, onSubmitDecision, onFillDecision, children
+  scope, locale, selectedTask, selectedRuns, optimisticTurn = null, isBusy, onRetry, onSubmitDecision, onFillDecision, children
 }: {
   scope: string;
   locale: "zh" | "en";
   selectedTask: Task;
   selectedRuns: WorkflowRunWithNodes[];
+  optimisticTurn?: OptimisticConversationTurn | null;
   isBusy: boolean;
   onRetry: (task: Task, feedback?: string) => void;
   onSubmitDecision?: (reply: string) => void;
@@ -48,14 +57,14 @@ export function TaskConversation({
     selectedTask?.status === "running" ||
       latestRun?.nodeRuns.some((node) => node.status === "running")
   );
-  const latestRunScrollSignature = latestRun
+  const latestRunScrollSignature = `${latestRun
     ? `${latestRun.workflowRun.id}:${latestRun.workflowRun.status}:${latestRun.nodeRuns
         .map(
           (n) =>
             `${n.status}:${n.output?.length ?? 0}:${n.trace?.length ?? 0}:${n.errorMessage?.length ?? 0}`
         )
         .join("|")}`
-    : "";
+    : ""}:${optimisticTurn?.id ?? ""}`;
   useEffect(() => {
     if (!hasRunningNode || typeof window === "undefined") {
       return undefined;
@@ -671,6 +680,39 @@ export function TaskConversation({
             );
           })
         )}
+        {optimisticTurn ? (
+          <div className="codex-chat-turn" data-testid="optimistic-chat-turn" key={optimisticTurn.id}>
+            {renderUserMessageBubble(
+              optimisticTurn.imageCount
+                ? `${optimisticTurn.text}\n\n[${isZh ? `正在上传 ${optimisticTurn.imageCount} 张附图…` : `Uploading ${optimisticTurn.imageCount} image(s)…`}]`
+                : optimisticTurn.text,
+              optimisticTurn.createdAt,
+              undefined,
+              `user-${optimisticTurn.id}`
+            )}
+            <div className="codex-chat-row is-assistant">
+              <div className="codex-chat-bubble is-assistant is-running">
+                <div className="codex-chat-thinking">
+                  <span className="codex-thinking-wave" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span>
+                    {optimisticTurn.queued
+                      ? isZh
+                        ? "正在加入待追加指令队列..."
+                        : "Queueing follow-up instruction..."
+                      : isZh
+                        ? `${renderTaskModelSummary(selectedTask)} 正在准备执行...`
+                        : `Starting ${renderTaskModelSummary(selectedTask)}...`}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
         {!inlineReview && children}
         <div ref={messagesEndRef} />
       </div>

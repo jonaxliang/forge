@@ -40,6 +40,7 @@ describe("local CLI presets", () => {
   );
 
   it.each([
+    ["codex", "--sandbox", "read-only"],
     ["pi", "--tools", "read,grep,find,ls"],
     ["dsh", "--permission-mode", "read-only"],
     ["trae", "--sandbox", "read-only"],
@@ -51,6 +52,9 @@ describe("local CLI presets", () => {
     });
     expect(args).toEqual(expect.arrayContaining([flag, value]));
     expect(args.join(" ")).not.toMatch(/workspace-write|allow-all-tools/);
+    if (presetId === "codex") {
+      expect(args).toEqual(expect.arrayContaining(["-c", "approval_policy=never"]));
+    }
   });
 
   it.each([

@@ -25,7 +25,7 @@ import { useTaskModels, type ModelChoice } from "./task-models";
 import { Automations } from "./Automations";
 import { TaskList, useTaskList } from "./TaskList";
 import { readLocal, saveLocal, useDraft } from "./task-drafts";
-import { TaskConversation } from "./TaskConversation";
+import { TaskConversation, type OptimisticConversationTurn } from "./TaskConversation";
 import { TaskComposer, useTaskComposerDraft, type TaskNotice } from "./TaskComposer";
 
 export function resolveQuickSelectStrategy({
@@ -138,6 +138,13 @@ export function TaskModeWorkspace({
 
   const [followUpFeedback, setFollowUpFeedback] = useDraft(scope + ":feedback:" + selectedTaskId);
   const followUpImages = useTaskImages(scope + ":feedback:" + selectedTaskId);
+  const latestFollowUpRef = useRef(followUpFeedback);
+  latestFollowUpRef.current = followUpFeedback;
+  const latestFollowUpImagesRef = useRef(followUpImages.files);
+  latestFollowUpImagesRef.current = followUpImages.files;
+  const [optimisticTurns, setOptimisticTurns] = useState<
+    Record<string, OptimisticConversationTurn & { baseRunCount: number; basePendingCount: number }>
+  >({});
 
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState<TaskNotice>(null);
@@ -390,15 +397,59 @@ export function TaskModeWorkspace({
   async function handleRunTask(task: Task, feedback?: string, consume = false, fromComposer = false, transition?: RunDirectTaskRequest) {
     setTaskBusy(task.id, true);
     setNotice(null);
-    try {
-      if (fromComposer && project) {
-        feedback = await followUpImages.attach(project.id, feedback?.trim() || (isZh ? "请分析附图" : "Analyze the attached images"));
+    const rawDraftText = fromComposer ? feedback ?? "" : "";
+    const capturedFiles = fromComposer ? [...followUpImages.files] : [];
+    const fallbackImageText = isZh ? "请分析附图" : "Analyze the attached images";
+    const optimisticText = (feedback?.trim() || (capturedFiles.length ? fallbackImageText : "")).trim();
+    const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    if (fromComposer) {
+      setFollowUpFeedback("");
+      if (capturedFiles.length > 0) {
+        followUpImages.update([]);
       }
-      const started = transition ? await runDirectTask(task.id, { ...transition, feedback }) : consume
+      if (optimisticText) {
+        saveLocal(scope + ":scroll:" + task.id, null);
+        setOptimisticTurns((current) => ({
+          ...current,
+          [task.id]: {
+            id: optimisticId,
+            text: optimisticText,
+            imageCount: capturedFiles.length,
+            createdAt: new Date().toISOString(),
+            queued: task.status === "running",
+            baseRunCount: (workflowRunsByTaskId[task.id] ?? []).length,
+            basePendingCount: task.execution?.pending.length ?? 0
+          }
+        }));
+      }
+    }
+
+    const clearOptimistic = () => {
+      if (!fromComposer) return;
+      setOptimisticTurns((current) => {
+        if (current[task.id]?.id !== optimisticId) return current;
+        const next = { ...current };
+        delete next[task.id];
+        return next;
+      });
+    };
+
+    try {
+      let submittedFeedback = feedback;
+      if (fromComposer && project) {
+        submittedFeedback = await followUpImages.attach(
+          project.id,
+          feedback?.trim() || fallbackImageText,
+          capturedFiles
+        );
+      }
+      const started = transition ? await runDirectTask(task.id, { ...transition, feedback: submittedFeedback }) : consume
         ? await submitTaskFeedback(task.id, { consumePending: true })
-        : feedback
-          ? await submitTaskFeedback(task.id, { feedback: feedback.trim() })
+        : submittedFeedback
+          ? await submitTaskFeedback(task.id, { feedback: submittedFeedback.trim() })
           : await runDirectTask(task.id);
+      clearOptimistic();
       onTaskUpdated(started.task);
       if (!("queued" in started)) {
         onWorkflowRunsUpdated(task.id, [{
@@ -406,11 +457,16 @@ export function TaskModeWorkspace({
           workflowRun: started.workflowRun
         }]);
       }
-      if (fromComposer) {
-        followUpImages.update([]);
-        setFollowUpFeedback("");
-      }
     } catch (error) {
+      clearOptimistic();
+      if (fromComposer) {
+        if (!latestFollowUpRef.current.trim() && rawDraftText) {
+          setFollowUpFeedback(rawDraftText);
+        }
+        if (latestFollowUpImagesRef.current.length === 0 && capturedFiles.length > 0) {
+          followUpImages.update(capturedFiles);
+        }
+      }
       setNotice({
         tone: "danger",
         text: userError(error, locale, isZh ? "启动任务失败" : "Failed to run task")
@@ -789,6 +845,14 @@ export function TaskModeWorkspace({
                   locale={locale}
                   selectedTask={selectedTask}
                   selectedRuns={selectedRuns}
+                  optimisticTurn={(() => {
+                    const entry = optimisticTurns[selectedTask.id];
+                    if (!entry) return null;
+                    if (entry.queued) {
+                      return (selectedTask.execution?.pending.length ?? 0) <= entry.basePendingCount ? entry : null;
+                    }
+                    return selectedRuns.length <= entry.baseRunCount ? entry : null;
+                  })()}
                   isBusy={busyTaskIds.has(selectedTask.id)}
                   onRetry={handleRunTask}
                   onFillDecision={(reply) => setFollowUpFeedback(reply)}

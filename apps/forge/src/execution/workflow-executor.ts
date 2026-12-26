@@ -4,7 +4,8 @@ import {
   buildExitEvaluationPrompt,
   getLocalCliPreset,
   normalizeArtifactOutput,
-  parseExitEvaluationResponse
+  parseExitEvaluationResponse,
+  splitShellArgs
 } from "@forge/core";
 import { type ExecutorType, type NodeRun, type Skill, type Task, type WorkflowFileMetadata } from "@forge/db";
 import { getErrorMessage } from "../shared/errors.js";
@@ -24,12 +25,58 @@ import { generateText, streamText } from "ai";
 import { type LocalCliExecutionResult } from "./local-cli-runner.js";
 import type { ExecutorAssignment } from "../orchestration/workflow-runner-types.js";
 
-function cliArgs(preset: LocalCliPresetId, args?: string, effort?: ExecutorAssignment["effort"]) {
-  if (!effort) return args;
+const SAFE_EFFORT_VALUES = new Set(["none", "low", "medium", "high", "xhigh", "max"]);
+const SAFE_REASONING_SUMMARY_VALUES = new Set(["auto", "concise", "detailed", "none"]);
+
+function safeReadOnlyReasoningArgs(extraArgs?: string, hasExplicitEffort?: boolean): string | undefined {
+  if (!extraArgs?.trim()) return undefined;
+  let tokens: string[];
+  try {
+    tokens = splitShellArgs(extraArgs);
+  } catch {
+    return undefined;
+  }
+  const safe: string[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]!;
+    if (!hasExplicitEffort && token === "--effort" && tokens[i + 1] && SAFE_EFFORT_VALUES.has(tokens[i + 1]!)) {
+      safe.push("--effort", tokens[i + 1]!);
+      i += 1;
+    } else if (!hasExplicitEffort && token.startsWith("--effort=") && SAFE_EFFORT_VALUES.has(token.slice("--effort=".length))) {
+      safe.push(token);
+    } else if (token === "--reasoning-summary" && tokens[i + 1] && SAFE_REASONING_SUMMARY_VALUES.has(tokens[i + 1]!)) {
+      safe.push("--reasoning-summary", tokens[i + 1]!);
+      i += 1;
+    } else if (token.startsWith("--reasoning-summary=") && SAFE_REASONING_SUMMARY_VALUES.has(token.slice("--reasoning-summary=".length))) {
+      safe.push(token);
+    } else if ((token === "-c" || token === "--config") && tokens[i + 1]) {
+      const pair = tokens[i + 1]!;
+      const effortMatch = /^model_reasoning_effort=["']?([a-z]+)["']?$/.exec(pair);
+      const summaryMatch = /^model_reasoning_summary=["']?([a-z]+)["']?$/.exec(pair);
+      if (!hasExplicitEffort && effortMatch?.[1] && SAFE_EFFORT_VALUES.has(effortMatch[1])) {
+        safe.push("-c", `model_reasoning_effort=${effortMatch[1]}`);
+      } else if (summaryMatch?.[1] && SAFE_REASONING_SUMMARY_VALUES.has(summaryMatch[1])) {
+        safe.push("-c", `model_reasoning_summary=${summaryMatch[1]}`);
+      }
+      i += 1;
+    }
+  }
+  return safe.length ? safe.join(" ") : undefined;
+}
+
+function cliArgs(
+  preset: LocalCliPresetId,
+  args?: string,
+  effort?: ExecutorAssignment["effort"],
+  readOnlyUserArgs?: string
+) {
+  const safeUser = readOnlyUserArgs ? safeReadOnlyReasoningArgs(readOnlyUserArgs, Boolean(effort)) : undefined;
+  const combined = [args, safeUser].filter(Boolean).join(" ") || undefined;
+  if (!effort) return combined;
   const prefix = getLocalCliPreset(preset)?.effortArgPrefix;
   if (!prefix) throw new Error("Unsupported CLI reasoning effort.");
   const flag = prefix + effort;
-  return [args, flag].filter(Boolean).join(" ");
+  return [combined, flag].filter(Boolean).join(" ");
 }
 
 function apiOptions(effort: ExecutorAssignment["effort"], temperature: number) {
@@ -364,7 +411,12 @@ export async function executeTaskWorkflowNodeWithExecutor(
       return runLocalCli({
         commandOverride: readOnly ? undefined : effectiveSettings.localCliCommandOverride || undefined,
         cwd: workspacePath ?? undefined,
-        extraArgs: cliArgs(presetId, readOnly ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined, executor.effort),
+        extraArgs: cliArgs(
+          presetId,
+          readOnly ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined,
+          executor.effort,
+          readOnly ? effectiveSettings.localCliExtraArgs || undefined : undefined
+        ),
         model: effectiveSettings.localCliModel || undefined,
         onProgress: onProgress
           ? (snapshot) => {
@@ -485,8 +537,12 @@ export async function evaluateTaskWorkflowNodeExit(
     const result = await runLocalCli({
       commandOverride: readOnly ? undefined : effectiveSettings.localCliCommandOverride || undefined,
       cwd: input.workspacePath ?? undefined,
-      extraArgs: cliArgs(presetId, readOnly
-        ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined, input.executor.effort),
+      extraArgs: cliArgs(
+        presetId,
+        readOnly ? readOnlyArgs(presetId) : effectiveSettings.localCliExtraArgs || undefined,
+        input.executor.effort,
+        readOnly ? effectiveSettings.localCliExtraArgs || undefined : undefined
+      ),
       streamJson: Boolean(getLocalCliPreset(presetId)?.streamProtocol),
       model: effectiveSettings.localCliModel || undefined,
       permissionMode: readOnly ? "default" : effectiveSettings.localCliPermissionMode,

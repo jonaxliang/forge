@@ -71,8 +71,11 @@ const ansiEscapePattern =
   /\u001B\[[0-?]*[ -/]*[@-~]/g;
 
 export function stripAnsi(text: string): string {
-  return text.replace(ansiEscapePattern, "");
+  return text.includes("\u001B") ? text.replace(ansiEscapePattern, "") : text;
 }
+
+const resolvedBinaryCache = new Map<string, string>();
+const MAX_STREAM_RAW_FALLBACK_CHARS = 256 * 1024;
 
 function nvmBins(env: NodeJS.ProcessEnv, home: string) {
   const root = join(env.NVM_DIR || join(home, ".nvm"), "versions", "node");
@@ -97,13 +100,29 @@ export function resolveExecutablePath(
   candidatePaths: string[] = [],
   env: NodeJS.ProcessEnv = process.env,
   aliases: string[] = [],
-  fallbackDirs = nvmBins(env, env.HOME?.trim() || homedir())
+  fallbackDirs?: string[]
 ): string | null {
   if (!binary.trim()) {
     return null;
   }
 
   const home = env.HOME?.trim() || homedir();
+  const cacheKey = fallbackDirs
+    ? null
+    : `${binary}\0${aliases.join(",")}\0${candidatePaths.join(",")}\0${home}\0${env.PATH ?? ""}\0${env.NVM_DIR ?? ""}\0${env.NVM_BIN ?? ""}`;
+  if (cacheKey) {
+    const cached = resolvedBinaryCache.get(cacheKey);
+    if (cached) {
+      try {
+        accessSync(cached, constants.X_OK);
+        if (statSync(cached).isFile()) return cached;
+      } catch {
+        resolvedBinaryCache.delete(cacheKey);
+      }
+    }
+  }
+
+  const effectiveFallbacks = fallbackDirs ?? nvmBins(env, home);
   const pathDirs = (env.PATH ?? "")
     .split(delimiter)
     .map((entry) => entry.trim())
@@ -111,7 +130,7 @@ export function resolveExecutablePath(
 
   const candidates = [
     ...candidatePaths.map((candidate) => expandHome(candidate, home)),
-    ...[...pathDirs, ...fallbackDirs].flatMap((dir) => [binary, ...aliases].map((name) => join(dir, name)))
+    ...[...pathDirs, ...effectiveFallbacks].flatMap((dir) => [binary, ...aliases].map((name) => join(dir, name)))
   ];
   const seen = new Set<string>();
 
@@ -125,6 +144,10 @@ export function resolveExecutablePath(
     try {
       accessSync(candidate, constants.X_OK);
       if (!statSync(candidate).isFile()) continue;
+      if (cacheKey) {
+        if (resolvedBinaryCache.size >= 64) resolvedBinaryCache.clear();
+        resolvedBinaryCache.set(cacheKey, candidate);
+      }
       return candidate;
     } catch {
       continue;
@@ -305,6 +328,7 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
       stdio: ["pipe", "pipe", "pipe"]
     });
     const stdoutChunks: string[] = [];
+    let stdoutChars = 0;
     const stderrChunks: string[] = [];
     let settled = false;
     let timedOut = false;
@@ -359,7 +383,10 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
-      stdoutChunks.push(chunk);
+      if (!useStreamJson || stdoutChars < MAX_STREAM_RAW_FALLBACK_CHARS) {
+        stdoutChunks.push(chunk);
+        stdoutChars += chunk.length;
+      }
       const snapshot = accumulator.pushChunk(stripAnsi(chunk));
       if (input.onProgress && (snapshot.outputChanged || snapshot.traceChanged)) {
         input.onProgress({
@@ -391,11 +418,14 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
       settled = true;
       cleanup();
 
-      const rawStdout = stripAnsi(stdoutChunks.join("")).trim();
       const stderr = stripAnsi(stderrChunks.join("")).trim();
       const finalSnapshot = accumulator.flush();
       const dshStream = useStreamJson && preset.id === "dsh";
-      const stdout = useStreamJson ? finalSnapshot.output.trim() || (dshStream ? "" : rawStdout) : rawStdout;
+      const parsedStdout = useStreamJson ? finalSnapshot.output.trim() : "";
+      const readRawStdout = () => stripAnsi(stdoutChunks.join("")).trim();
+      const stdout = useStreamJson
+        ? parsedStdout || (dshStream ? "" : readRawStdout())
+        : readRawStdout();
       const durationMs = Date.now() - startedAt;
 
       if (aborted) {
@@ -430,7 +460,7 @@ async function runPrompt(input: ExecuteLocalCliPromptInput, paths: string[]): Pr
         return;
       }
       if ((code ?? 1) !== 0) {
-        const detail = stderr || stdout || rawStdout || `exit code ${code ?? 1}`;
+        const detail = stderr || stdout || readRawStdout() || `exit code ${code ?? 1}`;
         reject(
           new Error(
             `Local CLI "${preset.name}" failed (exit ${code ?? 1}): ${detail.slice(0, 800)}`

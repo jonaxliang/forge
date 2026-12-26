@@ -115,6 +115,10 @@ function getTraceKindLabel(kind: NodeRunTraceItem["kind"], isZh: boolean): strin
 }
 
 export function traceTitle(item: NodeRunTraceItem, isZh: boolean) {
+  if (isZh && item.kind === "reasoning") {
+    if (item.title === "Thinking" || item.title === "Reasoning") return "深度思考";
+    if (item.title.startsWith("Thinking · ")) return item.title.replace(/^Thinking · /, "深度思考 · ");
+  }
   if (item.id.startsWith("checks:")) return (isZh ? "验证通过 " : "Checks passed ") + item.title;
   if (isZh && item.id.startsWith("review:")) return item.title.replace(/^Review failed/, "评审失败").replace(/^Review/, "只读评审");
   if (isZh && item.id.startsWith("routing:") && (item.title.includes(" · Handoff · ") || item.title.startsWith("Plan · "))) {
@@ -145,19 +149,28 @@ export function ExecutionTraceSection({
   }
   const activeStep = [...trace].reverse().find((item) => item.status === "running");
   const failedCount = trace.filter((item) => item.status === "failed").length;
+  const reasoningCount = trace.filter((item) => item.kind === "reasoning").length;
   const executed = trace.length === 1 ? "1 step executed" : `${trace.length} steps executed`;
 
   const summaryText = activeStep
-    ? isZh
-      ? `正在执行：${activeStep.title}（第 ${trace.length} 步）`
-      : `Running: ${activeStep.title} (step ${trace.length})`
+    ? activeStep.kind === "reasoning"
+      ? isZh
+        ? `正在思考：${traceTitle(activeStep, isZh)}（第 ${trace.length} 步）`
+        : `Thinking: ${traceTitle(activeStep, isZh)} (step ${trace.length})`
+      : isZh
+        ? `正在执行：${traceTitle(activeStep, isZh)}（第 ${trace.length} 步）`
+        : `Running: ${traceTitle(activeStep, isZh)} (step ${trace.length})`
     : failedCount > 0
       ? isZh
         ? `已执行 ${trace.length} 个步骤（${failedCount} 项失败）`
         : `${executed} (${failedCount} failed)`
-      : isZh
-        ? `已执行 ${trace.length} 个步骤`
-        : executed;
+      : reasoningCount > 0
+        ? isZh
+          ? `已执行 ${trace.length} 个步骤（含 ${reasoningCount} 段思考）`
+          : `${executed} (${reasoningCount} thinking)`
+        : isZh
+          ? `已执行 ${trace.length} 个步骤`
+          : executed;
 
   return (
     <ForgeDetails
@@ -174,38 +187,48 @@ export function ExecutionTraceSection({
         <span className="codex-trace-summary-text">{summaryText}</span>
       </ForgeSummary>
       <ul className="codex-trace-list">
-        {trace.map((item) => (
-          <li
-            className={`codex-trace-item status-${item.status}`}
-            key={item.id}
-          >
-            <div className="codex-trace-item-head">
-              <span className={`codex-trace-kind kind-${item.kind}`}>
-                {getTraceKindLabel(item.kind, isZh)}
-              </span>
-              <span className="codex-trace-title">{traceTitle(item, isZh)}</span>
-              <span className={`codex-trace-state status-${item.status}`}>
-                {item.status === "running"
-                  ? isZh
-                    ? "执行中"
-                    : "Running"
-                  : item.status === "failed"
+        {trace.map((item) => {
+          const isReasoning = item.kind === "reasoning";
+          const displayTitle = traceTitle(item, isZh);
+          const trimmedOutput = item.output?.trim() ?? "";
+          const showInlineReasoning = isReasoning && Boolean(trimmedOutput) && trimmedOutput !== item.title.trim();
+          return (
+            <li
+              className={`codex-trace-item status-${item.status}${isReasoning ? " is-reasoning" : ""}`}
+              key={item.id}
+            >
+              <div className="codex-trace-item-head">
+                <span className={`codex-trace-kind kind-${item.kind}`}>
+                  {getTraceKindLabel(item.kind, isZh)}
+                </span>
+                <span className="codex-trace-title">{displayTitle}</span>
+                <span className={`codex-trace-state status-${item.status}`}>
+                  {item.status === "running"
                     ? isZh
-                      ? "失败"
-                      : "Failed"
-                    : isZh
-                      ? "完成"
-                      : "Done"}
-              </span>
-            </div>
-            {item.output ? (
-              <ForgeDetails className="codex-trace-output-details">
-                <ForgeSummary>{isZh ? "查看输出" : "Output"}</ForgeSummary>
-                <pre>{item.output}</pre>
-              </ForgeDetails>
-            ) : null}
-          </li>
-        ))}
+                      ? "执行中"
+                      : "Running"
+                    : item.status === "failed"
+                      ? isZh
+                        ? "失败"
+                        : "Failed"
+                      : isZh
+                        ? "完成"
+                        : "Done"}
+                </span>
+              </div>
+              {showInlineReasoning ? (
+                <div className="codex-trace-reasoning-body" data-testid="trace-reasoning-body">
+                  {trimmedOutput}
+                </div>
+              ) : !isReasoning && trimmedOutput ? (
+                <ForgeDetails className="codex-trace-output-details">
+                  <ForgeSummary>{isZh ? "查看输出" : "Output"}</ForgeSummary>
+                  <pre>{item.output}</pre>
+                </ForgeDetails>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </ForgeDetails>
   );

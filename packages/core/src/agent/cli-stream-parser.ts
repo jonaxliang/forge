@@ -7,20 +7,37 @@ const dshStepUsage = z.object({
   totalTokens: z.number().int().nonnegative()
 });
 const dshFinal = z.object({ sessionId: z.string().min(1), text: z.string() });
+const agyUsage = z.object({
+  input_tokens: z.number().nonnegative().optional(),
+  output_tokens: z.number().nonnegative().optional(),
+  thinking_tokens: z.number().nonnegative().optional(),
+  cache_read_tokens: z.number().nonnegative().optional(),
+  total_tokens: z.number().nonnegative().optional()
+});
+const agyToolInfo = z.object({
+  name: z.string().optional(),
+  parameters: z.record(z.string(), z.unknown()).optional(),
+  output: z.unknown().optional()
+});
 const agyEvent = z.object({
   event: z.string(),
   model: z.string().optional(),
   conversation_id: z.string().optional(),
   step_update: z.object({
     step_index: z.number().int(), state: z.string(), step_type: z.string(),
-    tool_name: z.string().optional(), text_delta: z.string().optional()
+    tool_name: z.string().optional(), tool_info: agyToolInfo.optional(),
+    text_delta: z.string().optional(),
+    thinking_delta: z.string().optional(), thought_delta: z.string().optional(),
+    thinking: z.string().optional(), thought: z.string().optional(),
+    duration_seconds: z.number().nonnegative().optional(),
+    usage: agyUsage.optional()
   }).optional(),
   result: z.object({
     num_turns: z.number().int().optional(), error: z.string().optional(),
     status: z.string(), response: z.string().optional(), conversation_id: z.string().optional(),
     model: z.string().optional(),
-    usage: z.object({ input_tokens: z.number().nonnegative().optional(),
-      output_tokens: z.number().nonnegative().optional(), total_tokens: z.number().nonnegative().optional() }).optional()
+    duration_seconds: z.number().nonnegative().optional(),
+    usage: agyUsage.optional()
   }).optional()
 });
 
@@ -53,8 +70,9 @@ export type CliStreamSnapshot = {
   outputChanged: boolean;
 };
 
-const MAX_TRACE_ITEMS = 80;
+const MAX_TRACE_ITEMS = 160;
 const MAX_OUTPUT_SNIPPET = 1200;
+const MAX_REASONING_SNIPPET = 4000;
 
 function truncateSnippet(value: unknown, maxLen = MAX_OUTPUT_SNIPPET): string | undefined {
   if (typeof value !== "string") {
@@ -65,6 +83,113 @@ function truncateSnippet(value: unknown, maxLen = MAX_OUTPUT_SNIPPET): string | 
     return undefined;
   }
   return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen)}…` : trimmed;
+}
+
+function summarizeReasoningTitle(text: string, fallback: string): string {
+  const firstLine = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[#>*\-\s`]+/, "").replace(/[*_`]+$/g, "").trim())
+    .find(Boolean);
+  if (!firstLine) {
+    return fallback;
+  }
+  return firstLine.length > 88 ? `${firstLine.slice(0, 88)}…` : firstLine;
+}
+
+function stripShellWrapper(command: string): string {
+  const trimmed = command.trim();
+  const match = /^(?:\/[\w./-]+\/)?(?:ba|z|da)?sh\s+-(?:l?c|cl)\s+(["'])([\s\S]*)\1$/.exec(trimmed);
+  if (match?.[2]) {
+    return match[2].trim();
+  }
+  return trimmed;
+}
+
+function formatAgyThinkingTitle(thinkingTokens: number, durationSeconds?: number): string {
+  const parts = [`Thinking · ${thinkingTokens.toLocaleString()} tokens`];
+  if (typeof durationSeconds === "number" && Number.isFinite(durationSeconds) && durationSeconds > 0) {
+    parts.push(`${durationSeconds.toFixed(1)}s`);
+  }
+  return parts.join(" · ");
+}
+
+function summarizeAgyTool(
+  name: string,
+  parameters?: Record<string, unknown>
+): { kind: ExecutionTraceKind; title: string; detail?: string } {
+  const normalized = name.toLowerCase();
+  const pickString = (...keys: string[]) => {
+    if (!parameters) return undefined;
+    for (const key of keys) {
+      const val = parameters[key];
+      if (typeof val === "string" && val.trim()) return val.trim();
+    }
+    return undefined;
+  };
+  const command = pickString("CommandLine", "command", "Command", "Input");
+  const path = pickString(
+    "TargetFile",
+    "Path",
+    "AbsolutePath",
+    "DirectoryPath",
+    "SearchPath",
+    "file_path",
+    "path",
+    "NotebookPath"
+  );
+  const query = pickString("Query", "Pattern", "query", "pattern", "Url", "url");
+
+  if (
+    normalized === "run_command" ||
+    normalized === "send_command_input" ||
+    normalized === "command_status" ||
+    normalized.includes("shell") ||
+    normalized.includes("terminal") ||
+    normalized.includes("bash")
+  ) {
+    return {
+      kind: "command",
+      title: command ? `${name}: ${command.slice(0, 96)}` : name,
+      detail: truncateSnippet(command, 320)
+    };
+  }
+
+  if (
+    normalized === "write_to_file" ||
+    normalized === "write_file" ||
+    normalized === "edit_file" ||
+    normalized === "replace_file_content" ||
+    normalized === "multi_replace_file_content" ||
+    normalized === "sed_file" ||
+    normalized === "notebook_edit"
+  ) {
+    return {
+      kind: "file_change",
+      title: path ? `${name}: ${path}` : name,
+      detail: path
+    };
+  }
+
+  const target = path || query || command;
+  return {
+    kind: "tool_call",
+    title: target ? `${name}: ${target.slice(0, 96)}` : name,
+    detail: target
+  };
+}
+
+function serializeToolOutput(output: unknown): string | undefined {
+  if (typeof output === "string") {
+    return truncateSnippet(output);
+  }
+  if (output !== undefined && output !== null) {
+    try {
+      return truncateSnippet(JSON.stringify(output));
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 function summarizeClaudeToolTitle(name: string, input: Record<string, unknown> | undefined): {
@@ -161,10 +286,12 @@ export class CliStreamAccumulator {
   private sessionId: string | null = null;
   private streamedText = "";
   private finalResultText: string | null = null;
+  private codexCommentaryFallback: string | null = null;
   private rawFallbackLines: string[] = [];
   private sawStructuredEvent = false;
   private traceOrder: string[] = [];
   private traceById = new Map<string, ExecutionTraceItem>();
+  private reasoningRawById = new Map<string, string>();
   private claudeStreamingToolIds = new Map<number, string>();
   private reasoningCounter = 0;
   private observedModels = new Set<string>();
@@ -257,6 +384,9 @@ export class CliStreamAccumulator {
     if (this.streamedText) {
       return this.streamedText;
     }
+    if (this.codexCommentaryFallback && this.codexCommentaryFallback.trim()) {
+      return this.codexCommentaryFallback;
+    }
     if (!this.sawStructuredEvent && this.rawFallbackLines.length > 0) {
       return this.rawFallbackLines.join("\n");
     }
@@ -282,6 +412,7 @@ export class CliStreamAccumulator {
         const dropped = this.traceOrder.shift();
         if (dropped) {
           this.traceById.delete(dropped);
+          this.reasoningRawById.delete(dropped);
         }
       }
       this.traceById.set(item.id, item);
@@ -295,6 +426,19 @@ export class CliStreamAccumulator {
       detail: item.detail ?? existing.detail,
       output: item.output ?? existing.output
     };
+    const changed =
+      existing.kind !== merged.kind ||
+      existing.title !== merged.title ||
+      existing.detail !== merged.detail ||
+      existing.output !== merged.output ||
+      existing.status !== merged.status ||
+      existing.finishedAt !== merged.finishedAt ||
+      existing.usage?.total !== merged.usage?.total ||
+      existing.usage?.model !== merged.usage?.model ||
+      existing.usage?.costUsd !== merged.usage?.costUsd;
+    if (!changed) {
+      return false;
+    }
     this.traceById.set(item.id, merged);
     return true;
   }
@@ -348,6 +492,7 @@ export class CliStreamAccumulator {
       const event = agyEvent.safeParse(parsed);
       if (!event.success) return false;
       const { event: kind, model, conversation_id, result, step_update: step } = event.data;
+      const now = new Date().toISOString();
       this.noteModel(model);
       if (kind === "init" || kind === "step_update") this.agyStarted = true;
       if (kind === "init" && conversation_id) this.sessionId = conversation_id;
@@ -363,12 +508,102 @@ export class CliStreamAccumulator {
         return this.recordUsage(result);
       }
       if (kind !== "step_update" || !step) return false;
-      if (step.step_type === "agent_response") this.streamedText += step.text_delta ?? "";
-      if (step.step_type !== "tool") return false;
-      return this.upsertTraceItem({
-        id: "tool-" + step.step_index, kind: "tool_call", title: step.tool_name || "Tool",
-        status: step.state === "ACTIVE" ? "running" : step.state === "DONE" ? "succeeded" : "failed"
-      });
+      const status: ExecutionTraceStatus =
+        step.state === "ACTIVE" ? "running" : step.state === "DONE" ? "succeeded" : "failed";
+      const thinkingId = `thinking-${step.step_index}`;
+      const thinkingDelta = step.thinking_delta ?? step.thought_delta;
+      const fullThinking = step.thinking ?? step.thought;
+      const isThinkingStep =
+        step.step_type === "thinking" ||
+        step.step_type === "thought" ||
+        step.step_type === "reasoning";
+
+      let traceChanged = false;
+      if (thinkingDelta || fullThinking || isThinkingStep) {
+        const nextRaw = fullThinking ?? `${this.reasoningRawById.get(thinkingId) ?? ""}${thinkingDelta ?? ""}`;
+        if (nextRaw.trim()) {
+          this.reasoningRawById.set(thinkingId, nextRaw);
+          traceChanged =
+            this.upsertTraceItem({
+              id: thinkingId,
+              kind: "reasoning",
+              title: summarizeReasoningTitle(nextRaw, "Thinking"),
+              output: truncateSnippet(nextRaw, MAX_REASONING_SNIPPET),
+              status,
+              startedAt: now,
+              ...(status !== "running" ? { finishedAt: now } : {})
+            }) || traceChanged;
+        } else if (isThinkingStep && status === "running") {
+          traceChanged =
+            this.upsertTraceItem({
+              id: thinkingId,
+              kind: "reasoning",
+              title: "Thinking",
+              status: "running",
+              startedAt: now
+            }) || traceChanged;
+        }
+        if (isThinkingStep) return traceChanged;
+      }
+
+      if (step.step_type === "agent_response") {
+        if (step.text_delta) {
+          this.streamedText += step.text_delta;
+          const activeThinking = this.traceById.get(thinkingId);
+          if (activeThinking && activeThinking.status === "running") {
+            traceChanged =
+              this.upsertTraceItem({
+                ...activeThinking,
+                status: "succeeded",
+                finishedAt: now
+              }) || traceChanged;
+          }
+        } else if (status === "running" && !this.traceById.has(thinkingId)) {
+          traceChanged =
+            this.upsertTraceItem({
+              id: thinkingId,
+              kind: "reasoning",
+              title: "Thinking",
+              status: "running",
+              startedAt: now
+            }) || traceChanged;
+        }
+        const thinkingTokens = step.usage?.thinking_tokens ?? 0;
+        if (status !== "running" && thinkingTokens > 0) {
+          const existingThinking = this.traceById.get(thinkingId);
+          const hasText = Boolean(existingThinking?.output?.trim());
+          traceChanged =
+            this.upsertTraceItem({
+              id: thinkingId,
+              kind: "reasoning",
+              title: hasText
+                ? existingThinking!.title
+                : formatAgyThinkingTitle(thinkingTokens, step.duration_seconds),
+              output: existingThinking?.output,
+              status,
+              startedAt: existingThinking?.startedAt ?? now,
+              finishedAt: now
+            }) || traceChanged;
+        }
+        return traceChanged;
+      }
+
+      if (step.step_type !== "tool") return traceChanged;
+      const toolName = step.tool_name || step.tool_info?.name || "Tool";
+      const summary = summarizeAgyTool(toolName, step.tool_info?.parameters);
+      const output = serializeToolOutput(step.tool_info?.output);
+      return (
+        this.upsertTraceItem({
+          id: "tool-" + step.step_index,
+          kind: summary.kind,
+          title: summary.title,
+          detail: summary.detail,
+          output,
+          status,
+          startedAt: now,
+          ...(status !== "running" ? { finishedAt: now } : {})
+        }) || traceChanged
+      );
     }
 
     if (this.protocol === "claude") {
@@ -429,13 +664,14 @@ export class CliStreamAccumulator {
         } else if (delta.type === "thinking_delta" && typeof delta.thinking === "string") {
           const reasoningId = `thinking-${this.reasoningCounter}`;
           const existing = this.traceById.get(reasoningId);
-          const combined = `${existing?.output ?? ""}${delta.thinking}`;
+          const combined = `${this.reasoningRawById.get(reasoningId) ?? ""}${delta.thinking}`;
+          this.reasoningRawById.set(reasoningId, combined);
           traceChanged =
             this.upsertTraceItem({
               id: reasoningId,
               kind: "reasoning",
-              title: "Thinking",
-              output: truncateSnippet(combined, 600),
+              title: summarizeReasoningTitle(combined, "Thinking"),
+              output: truncateSnippet(combined, MAX_REASONING_SNIPPET),
               status: "running",
               startedAt: existing?.startedAt ?? now
             }) || traceChanged;
@@ -467,6 +703,26 @@ export class CliStreamAccumulator {
         const block = rawBlock as Record<string, unknown>;
         if (block.type === "text" && typeof block.text === "string") {
           textParts.push(block.text);
+        } else if (block.type === "thinking" && typeof block.thinking === "string" && block.thinking.trim()) {
+          const trimmed = block.thinking.trim();
+          const alreadyTracked = [...this.traceById.values()].some(
+            (entry) => entry.kind === "reasoning" && entry.output?.startsWith(trimmed.slice(0, 120))
+          );
+          if (!alreadyTracked) {
+            const reasoningId = `thinking-${this.reasoningCounter}`;
+            this.reasoningCounter += 1;
+            this.reasoningRawById.set(reasoningId, trimmed);
+            traceChanged =
+              this.upsertTraceItem({
+                id: reasoningId,
+                kind: "reasoning",
+                title: summarizeReasoningTitle(trimmed, "Thinking"),
+                output: truncateSnippet(trimmed, MAX_REASONING_SNIPPET),
+                status: "succeeded",
+                startedAt: now,
+                finishedAt: now
+              }) || traceChanged;
+          }
         } else if (block.type === "tool_use") {
           const toolId =
             typeof block.id === "string" && block.id
@@ -594,6 +850,23 @@ export class CliStreamAccumulator {
 
       if (itemType === "agent_message") {
         const text = typeof item.text === "string" ? item.text : "";
+        const phase = typeof item.phase === "string" ? item.phase : "";
+        if (phase === "commentary") {
+          if (text.trim()) {
+            this.codexCommentaryFallback = text;
+            traceChanged =
+              this.upsertTraceItem({
+                id: itemId,
+                kind: "reasoning",
+                title: summarizeReasoningTitle(text, "Reasoning"),
+                output: truncateSnippet(text, MAX_REASONING_SNIPPET),
+                status: isCompleted ? "succeeded" : "running",
+                startedAt: now,
+                ...(isCompleted ? { finishedAt: now } : {})
+              }) || traceChanged;
+          }
+          return traceChanged;
+        }
         if (text) {
           this.streamedText = text;
           if (isCompleted) {
@@ -610,8 +883,8 @@ export class CliStreamAccumulator {
             this.upsertTraceItem({
               id: itemId,
               kind: "reasoning",
-              title: "Reasoning",
-              output: truncateSnippet(text, 600),
+              title: summarizeReasoningTitle(text, "Reasoning"),
+              output: truncateSnippet(text, MAX_REASONING_SNIPPET),
               status: isCompleted ? "succeeded" : "running",
               startedAt: now,
               ...(isCompleted ? { finishedAt: now } : {})
@@ -622,6 +895,7 @@ export class CliStreamAccumulator {
 
       if (itemType === "command_execution") {
         const command = typeof item.command === "string" ? item.command : "command";
+        const displayCommand = stripShellWrapper(command);
         const exitCode = typeof item.exit_code === "number" ? item.exit_code : null;
         const rawStatus = typeof item.status === "string" ? item.status : "";
         const failed =
@@ -630,7 +904,7 @@ export class CliStreamAccumulator {
           this.upsertTraceItem({
             id: itemId,
             kind: "command",
-            title: `Shell: ${command.slice(0, 96)}`,
+            title: `Shell: ${displayCommand.slice(0, 96)}`,
             detail: truncateSnippet(command, 320),
             output: truncateSnippet(item.aggregated_output),
             status: isCompleted ? (failed ? "failed" : "succeeded") : "running",
@@ -668,18 +942,25 @@ export class CliStreamAccumulator {
         return traceChanged;
       }
 
-      if (itemType === "mcp_tool_call" || itemType === "web_search") {
+      if (itemType === "mcp_tool_call" || itemType === "web_search" || itemType === "tool_call") {
         const toolName =
           typeof item.tool === "string"
             ? item.tool
             : typeof item.name === "string"
               ? item.name
               : itemType;
+        if (itemType === "tool_call" && toolName === "exec") {
+          return false;
+        }
         const failed = item.status === "failed" || Boolean(item.error);
+        const kind: ExecutionTraceKind =
+          toolName === "apply_patch" || toolName === "edit_file" || toolName === "write_file"
+            ? "file_change"
+            : "tool_call";
         traceChanged =
           this.upsertTraceItem({
             id: itemId,
-            kind: "tool_call",
+            kind,
             title:
               typeof item.query === "string"
                 ? `${toolName}: ${item.query.slice(0, 80)}`

@@ -100,7 +100,7 @@
 
 .codex-trace-kind.kind-reasoning {
   background: rgba(255, 255, 255, 0.06);
-  color: var(--forge-ink-muted);
+  color: var(--forge-ink-secondary);
 }
 
 .codex-trace-title {
@@ -112,6 +112,29 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.codex-trace-item.is-reasoning .codex-trace-title {
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--forge-ink-secondary);
+  white-space: normal;
+  word-break: break-word;
+}
+
+.codex-trace-reasoning-body {
+  margin: 2px 0 0 2px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--forge-border-default);
+  border-radius: 0 6px 6px 0;
+  background: rgba(0, 0, 0, 0.18);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--forge-ink-secondary);
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .codex-trace-state {

@@ -85,7 +85,7 @@ export const localCliPresets: readonly LocalCliPreset[] = [
     id: "codex",
     imageTransport: "--image",
     effortArgPrefix: "-c model_reasoning_effort=",
-    readOnlyArgs: "--sandbox read-only",
+    readOnlyArgs: '--sandbox read-only -c approval_policy="never"',
     name: "Codex CLI",
     description: "OpenAI Codex CLI (codex exec)",
     binary: "codex",

@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { Task, TaskExecution } from "@forge/db";
 import { diagnostic } from "../shared/diagnostics.js";
@@ -88,13 +88,41 @@ export async function adjustmentEvidence(path: string, name: string, goal: strin
   };
 }
 
+async function resolveGitIndexPath(repoPath: string): Promise<string | null> {
+  const dotGit = join(repoPath, ".git");
+  const info = await lstat(dotGit).catch(() => null);
+  if (!info) return null;
+  if (info.isDirectory()) return join(dotGit, "index");
+  if (!info.isFile()) return null;
+  const content = await readFile(dotGit, "utf8").catch(() => "");
+  const match = /^gitdir:\s*(.+)$/m.exec(content);
+  if (!match?.[1]) return null;
+  const gitDir = resolve(repoPath, match[1].trim());
+  return join(gitDir, "index");
+}
+
+async function stageWorkingTree(repoPath: string, index: string): Promise<string> {
+  const sourceIndex = await resolveGitIndexPath(repoPath);
+  if (sourceIndex) {
+    try {
+      await copyFile(sourceIndex, index);
+      await git(repoPath, ["add", "-A", "--", "."], index);
+      return (await git(repoPath, ["write-tree"], index)).trim();
+    } catch {
+      // Fallback when source index is missing, locked, or contains unmerged entries.
+      await rm(index, { force: true }).catch(() => undefined);
+    }
+  }
+  await git(repoPath, ["read-tree", "HEAD"], index);
+  await git(repoPath, ["add", "-A", "--", "."], index);
+  return (await git(repoPath, ["write-tree"], index)).trim();
+}
+
 export async function workspaceTree(path: string) {
   const temp = await mkdtemp(join(tmpdir(), "forge-tree-"));
   try {
     const index = join(temp, "index");
-    await git(path, ["read-tree", "HEAD"], index);
-    await git(path, ["add", "-A", "--", "."], index);
-    return (await git(path, ["write-tree"], index)).trim();
+    return await stageWorkingTree(path, index);
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -193,11 +221,17 @@ export async function removeWorkspace(ws: Pick<Workspace, "root" | "path">) {
 }
 
 export async function checkWorkspace(ws: Workspace, directory?: string | null) {
-  if ((!ws.path.startsWith(join(worktreesRoot, "task-")) && !ws.path.startsWith(join(worktreesRoot, "req-"))) ||
-      ws.root !== await checkedDirectory(directory) ||
-      await realpath(ws.path) !== await realpath((await git(ws.path, ["rev-parse", "--show-toplevel"])).trim()) ||
-      (await git(ws.root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim() !==
-      (await git(ws.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim()) {
+  if (!ws.path.startsWith(join(worktreesRoot, "task-")) && !ws.path.startsWith(join(worktreesRoot, "req-"))) {
+    throw new Error("Task workspace no longer matches this project.");
+  }
+  const [resolvedDir, resolvedWsPath, toplevel, rootCommonDir, wsCommonDir] = await Promise.all([
+    checkedDirectory(directory),
+    realpath(ws.path),
+    git(ws.path, ["rev-parse", "--show-toplevel"]).then((value) => realpath(value.trim())),
+    git(ws.root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+    git(ws.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+  ]);
+  if (ws.root !== resolvedDir || resolvedWsPath !== toplevel || rootCommonDir.trim() !== wsCommonDir.trim()) {
     throw new Error("Task workspace no longer matches this project.");
   }
 }
@@ -307,9 +341,7 @@ export async function taskPatch(ws: Workspace, action: "diff" | "apply" | "disca
   try {
     const index = join(temp, "index");
     const run = (...args: string[]) => git(ws.path, args, index);
-    await run("read-tree", "HEAD");
-    await run("add", "-A", "--", ".");
-    const tree = (await run("write-tree")).trim();
+    const tree = await stageWorkingTree(ws.path, index);
     const args = ["diff", "--cached", "--no-ext-diff", "--no-textconv", ws.base];
     const file = join(temp, "changes.patch");
     await run(...args, "--binary", "--output=" + file);

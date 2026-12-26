@@ -87,11 +87,10 @@ export function TaskFollowUp({
         </ForgeDialog>, document.body)}
       <div className="codex-chat-composer-box">
         <ForgeTextarea
-          onPaste={busy ? event => event.preventDefault() : images.paste}
+          onPaste={images.paste}
           aria-label={isZh ? "发送消息" : "Send message"}
           className="codex-chat-input"
           disabled={selectedTask.status === "running" && selectedTask.mode !== "direct"}
-          readOnly={busy}
           onChange={(event) => setFollowUpFeedback(event.target.value)}
           onKeyDown={handleChatInputKeyDown}
           placeholder={
@@ -155,7 +154,7 @@ export function TaskFollowUp({
             ) : (
               <ForgeButton variant="custom"
                 className={`codex-chat-send-btn${
-                  ready ? " is-ready" : ""
+                  ready && !busy ? " is-ready" : ""
                 }`}
                 disabled={
                   !ready ||
@@ -164,7 +163,7 @@ export function TaskFollowUp({
                 }
                 type="submit"
               >
-                <span>{isZh ? "发送" : "Send"}</span>
+                <span>{busy && ready ? (isZh ? "发送中..." : "Sending...") : (isZh ? "发送" : "Send")}</span>
                 <svg
                   aria-hidden="true"
                   className="codex-send-arrow"

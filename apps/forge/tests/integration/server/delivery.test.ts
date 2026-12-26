@@ -36,7 +36,7 @@ it("infers CLI plan edges before preview and respects a reviewed dependency edit
   expect(plan.items).toMatchObject([{ dependsOn: [] }, { dependsOn: ["api"] }, { dependsOn: ["web"] }]);
   expect(localCliExecutor).toHaveBeenCalledTimes(1);
   expect(localCliExecutor).toHaveBeenCalledWith(expect.objectContaining({
-    permissionMode: "default", extraArgs: "--sandbox read-only"
+    permissionMode: "default", extraArgs: '--sandbox read-only -c approval_policy="never"'
   }));
   expect(plan.items[2].orderOnly).toEqual(["web"]);
   plan.items[2].dependsOn = ["api", "web"];
