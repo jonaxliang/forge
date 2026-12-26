@@ -105,8 +105,22 @@ test("automation creation, pause, history and dismissal work at both widths", as
     await dialog.getByText("New automation").click();
     await dialog.getByLabel("Name", { exact: true }).fill("Daily report " + width);
     await dialog.getByLabel("Recurring goal").fill("Suggest a new idea");
+    if (width === 1400) {
+      await dialog.getByRole("button", { name: "Weekly", exact: true }).click();
+      await dialog.getByRole("button", { name: "09:00", exact: true }).click();
+      await dialog.getByText("Weekdays at 09:00").waitFor();
+    } else {
+      await dialog.getByRole("button", { name: "Daily", exact: true }).click();
+      await dialog.getByRole("button", { name: "18:00", exact: true }).click();
+      await dialog.getByText("Daily at 18:00").waitFor();
+    }
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     await dialog.getByRole("button", { name: "Save" }).click();
+    if (width === 1400) {
+      await dialog.getByText("Weekdays at 09:00").waitFor();
+    } else {
+      await dialog.getByText("Daily at 18:00").waitFor();
+    }
     await dialog.getByText("Pause", { exact: true }).click();
     await dialog.getByText("Resume", { exact: true }).waitFor();
     await dialog.getByText("Run history · 0").waitFor();

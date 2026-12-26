@@ -79,6 +79,23 @@ export {
 export { isValidCronExpression, matchesCronExpression } from "./scheduling/cron.js";
 
 export {
+  MAX_AUTOMATION_INTERVAL_MINUTES,
+  MIN_AUTOMATION_INTERVAL_MINUTES,
+  automationIntervalUnits,
+  automationScheduleIntervalMinutes,
+  automationScheduleSchema,
+  automationSchedulesEqual,
+  computeNextAutomationRunAt,
+  formatAutomationSchedule,
+  intervalMinutesToSchedule,
+  intervalToMinutes,
+  isValidTimeZone,
+  normalizeAutomationSchedule,
+  type AutomationIntervalUnit,
+  type AutomationSchedule
+} from "./scheduling/automation-schedule.js";
+
+export {
   CliStreamAccumulator,
   createCliStreamAccumulator,
   type CliStreamSnapshot,

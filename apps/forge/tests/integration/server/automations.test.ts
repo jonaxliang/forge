@@ -169,4 +169,89 @@ describe("project automations", () => {
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]).toEqual({ presetId: "trae", permissionMode: "auto-approve", extraArgs: undefined });
   });
+
+  it("supports daily and weekly schedules, preserves nextAt on non-schedule edits, and rejects invalid schedules", async () => {
+    vi.useFakeTimers();
+    try {
+      // 2026-04-06 is Monday. 00:30 UTC = 08:30 Asia/Shanghai
+      vi.setSystemTime(Date.parse("2026-04-06T00:30:00.000Z"));
+      const { app, send, path, id } = await setup();
+
+      const savedDaily = await send({
+        op: "save",
+        id,
+        config: {
+          name: "Morning check",
+          goal: "Review daily diff",
+          schedule: { kind: "daily", hour: 9, minute: 0, timeZone: "Asia/Shanghai" },
+          mode: "review",
+          notify: "changes",
+          modelConfigId: null
+        }
+      });
+      expect(savedDaily.status).toBe(200);
+      let [item] = await (await app.request(path)).json();
+      expect(item.nextAt).toBe("2026-04-06T01:00:00.000Z");
+      expect(item.config.schedule).toEqual({
+        kind: "daily", hour: 9, minute: 0, timeZone: "Asia/Shanghai"
+      });
+
+      // Editing only the name preserves nextAt
+      vi.setSystemTime(Date.parse("2026-04-06T00:45:00.000Z"));
+      await send({
+        op: "save",
+        id,
+        config: {
+          name: "Renamed morning check",
+          goal: "Review daily diff",
+          schedule: { kind: "daily", hour: 9, minute: 0, timeZone: "Asia/Shanghai" },
+          mode: "review",
+          notify: "changes",
+          modelConfigId: null
+        }
+      });
+      [item] = await (await app.request(path)).json();
+      expect(item.nextAt).toBe("2026-04-06T01:00:00.000Z");
+
+      // Switching to weekly Wed/Fri 09:30 recomputes nextAt to Wed 2026-04-08 01:30 UTC
+      await send({
+        op: "save",
+        id,
+        config: {
+          name: "Weekly check",
+          goal: "Review weekly diff",
+          schedule: { kind: "weekly", days: [5, 3], hour: 9, minute: 30, timeZone: "Asia/Shanghai" },
+          mode: "report",
+          notify: "always",
+          modelConfigId: null
+        }
+      });
+      [item] = await (await app.request(path)).json();
+      expect(item.nextAt).toBe("2026-04-08T01:30:00.000Z");
+      expect(item.config.schedule.days).toEqual([3, 5]);
+
+      for (const badSchedule of [
+        { kind: "interval", every: 2, unit: "minute" },
+        { kind: "weekly", days: [], hour: 9, minute: 0 },
+        { kind: "daily", hour: 25, minute: 0 },
+        { kind: "daily", hour: 9, minute: 0, timeZone: "Mars/Olympus" }
+      ]) {
+        const res = await send({
+          op: "save",
+          id,
+          config: {
+            name: "Bad",
+            goal: "Check",
+            schedule: badSchedule,
+            mode: "review",
+            notify: "changes",
+            modelConfigId: null
+          }
+        });
+        expect(res.status).toBe(400);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

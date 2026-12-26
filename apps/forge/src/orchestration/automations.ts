@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { getLocalCliPreset } from "@forge/core";
+import { computeNextAutomationRunAt, getLocalCliPreset, normalizeAutomationSchedule } from "@forge/core";
 import { generateText } from "ai";
 import { z } from "zod";
-import type { Automation, AutomationRun } from "@forge/db";
+import type { Automation, AutomationConfig, AutomationRun } from "@forge/db";
 import type { Services } from "../server/services.js";
 import type { ExecutorResolver } from "./executors.js";
 import { createPlanningLanguageModel, isModelConfigured, resolveSettingsForExecutor } from "../execution/providers.js";
@@ -17,8 +17,11 @@ const report = z.object({
   })).max(20)
 });
 
-export function nextAt(minutes: number, now = Date.now()) {
-  return new Date(now + minutes * 60000).toISOString();
+export function nextAt(scheduleOrConfig: Pick<AutomationConfig, "schedule" | "intervalMinutes"> | number, now = Date.now()) {
+  const schedule = typeof scheduleOrConfig === "number"
+    ? normalizeAutomationSchedule({ intervalMinutes: scheduleOrConfig })
+    : normalizeAutomationSchedule(scheduleOrConfig);
+  return computeNextAutomationRunAt(schedule, now);
 }
 
 export function createAutomations(services: Services & ExecutorResolver) {
@@ -128,7 +131,7 @@ export function createAutomations(services: Services & ExecutorResolver) {
     if (services.coordinator && !services.coordinator.claim(key)) return false;
     let started = false;
     try {
-      started = automations.start(run, scheduledAt && nextAt(item.config.intervalMinutes, scheduledAt.getTime()));
+      started = automations.start(run, scheduledAt && nextAt(item.config, scheduledAt.getTime()));
       if (!started) return false;
     } finally {
       if (!started) services.coordinator?.release(key);

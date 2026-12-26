@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { getLocalCliPreset, localCliPresetIds } from "@forge/core";
+import {
+  automationScheduleIntervalMinutes,
+  automationScheduleSchema,
+  automationSchedulesEqual,
+  getLocalCliPreset,
+  localCliPresetIds,
+  normalizeAutomationSchedule
+} from "@forge/core";
 import type { Hono } from "hono";
 import { z } from "zod";
 import type { Services } from "../server/services.js";
@@ -13,9 +20,13 @@ const command = z.discriminatedUnion("op", [
     config: z.object({
       executorType: z.enum(["local-cli", "model-api"]).optional(),
       localCliPreset: z.enum(localCliPresetIds).nullable().optional(),
-      name: id.max(120), goal: id.max(12000), intervalMinutes: z.number().int().min(5).max(525600),
+      name: id.max(120), goal: id.max(12000),
+      intervalMinutes: z.number().int().min(5).max(525600).optional(),
+      schedule: automationScheduleSchema.optional(),
       modelConfigId: id.nullable(), mode: z.enum(["report", "review", "execute"]),
       notify: z.enum(["always", "changes", "never"])
+    }).refine(value => value.schedule !== undefined || value.intervalMinutes !== undefined, {
+      message: "Schedule or intervalMinutes is required"
     })
   }),
   z.object({ op: z.literal("enable"), id, enabled: z.boolean() }),
@@ -73,15 +84,27 @@ export function registerAutomationRoutes(api: Hono, services: Services & Executo
             (!project.workspacePath || !getLocalCliPreset(preset)?.readOnlyArgs)) {
           return c.json({ error: "Choose a Local CLI with read-only support and a project workspace" }, 400);
         }
+        const normalizedSchedule = normalizeAutomationSchedule({
+          schedule: config.schedule,
+          intervalMinutes: config.intervalMinutes ?? 360
+        });
+        const savedConfig = {
+          ...config,
+          schedule: normalizedSchedule,
+          intervalMinutes: automationScheduleIntervalMinutes(normalizedSchedule),
+          ...(config.mode === "execute" ? { authorizedWorkspace: project.workspacePath! } : {})
+        };
+        const scheduleUnchanged = item &&
+          automationSchedulesEqual(normalizeAutomationSchedule(item.config), normalizedSchedule);
         automations.save({ id: lock, projectId,
-          config: config.mode === "execute" ? { ...config, authorizedWorkspace: project.workspacePath! } : config,
+          config: savedConfig,
           enabled: item?.enabled ?? true,
-          nextAt: item?.config.intervalMinutes === config.intervalMinutes ? item.nextAt : nextAt(config.intervalMinutes) });
+          nextAt: scheduleUnchanged ? item.nextAt : nextAt(savedConfig) });
       } else if (item) {
         switch (input.op) {
           case "delete": automations.remove(item.id); break;
           case "enable":
-            automations.save({ ...item, enabled: input.enabled, nextAt: nextAt(item.config.intervalMinutes) });
+            automations.save({ ...item, enabled: input.enabled, nextAt: nextAt(item.config) });
             break;
           case "run":
             if (!scheduler.start(item)) return c.json({ error: "Already running" }, 409);

@@ -16,6 +16,26 @@ import type {
   WorkflowRunStatus
 } from "./domain.js";
 
+export type AutomationSchedule =
+  | {
+      kind: "interval";
+      every: number;
+      unit: "minute" | "hour" | "day";
+    }
+  | {
+      kind: "daily";
+      hour: number;
+      minute: number;
+      timeZone?: string;
+    }
+  | {
+      kind: "weekly";
+      days: number[];
+      hour: number;
+      minute: number;
+      timeZone?: string;
+    };
+
 export type AutomationConfig = {
   executorType?: "local-cli" | "model-api";
   localCliPreset?: string | null;
@@ -23,6 +43,7 @@ export type AutomationConfig = {
   name: string;
   goal: string;
   intervalMinutes: number;
+  schedule?: AutomationSchedule;
   modelConfigId: string | null;
   mode: "report" | "review" | "execute";
   notify: "changes" | "always" | "never";
