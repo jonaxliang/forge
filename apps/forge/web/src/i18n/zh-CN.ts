@@ -61,7 +61,6 @@ export const zh: Messages = {
     runDetails: "执行详情",
     changesTitle: "验证后文件有变化",
     manualHint: "仅文档有变化，且未配置验证命令。请审查下方差异，确认后将完成任务。",
-    noApplicableChanges: "没有可应用的文件改动。可在「更多操作」中选择「仅标记为已完成」。",
     noChanges: "没有可应用的文件改动。",
     applyToProject: "应用到项目",
     rebase: "同步项目并重验",

@@ -504,16 +504,18 @@ export function TaskModeWorkspace({
       const accepted = await acceptTask(task.id, "", revision);
       setReview(null);
       onTaskUpdated(accepted);
+      return true;
     } catch (error) {
       if (error instanceof AcceptanceReviewRequired) {
         setReview({ ...error.review, id: task.id, refreshed: Boolean(revision) });
-        return;
+        return false;
       }
       setReview(null);
       setNotice({
         tone: "danger",
         text: userError(error, locale, isZh ? "未能标记任务为已完成" : "Failed to mark task complete")
       });
+      return false;
     } finally {
       setTaskBusy(task.id, false);
     }
@@ -537,7 +539,9 @@ export function TaskModeWorkspace({
     if (!appliedTask.execution?.workspace?.applied) return;
     if (complete) {
       setMergeProgress(appliedTask.id, { phase: "completing", startedAt, completeAfter: true });
-      await handleAcceptTask(appliedTask);
+      if (await handleAcceptTask(appliedTask)) {
+        setNotice({ tone: "success", text: labels.summary.completed });
+      }
     } else {
       setNotice({ tone: "success", text: labels.applied });
     }
@@ -556,7 +560,14 @@ export function TaskModeWorkspace({
       const rawMessage = error instanceof Error ? error.message : typeof error === "string" ? error : "";
       const text = userError(error, locale);
       if (/^No unapplied changes\.$/i.test(rawMessage.trim())) {
-        setNotice({ tone: "info", text: complete ? labels.noApplicableChanges : labels.noChanges });
+        if (complete) {
+          setMergeProgress(task.id, { phase: "completing", startedAt, completeAfter: true });
+          if (await handleAcceptTask(task)) {
+            setNotice({ tone: "success", text: labels.summary.completed });
+          }
+        } else {
+          setNotice({ tone: "success", text: labels.applied });
+        }
         return;
       }
       if (/冲突|conflict/i.test(rawMessage) || /冲突|conflict/i.test(text)) {

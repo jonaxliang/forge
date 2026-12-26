@@ -357,23 +357,27 @@ export async function taskPatch(ws: Workspace, action: "diff" | "apply" | "disca
         await git(ws.root, ["worktree", "remove", "--force", ws.path]);
         diagnostic("worktree.discarded");
       } else {
-        if (!patch.length || ws.applied) throw new Error("No unapplied changes.");
-        const paths = (await run(...args, "--no-renames", "--name-only", "-z")).split("\0").filter(Boolean);
+        if (ws.applied) throw new Error("No unapplied changes.");
         if (verifiedTree && tree !== verifiedTree) throw new Error("Code changed since verification. Run again.");
-        const target = await workspaceTree(ws.root);
-        const overlap = await git(ws.root, ["--literal-pathspecs", "diff", "--name-only", "-z", ws.base, target, "--", ...paths]);
-        if (overlap) {
-          diagnostic("git.merge.start", { count: overlap.split("\0").length - 1, targetTree: target.slice(0, 12) });
-          const merged = await mergeTaskTree(ws, target, tree);
-          diagnostic("git.merge.clean", { mergedTree: merged.slice(0, 12) });
-          await git(ws.root, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--output=" + file, target, merged]);
+        if (patch.length) {
+          const paths = (await run(...args, "--no-renames", "--name-only", "-z")).split("\0").filter(Boolean);
+          const target = await workspaceTree(ws.root);
+          const overlap = await git(ws.root, ["--literal-pathspecs", "diff", "--name-only", "-z", ws.base, target, "--", ...paths]);
+          if (overlap) {
+            diagnostic("git.merge.start", { count: overlap.split("\0").length - 1, targetTree: target.slice(0, 12) });
+            const merged = await mergeTaskTree(ws, target, tree);
+            diagnostic("git.merge.clean", { mergedTree: merged.slice(0, 12) });
+            await git(ws.root, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--output=" + file, target, merged]);
+          }
+          const bytes = (await stat(file)).size;
+          if (bytes) {
+            await git(ws.root, ["apply", "--check", file]);
+            await git(ws.root, ["apply", file]);
+          }
+          diagnostic("git.applied", { count: paths.length, bytes, merged: !!overlap });
+        } else {
+          diagnostic("git.applied", { count: 0, bytes: 0, merged: false });
         }
-        const bytes = (await stat(file)).size;
-        if (bytes) {
-          await git(ws.root, ["apply", "--check", file]);
-          await git(ws.root, ["apply", file]);
-        }
-        diagnostic("git.applied", { count: paths.length, bytes, merged: !!overlap });
       }
     }
     return { tree, revision: digest, summary, diff: patch.subarray(0, 200000).toString("utf8"), truncated: patch.length > 200000 };

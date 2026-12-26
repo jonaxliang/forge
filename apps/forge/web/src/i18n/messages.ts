@@ -63,7 +63,6 @@ export type Messages = {
     runDetails: string;
     changesTitle: string;
     manualHint: string;
-    noApplicableChanges: string;
     noChanges: string;
     applyToProject: string;
     rebase: string;

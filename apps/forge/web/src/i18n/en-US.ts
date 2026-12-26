@@ -61,7 +61,6 @@ export const en: Messages = {
     runDetails: "Run details",
     changesTitle: "Files changed after verification",
     manualHint: "Only documentation changed and no checks are configured. Review the diff before marking the task complete.",
-    noApplicableChanges: "No file changes to apply. Choose Mark complete only from More actions.",
     noChanges: "No file changes to apply.",
     applyToProject: "Apply to project",
     rebase: "Sync & re-verify",

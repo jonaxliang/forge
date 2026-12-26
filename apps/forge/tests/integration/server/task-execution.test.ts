@@ -751,6 +751,16 @@ describe("Direct task execution", () => {
       await taskPatch(ws, "apply", undefined, largeDiff.tree);
       expect(await readFile(join(root, "large.txt"), "utf8")).toBe(largeContent);
 
+      // Applying a worktree with zero remaining diff succeeds cleanly instead of throwing.
+      const cleanWs = await createTaskWorkspace(root);
+      try {
+        const emptyDiff = await taskPatch(cleanWs, "diff");
+        expect(emptyDiff.diff).toBe("");
+        await expect(taskPatch(cleanWs, "apply", undefined, emptyDiff.tree)).resolves.toMatchObject({ diff: "" });
+      } finally {
+        await taskPatch(cleanWs, "discard", (await taskPatch(cleanWs, "diff")).revision);
+      }
+
       await expect(taskPatch(ws, "discard", undefined)).rejects.toThrow("Refresh");
       await taskPatch(ws, "discard", largeDiff.revision);
     } finally {

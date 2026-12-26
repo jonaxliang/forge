@@ -11,7 +11,7 @@ type TaskThreadHeaderProps = {
   mergePhase?: MergeProgressPhase;
   isZh: boolean;
   openTaskModelDialog: (task: Task) => void;
-  handleAcceptTask: (task: Task) => Promise<void>;
+  handleAcceptTask: (task: Task) => Promise<unknown>;
   onApplyChanges: (task: Task) => Promise<void>;
   handleRunTask: (task: Task) => Promise<void>;
   handleDeleteTask: (task: Task) => Promise<void>;
