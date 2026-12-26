@@ -170,4 +170,46 @@ describe("TaskComposer", () => {
     expect(blockedHtml).toContain("请选择支持只读的执行器（当前可用：Codex CLI）。实施前可切换模型。");
     expect(blockedHtml).not.toContain("只读模式不运行验证命令");
   });
+
+  it("exposes worktree vs direct-directory toggle on the composer toolbar with explicit labels", () => {
+    const gitStatus: ProjectGitStatus = {
+      branch: "main",
+      branches: ["main"],
+      changedFiles: [],
+      exists: true,
+      headSha: "abc1234",
+      isGitRepo: true,
+      suggestedVerifyCommands: [],
+      totalAdditions: 0,
+      totalDeletions: 0,
+      workspacePath: "/tmp/demo"
+    };
+    const isolatedHtml = renderToStaticMarkup(
+      <Harness project={makeProject("codex", "quick")} gitStatus={gitStatus} />
+    );
+    expect(isolatedHtml).toContain('data-testid="workspace-mode-picker"');
+    expect(isolatedHtml).toContain("独立目录 (Worktree)");
+
+    const directProject: Project = {
+      ...makeProject("codex", "quick"),
+      id: "proj_codex_direct",
+      taskDefaults: {
+        strategy: "quick",
+        isolated: false,
+        commands: "",
+        models: ["local-cli:codex"],
+        mode: "single"
+      }
+    };
+    const directHtml = renderToStaticMarkup(
+      <Harness project={directProject} gitStatus={gitStatus} />
+    );
+    expect(directHtml).toContain('data-testid="workspace-mode-picker"');
+    expect(directHtml).toContain("当前目录 (非 Worktree)");
+
+    const readOnlyHtml = renderToStaticMarkup(
+      <Harness project={makeProject("codex", "analysis")} gitStatus={gitStatus} />
+    );
+    expect(readOnlyHtml).not.toContain('data-testid="workspace-mode-picker"');
+  });
 });

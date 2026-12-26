@@ -187,10 +187,11 @@ export function TaskComposer({
   const automatic = canAuto && (automaticOverride ?? !project.taskDefaults);
   const strategy = automatic ? goalStrategy(prompt || customTitle, verifyCommandInput) : selectedStrategy;
   const [isPromptFocused, setIsPromptFocused] = useState(false);
-  const [panel, setPanel] = useState<"strategy" | "models" | "pair" | null>(null);
+  const [panel, setPanel] = useState<"strategy" | "workspace" | "models" | "pair" | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const activeStrategy = strategies.find(([value]) => value === strategy) ?? strategies[0];
   const strategyRef = useRef<HTMLButtonElement>(null);
+  const workspaceRef = useRef<HTMLButtonElement>(null);
 
   const selectedModels = selectedModelIds
     .map((id) => modelChoices.find((choice) => choice.id === id))
@@ -210,7 +211,11 @@ export function TaskComposer({
   const usesCli = selectedModels.some(model => model.executorType === "local-cli");
   const readOnly = strategy === "plan" || strategy === "analysis";
   const needsDirectory = usesCli || (!readOnly && Boolean(verifyCommandInput.trim()));
+  const canChooseWorkspace = needsDirectory && !readOnly && Boolean(gitStatus?.isGitRepo);
   const useWorktree = needsDirectory && (isolated || collaborationMode === "development") && Boolean(gitStatus?.isGitRepo);
+  const workspaceShortLabel = useWorktree
+    ? isZh ? "独立目录 (Worktree)" : "Isolated (Worktree)"
+    : isZh ? "当前目录 (非 Worktree)" : "Current dir (No Worktree)";
   const invalidPair = strategy === "pair" && selectedModels.length !== 2;
   const readOnlyChoices = modelChoices.filter(choice => choice.ready &&
     (choice.executorType === "model-api" || Boolean(getLocalCliPreset(choice.localCliPreset)?.readOnlyArgs)));
@@ -480,6 +485,24 @@ export function TaskComposer({
                 {automatic && (isZh ? "自动 · " : "Auto · ")}{activeStrategy[isZh ? 1 : 2]}
                 <WorkspaceIcon name="arrow" />
               </ForgeButton>
+              {canChooseWorkspace && (
+                <ForgeButton
+                  variant="custom"
+                  type="button"
+                  ref={workspaceRef}
+                  data-testid="workspace-mode-picker"
+                  aria-haspopup="dialog"
+                  disabled={isSubmitting}
+                  aria-expanded={panel === "workspace"}
+                  data-forge-hint={!useWorktree ? taskHints.current : snapshot ? taskHints.snapshot : taskHints.head}
+                  aria-label={isZh ? `执行目录，${workspaceShortLabel}` : `Execution workspace, ${workspaceShortLabel}`}
+                  onClick={() => setPanel(panel === "workspace" ? null : "workspace")}
+                >
+                  <WorkspaceIcon name={useWorktree ? "fork" : "folder"} />
+                  {workspaceShortLabel}
+                  <WorkspaceIcon name="arrow" />
+                </ForgeButton>
+              )}
               <ForgeButton variant="custom" type="button" aria-haspopup="dialog" disabled={isSubmitting}
                 data-forge-hint={taskHints.settings}
                 onClick={event => {
@@ -592,6 +615,62 @@ export function TaskComposer({
             </div>
           </AnchoredPanel>
         )}
+        {panel === "workspace" && canChooseWorkspace && (
+          <AnchoredPanel anchor={workspaceRef} label={isZh ? "执行目录" : "Execution workspace"} onClose={() => setPanel(null)}>
+            <div className="task-strategy-menu">
+              <ForgeButton
+                variant={useWorktree && snapshot ? "secondary" : "ghost"}
+                active={useWorktree && snapshot}
+                aria-pressed={useWorktree && snapshot}
+                data-forge-hint={taskHints.snapshot}
+                onClick={() => {
+                  setIsolated(true);
+                  setSnapshot(true);
+                  setPanel(null);
+                  workspaceRef.current?.focus();
+                }}
+              >
+                <WorkspaceIcon name="fork" />
+                {isZh ? "独立目录 (Worktree · 含未提交修改)" : "Isolated (Worktree · incl. uncommitted)"}
+              </ForgeButton>
+              <ForgeButton
+                variant={useWorktree && !snapshot ? "secondary" : "ghost"}
+                active={useWorktree && !snapshot}
+                aria-pressed={useWorktree && !snapshot}
+                data-forge-hint={taskHints.head}
+                onClick={() => {
+                  setIsolated(true);
+                  setSnapshot(false);
+                  setPanel(null);
+                  workspaceRef.current?.focus();
+                }}
+              >
+                <WorkspaceIcon name="fork" />
+                {isZh ? "独立目录 (Worktree · 仅最新提交)" : "Isolated (Worktree · latest commit)"}
+              </ForgeButton>
+              <ForgeButton
+                variant={!useWorktree ? "secondary" : "ghost"}
+                active={!useWorktree}
+                aria-pressed={!useWorktree}
+                disabled={collaborationMode === "development"}
+                data-forge-hint={
+                  collaborationMode === "development"
+                    ? (isZh ? "并行开发模式需要独立 Worktree 隔离各成员改动。" : "Parallel development requires an isolated worktree.")
+                    : taskHints.current
+                }
+                onClick={() => {
+                  setIsolated(false);
+                  setSnapshot(false);
+                  setPanel(null);
+                  workspaceRef.current?.focus();
+                }}
+              >
+                <WorkspaceIcon name="folder" />
+                {isZh ? "当前目录 (非 Worktree · 直接修改)" : "Current directory (No Worktree · direct)"}
+              </ForgeButton>
+            </div>
+          </AnchoredPanel>
+        )}
         <div className="task-strategy composer-context">
           {usesCli && !project.workspacePath && <ForgeButton variant="custom" type="button" className="choose-directory" onClick={() => onEditWorkspacePath()}>
             <WorkspaceIcon name="folder" />{isZh ? "先设置项目工作目录" : "Set the project directory"} <WorkspaceIcon name="arrow" />
@@ -608,7 +687,6 @@ export function TaskComposer({
             <small>{getMessages(locale).workspace.conditionalReviewHint}</small>}
           {readOnly && !teamError && <small>{isZh ? "只读模式不运行验证命令。" : "Checks are disabled in read-only mode."}</small>}
           {strategy === "pair" && <small>{isZh ? "第一位实现，第二位评审" : "First implements, second reviews"}</small>}
-          {needsDirectory && !readOnly && gitStatus?.isGitRepo && !isolated && collaborationMode !== "development" && <small>{isZh ? "直接修改当前目录" : "Edit current directory"}</small>}
           {useWorktree && setupCommand && <small>{isZh ? "初始化" : "Setup"} · {setupCommand}</small>}
           {!readOnly && verifyCommandInput.trim() && <small>{isZh ? "自动验证" : "Verify"} · {verifyCommandInput}</small>}
         </div>

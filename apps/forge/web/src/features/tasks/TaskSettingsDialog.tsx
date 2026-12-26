@@ -123,16 +123,16 @@ export function TaskSettingsDialog({
                 {zh ? "执行目录" : "Execution workspace"}
               </span>
               <span className="forge-form-section-tag">
-                {!draft.isolated ? (zh ? "当前目录" : "Current") : draft.snapshot ? (zh ? "独立快照" : "Snapshot") : (zh ? "独立分支" : "HEAD")}
+                {!draft.isolated ? (zh ? "当前目录 · 非 Worktree" : "Current · No Worktree") : draft.snapshot ? (zh ? "Worktree · 含未提交" : "Worktree · Snapshot") : (zh ? "Worktree · 仅 HEAD" : "Worktree · HEAD")}
               </span>
             </div>
             <label data-forge-hint={!draft.isolated ? hints.current : draft.snapshot ? hints.snapshot : hints.head}>
               {zh ? "任务在哪个目录执行" : "Workspace"}
               <ForgeSelect value={!draft.isolated ? "current" : draft.snapshot ? "snapshot" : "head"}
                 onChange={e => change({ isolated: e.target.value !== "current", snapshot: e.target.value === "snapshot" })}>
-                <option value="snapshot">{zh ? "独立目录 · 包含未提交修改" : "Isolated · include uncommitted changes"}</option>
-                <option value="head">{zh ? "独立目录 · 从最新提交开始" : "Isolated · latest commit only"}</option>
-                <option value="current">{zh ? "直接修改当前目录" : "Edit current directory"}</option>
+                <option value="snapshot">{zh ? "独立目录（Worktree · 包含未提交修改）" : "Isolated (Worktree · include uncommitted changes)"}</option>
+                <option value="head">{zh ? "独立目录（Worktree · 从最新提交开始）" : "Isolated (Worktree · latest commit only)"}</option>
+                <option value="current">{zh ? "直接修改当前目录（非 Worktree）" : "Edit current directory (No Worktree)"}</option>
               </ForgeSelect>
             </label>
             {draft.isolated && <label data-forge-hint={hints.setup}>

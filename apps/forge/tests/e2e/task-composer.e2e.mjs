@@ -621,3 +621,51 @@ test("strategy and branch pickers fit the viewport without shifting their trigge
   }
   assert.deepEqual(errors, []);
 });
+
+test("workspace mode picker lets users toggle worktree vs current directory directly in composer", async t => {
+  const { context, open, project, errors } = await setupWorkspace(t, ["codex"]);
+  const createdPayloads = [];
+  await context.route("**/api/projects/*/git/status", route => route.fulfill({
+    json: {
+      branch: "main",
+      branches: ["main"],
+      changedFiles: [],
+      exists: true,
+      headSha: "abc1234",
+      isGitRepo: true,
+      suggestedVerifyCommands: [],
+      totalAdditions: 0,
+      totalDeletions: 0,
+      workspacePath: "/tmp/demo"
+    }
+  }));
+  await context.route("**/api/tasks", async route => {
+    if (route.request().method() === "POST") {
+      createdPayloads.push(route.request().postDataJSON());
+    }
+    await route.continue();
+  });
+  await context.request.patch("/api/projects/" + project.id, {
+    data: { workspacePath: "/tmp/demo", defaultExecutorType: "local-cli", defaultLocalCliPreset: "codex" }
+  });
+  const page = await open("/tasks", 1400);
+  const picker = page.getByTestId("workspace-mode-picker");
+  await picker.waitFor();
+  assert.match(await picker.innerText(), /Isolated \(Worktree\)/);
+  for (const width of [1400, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await picker.click();
+    const menu = page.getByRole("dialog", { name: "Execution workspace" });
+    await menu.waitFor();
+    assert.ok(await menu.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+    await menu.getByRole("button", { name: /Current directory \(No Worktree/ }).click();
+    await menu.waitFor({ state: "detached" });
+    assert.match(await picker.innerText(), /Current dir \(No Worktree\)/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  await page.getByLabel("Task prompt").fill("Deploy directly on main");
+  await page.getByRole("button", { name: "Queue", exact: true }).click();
+  await page.getByRole("heading", { name: "Deploy directly on main" }).waitFor();
+  assert.equal(createdPayloads.at(-1)?.isolated, false);
+  assert.deepEqual(errors, []);
+});
