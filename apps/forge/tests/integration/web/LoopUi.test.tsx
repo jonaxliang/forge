@@ -371,9 +371,37 @@ describe("P0 & P2 Web UI components", () => {
   });
 
   it("renders Codex-style Task Mode workspace with New Task composer and multi-model collaboration controls", () => {
+    const makeCliSettings = (items: Array<[string, string]>) => ({
+      defaultExecutorType: "local-cli" as const,
+      defaultLocalCliPreset: items[0]?.[0] ?? "",
+      defaultModelConfigId: items[0] ? `mc_${items[0][0]}` : "",
+      dynamicStrategy: false,
+      localCliCommandOverride: "",
+      localCliConfigured: items.length > 0,
+      localCliExtraArgs: "",
+      localCliModel: "",
+      localCliPermissionMode: "auto-approve" as const,
+      maxWorkflowDurationSeconds: 3600,
+      modelBaseUrl: "https://api.openai.com/v1",
+      modelConfigs: items.map(([preset, name]) => ({
+        apiKeyConfigured: false,
+        configured: true,
+        createdAt: "2026-12-16T00:00:00.000Z",
+        id: `mc_${preset}`,
+        kind: "local-cli" as const,
+        localCliPreset: preset,
+        name,
+        updatedAt: "2026-12-16T00:00:00.000Z"
+      })),
+      modelConfigured: false,
+      modelName: "gpt-4.1-mini",
+      modelProvider: "openai-compatible" as const,
+      nodeTimeoutSeconds: 600,
+      updatedAt: "2026-12-16T00:00:00.000Z"
+    });
     const emptyHtml = renderToStaticMarkup(
       <TaskModeWorkspace
-        executionSettings={null}
+        executionSettings={makeCliSettings([["claude", "Claude Code"]])}
         localClis={[
           {
             binary: "claude",
@@ -448,7 +476,7 @@ describe("P0 & P2 Web UI components", () => {
 
     const readOnlyWithInstalledHtml = renderToStaticMarkup(
       <TaskModeWorkspace
-        executionSettings={null}
+        executionSettings={makeCliSettings([["agy", "Antigravity CLI"], ["claude", "Claude Code"], ["trae", "TRAE CLI"]])}
         localClis={[
           {
             binary: "agy",
@@ -520,7 +548,7 @@ describe("P0 & P2 Web UI components", () => {
 
     const readOnlyWithoutInstalledHtml = renderToStaticMarkup(
       <TaskModeWorkspace
-        executionSettings={null}
+        executionSettings={makeCliSettings([["agy", "Antigravity CLI"]])}
         localClis={[
           {
             binary: "agy",

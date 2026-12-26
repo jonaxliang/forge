@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Project, Requirement, Task } from "@forge/sdk";
 import { getMessages, type Locale } from "../../i18n";
+import { PathLabel } from "../../shared/components/PathLabel";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { WorkspaceDirectoryDialog } from "../workspace";
 import { ProjectIdField, readProjectId } from "./ProjectIdField";
@@ -649,12 +650,11 @@ export function ProjectManagerModal({
                         <div className="project-manager-meta">
                           {createdLabel ? <span>{createdLabel}</span> : null}
                           {project.workspacePath ? (
-                            <span
+                            <PathLabel
                               className="project-manager-workspace-path"
-                              data-forge-hint={project.workspacePath}
-                            >
-                              {project.workspacePath}
-                            </span>
+                              path={project.workspacePath}
+                              hint={project.workspacePath}
+                            />
                           ) : null}
                         </div>
                       </>

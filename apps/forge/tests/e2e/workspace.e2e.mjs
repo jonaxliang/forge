@@ -31,6 +31,12 @@ async function setupWorkspace(t, clis = [], launchOptions, localCliExecutor, ove
   });
   assert.equal(projectResponse.status(), 201);
   const project = await projectResponse.json();
+  for (const [index, id] of clis.entries()) {
+    const modelResponse = await context.request.post("/api/execution-settings/models", {
+      data: { kind: "local-cli", localCliPreset: id, name: id, setAsDefault: index === 0 }
+    });
+    assert.equal(modelResponse.status(), 201);
+  }
   const errors = [];
 
   async function open(path, width) {
@@ -686,19 +692,24 @@ test("hovering a scrollable task list keeps the session row in place", async (t)
 });
 
 test("composer matches model logos by provider and CLI preset at both widths", async t => {
-  const { open, context } = await setupWorkspace(t, ["codex", "claude", "opencode", "agy", "cursor", "gemini"]);
+  const { open, context } = await setupWorkspace(t, ["codex", "claude", "opencode", "agy", "cursor", "gemini", "pi"]);
   await context.route("**/api/execution-settings", async route => {
     const response = await route.fetch();
     const body = await response.json();
-    body.executionSettings.modelConfigs = [{
-      id: "api", name: "My model", kind: "model-api", modelProvider: "deepseek", configured: true
-    }];
+    body.executionSettings.modelConfigs = [
+      { id: "api", name: "My model", kind: "model-api", modelProvider: "deepseek", configured: true },
+      ...["codex", "claude", "opencode", "agy", "cursor", "gemini"].map(id => ({
+        id: "cli-" + id, name: id, kind: "local-cli", localCliPreset: id, configured: true
+      }))
+    ];
     await route.fulfill({ response, json: body });
   });
   const page = await open("/tasks", 1400);
   await page.locator(".composer-pickers button").first().click();
   const pills = page.getByRole("group", { name: "Select Models" });
   await pills.getByRole("button", { name: /My model$/ }).waitFor();
+  assert.equal(await pills.getByRole("button", { name: /^pi$/ }).count(), 0);
+  assert.equal(await pills.getByRole("button", { name: /Model API/ }).count(), 0);
   const logos = pills.locator("img");
   assert.deepEqual(await logos.evaluateAll(images => images.map(image => image.getAttribute("src"))),
     ["deepseek", "codex", "claude", "opencode", "antigravity", "cursor", "gemini"]
@@ -730,17 +741,17 @@ test("an explicit CLI path stays selectable when automatic discovery misses the 
 
 test("task composer respects the project executor and reveals new threads outside the current search", async t => {
   const { context, open, errors } = await setupWorkspace(t, ["codex"]);
-  await context.request.patch("/api/execution-settings", { data: { modelApiKey: "test-key" } });
-  await context.route("**/api/execution-settings", async route => {
-    const response = await route.fetch();
-    const body = await response.json();
-    Object.assign(body.executionSettings, {
-      defaultModelConfigId: "cli", defaultExecutorType: "local-cli",
+  const apiRes = await context.request.post("/api/execution-settings/models", {
+    data: {
+      kind: "model-api",
+      modelApiKey: "test-key",
       modelName: "Project API",
-      modelConfigs: [{ id: "cli", name: "CLI choice", kind: "local-cli", localCliPreset: "codex" }]
-    });
-    await route.fulfill({ response, json: body });
+      modelProvider: "openai-compatible",
+      name: "Project API",
+      setAsDefault: false
+    }
   });
+  assert.equal(apiRes.status(), 201);
   const page = await open("/tasks", 320);
   const picker = page.getByTestId("agent-picker");
   await picker.getByText(/Project API/).waitFor();
@@ -899,6 +910,8 @@ test("model defaults follow the selected CLI at both widths", async t => {
     const response = await route.fetch();
     const body = await response.json();
     Object.assign(body.executionSettings, { defaultLocalCliPreset: "codex", localCliModel: model });
+    const codexConfig = body.executionSettings.modelConfigs.find(item => item.localCliPreset === "codex");
+    if (codexConfig) codexConfig.localCliModel = model;
     await route.fulfill({ response, json: body });
   });
   for (const width of [1400, 320]) {
@@ -953,7 +966,7 @@ test("smart collaboration reuses a CLI across tiers and restores the personal pr
   assert.match(await picker.innerText(), /codex/i);
   assert.equal(await page.locator(".codex-composer-card .agent-summary").count(), 0);
   await picker.click();
-  await dialog.getByLabel("Add role").selectOption("local-cli:codex");
+  await dialog.getByLabel("Add role").selectOption({ label: "codex" });
   const agents = dialog.locator(".agent-member");
   await agents.first().getByLabel("Model", { exact: true }).fill("example-mini");
   await agents.first().getByLabel("Tier").selectOption("fast");
@@ -1747,12 +1760,12 @@ test("workspace picker validates paths and remembers saved folders", async t => 
   await dialog.getByTestId("workspace-dir-example").waitFor();
   await save.click();
   await dialog.waitFor({ state: "hidden" });
-  await trigger.locator(".codex-workspace-path-parent").waitFor();
+  await trigger.locator(".path-label-parent").waitFor();
   assert.equal(await trigger.getAttribute("aria-label"), folder);
   await page.reload();
   await page.setViewportSize({ width: 320, height: 850 });
   await trigger.getByText(folder.split("/").at(-1), { exact: true }).waitFor();
-  assert.equal(await trigger.locator(".codex-workspace-path-parent").isVisible(), false);
+  assert.equal(await trigger.locator(".path-label-parent").isVisible(), false);
   assert.ok(await page.getByTestId("task-workspace-bar").evaluate(el => el.scrollWidth <= el.clientWidth));
   await trigger.click();
   assert.equal(await input.inputValue(), folder);
@@ -1809,6 +1822,51 @@ test("task model switcher and workspace editor leave the follow-up draft intact"
   await page.getByTestId("workspace-path-trigger").click();
   await page.getByRole("dialog", { name: "Choose workspace directory" }).getByRole("button", { name: "Cancel" }).click();
   assert.equal(await message.inputValue(), "Keep this message");
+  assert.deepEqual(errors, []);
+});
+
+test("Task Mode keeps long paths identifiable and the empty composer in view", async t => {
+  const { open, context, project, errors } = await setupWorkspace(t);
+  const workspacePath = await mkdtemp(join(tmpdir(), "forge-test-workspace-"));
+  t.after(() => rm(workspacePath, { recursive: true, force: true }));
+  const directory = join(workspacePath, "delivery", "example-repository");
+  await mkdir(directory, { recursive: true });
+  const updated = await context.request.patch("/api/projects/" + project.id, { data: { workspacePath: directory } });
+  assert.ok(updated.ok());
+  const filenames = ["ChangeSummary.tsx", "ChangeSummary.test.tsx"];
+  const changedFiles = filenames.map(name => ({
+    path: "apps/forge/web/src/features/workspace/components/changes/RepositoryChangeSummary/" + name,
+    status: "modified", additions: 1, deletions: 1
+  }));
+  await context.route("**/git/status", route => route.fulfill({ json: {
+    exists: true, isGitRepo: true, workspacePath: directory, branch: "main",
+    branches: ["main"], changedFiles, totalAdditions: 2, totalDeletions: 2
+  } }));
+  await context.route(/\/git\/diff\?/, route => route.fulfill({ json: { diff: "", truncated: false } }));
+  for (const width of [1400, 320]) {
+    const page = await open("/tasks", width);
+    const branch = page.getByTestId("workspace-git-branch").getByText("main", { exact: true });
+    await branch.waitFor();
+    assert.ok(await branch.evaluate(el => el.scrollWidth <= el.clientWidth));
+    const prompt = page.locator(".codex-composer-card textarea");
+    assert.ok(await prompt.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    assert.equal(await page.getByRole("searchbox", { name: "Search tasks" }).isVisible(), width > 320);
+    await page.getByTestId("git-changes-toggle").click();
+    for (const [index, filename] of filenames.entries()) {
+      const name = page.locator(".git-file-path").getByText(filename, { exact: true });
+      await name.waitFor();
+      assert.ok(await name.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await name.click();
+      const heading = page.locator(".git-diff-active-file").getByText(filename, { exact: true });
+      await heading.waitFor();
+      assert.equal(await page.locator(".git-diff-active-file").getAttribute("data-forge-hint"), changedFiles[index].path);
+    }
+    await page.getByTestId("project-manage-button").click();
+    const projectPath = page.getByRole("dialog").locator(".project-manager-workspace-path");
+    await projectPath.getByText("example-repository", { exact: true }).waitFor();
+    assert.equal(await projectPath.getAttribute("data-forge-hint"), directory);
+    await page.close();
+  }
   assert.deepEqual(errors, []);
 });
 

@@ -42,32 +42,35 @@
   color: var(--forge-ink-muted);
 }
 
-.codex-workspace-path-text {
+.path-label {
   display: flex;
   align-items: baseline;
   min-width: 0;
 }
 
-.codex-workspace-path-parent,
-.codex-workspace-path-name,
+.path-label-parent,
+.path-label-name,
 .codex-workspace-branch > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.codex-workspace-path-parent {
+.path-label-parent {
   color: var(--forge-ink-secondary);
-  font-size: 11.5px;
-  font-weight: 450;
+  direction: rtl;
 }
 
-.codex-workspace-path-name {
+.path-label-name {
   flex-shrink: 0;
   max-width: 100%;
-  padding-inline-start: 3px;
-  font-size: 13px;
+  color: var(--forge-ink-primary);
   font-weight: 650;
+}
+
+.codex-workspace-path-text .path-label-parent {
+  font-size: 11.5px;
+  font-weight: 450;
 }
 
 .codex-workspace-path-chevron {
@@ -83,12 +86,13 @@
 }
 
 .codex-workspace-bar-left > .codex-workspace-branch {
+  flex: none;
   min-width: 0;
   max-width: min(40%, 180px);
 }
 
 @media (max-width: 480px) {
-  .codex-workspace-path-parent {
+  .codex-workspace-path-text .path-label-parent {
     display: none;
   }
 }
@@ -385,12 +389,8 @@
 
 .git-file-path {
   flex: 1 1 auto;
-  min-width: 0;
   font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .git-file-nums {
@@ -446,10 +446,6 @@
 .git-diff-active-file {
   font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
-  color: var(--forge-ink-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .git-diff-truncated-tag {

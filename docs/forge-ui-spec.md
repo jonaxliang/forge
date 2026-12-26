@@ -26,8 +26,10 @@ Forge exposes **two first-class operating modes** from the persistent top froste
    - Only directly dispatched Tasks (`mode: "direct"`) appear in session history, search, and queue actions. Their execution runs stay in the conversation.
    - The composer exposes solo, sequential handoff, and parallel collaboration. Agent focus follows each model when reordered. The first parallel agent synthesizes the proposals. Paired review reserves the second agent for review.
    - **Left Session Sidebar**: `+ 新建任务` CTA, search input, full-width `SegmentedControl` (`全部 / 进行中 / 已完成`), and `ForgeList` groups for attention, running, completed and cancelled tasks. Counts reflect the current search and filter.
+   - On narrow screens, an empty task list shows the two entry actions side by side and keeps the composer within reach. Search and filters appear when the project has tasks.
    - The model picker opens collaboration options on demand. Each multi-agent turn has its own overview, agent outputs, and synthesis when available. Selecting an output keeps the follow-up addressed to the team.
    - **Workspace Context Bar**: `30px` controls align the directory picker, Git branch, and `变更` split-diff toggle. Emphasize the final folder name and hide the parent path on narrow screens. Keep the full path in the directory trigger hint.
+   - The Git changes list, diff header, and project manager also prioritize the final name, clipping the start of the parent path as needed. The hint shows the full path.
    - **Centered New Task Composer / Active Execution Thread**: Prompt capsule, strategy & model pickers, multi-agent timeline, deduplicated `DiagnosticCallout` + `ExecutionReceipt`, and bottom follow-up Composer.
 2. **Workflow Mode (`工作流模式`, `/main`)**
    - The mode switch keeps an Ember tint on Task Mode across both views. The bottom indicator marks the current mode.

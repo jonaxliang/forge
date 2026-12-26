@@ -121,7 +121,11 @@ export function ComposerModelsDialog({
   }));
   const selection = { strategy, collaborationMode: mode, members: normalized };
   const paths = normalized.flatMap(item => item.scope ?? []);
-  const error = !members.length ? t("请选择一个可用的 Agent。", "Select an available agent.")
+  const error = !choices.length
+      ? (dev && modelChoices.length > 0
+          ? t("请先配置一个可用的本机 CLI。", "Configure an available Local CLI first.")
+          : t("请先配置一个可用的模型。", "Configure an available model first."))
+    : !members.length ? t("请选择一个可用的 Agent。", "Select an available agent.")
     : pair && members.length !== 2 ? t("配对评审需要两位 Agent", "Paired review requires two agents")
     : !solo && !smart && members.length < 2 ? t("请选择至少两位 Agent", "Select at least two agents")
     : members.some(item => !choices.some(choice => choice.id === choiceId(item) && choice.ready))
@@ -253,7 +257,7 @@ export function ComposerModelsDialog({
         <div className="codex-model-section-header agent-picker-heading">
           <strong>{solo ? t("选择 Agent", "Choose agent") : t("参与成员", "Agents")}</strong>
           <ForgeButton size="xs" variant="ghost" onClick={onOpenSettings}>{t("配置模型", "Configure models")}</ForgeButton>
-          {!solo && <ForgeSelect className="agent-add" aria-label={t("添加角色", "Add role")} value="" onChange={e => {
+          {!solo && choices.some(c => c.ready) && <ForgeSelect className="agent-add" aria-label={t("添加角色", "Add role")} value="" onChange={e => {
             const choice = choices.find(c => c.id === e.target.value);
             if (choice) addMember(choice);
           }}>
@@ -261,23 +265,31 @@ export function ComposerModelsDialog({
             {choices.filter(c => c.ready).map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
           </ForgeSelect>}
         </div>
-        <div className="codex-model-pills" role="group" aria-label={t("选择参与模型", "Select Models")}>
-          {choices.map(choice => {
-            const index = members.findIndex(member => choiceId(member) === choice.id);
-            return <ForgeButton variant="custom" aria-pressed={index >= 0}
-              disabled={!choice.ready && index < 0}
-              className={`codex-model-pill${index >= 0 ? " is-selected" : ""}${!choice.ready ? " is-unconfigured" : ""}`}
-              key={choice.id} onClick={() => {
-                if (solo && index >= 0) return;
-                if (solo) setMembers([newMember(choice, [])]);
-                else if (index >= 0) setMembers(members.filter((_, i) => i !== index));
-                else addMember(choice);
-              }} type="button">
-              <TaskModelIcon choice={choice} order={members.length > 1 && index >= 0 ? index + 1 : undefined} />
-              <span className="forge-model-option-card__name">{choice.label}</span>
-            </ForgeButton>;
-          })}
-        </div>
+        {choices.length > 0 ? (
+          <div className="codex-model-pills" role="group" aria-label={t("选择参与模型", "Select Models")}>
+            {choices.map(choice => {
+              const index = members.findIndex(member => choiceId(member) === choice.id);
+              return <ForgeButton variant="custom" aria-pressed={index >= 0}
+                disabled={!choice.ready && index < 0}
+                className={`codex-model-pill${index >= 0 ? " is-selected" : ""}${!choice.ready ? " is-unconfigured" : ""}`}
+                key={choice.id} onClick={() => {
+                  if (solo && index >= 0) return;
+                  if (solo) setMembers([newMember(choice, [])]);
+                  else if (index >= 0) setMembers(members.filter((_, i) => i !== index));
+                  else addMember(choice);
+                }} type="button">
+                <TaskModelIcon choice={choice} order={members.length > 1 && index >= 0 ? index + 1 : undefined} />
+                <span className="forge-model-option-card__name">{choice.label}</span>
+              </ForgeButton>;
+            })}
+          </div>
+        ) : (
+          <p className="agent-summary">
+            {dev && modelChoices.length > 0
+              ? t("并行开发需要已配置的本机 CLI。点击「配置模型」添加。", "Parallel development requires a configured Local CLI. Select Configure models to add one.")
+              : t("暂无已配置的模型。点击「配置模型」添加。", "No configured models yet. Select Configure models to add one.")}
+          </p>
+        )}
         <AgentTeam members={members} choices={choices} mode={mode} pair={pair} readOnly={readOnly} isZh={isZh}
           onChange={team => {
             if (team.some(member => member.role)) setRefine(false);

@@ -94,7 +94,7 @@ export function TaskList({
     .filter(group => group.items.length > 0);
   return (
     <aside
-      className="codex-sidebar"
+      className={`codex-sidebar${sortedTasks.length === 0 ? " is-empty" : ""}`}
       aria-label={isZh ? "任务列表" : "Task Threads"}
     >
       <div className="codex-sidebar-top">

@@ -38,6 +38,23 @@ export function newMember(choice: ModelChoice, members: TaskCollaborator[]): Tas
   };
 }
 
+export function findModelChoice(modelChoices: ModelChoice[], id: string): ModelChoice | undefined {
+  const exact = modelChoices.find((choice) => choice.id === id);
+  if (exact) {
+    return exact;
+  }
+  if (id.startsWith("local-cli:")) {
+    const preset = id.slice("local-cli:".length);
+    return modelChoices.find(
+      (choice) => choice.executorType === "local-cli" && choice.localCliPreset === preset
+    );
+  }
+  if (id === "model-api") {
+    return modelChoices.find((choice) => choice.executorType === "model-api");
+  }
+  return undefined;
+}
+
 export function useTaskModels(
   executionSettings: ExecutionSettings | null,
   localClis: DetectedLocalCli[],
@@ -46,14 +63,11 @@ export function useTaskModels(
   const modelChoices = useMemo<ModelChoice[]>(() => {
     const choices: ModelChoice[] = [];
     const cliById = new Map(localClis.map((cli) => [cli.id, cli]));
-    const addedCliPresets = new Set<string>();
-    let hasApiConfig = false;
 
     for (const config of executionSettings?.modelConfigs ?? []) {
       if (config.kind === "local-cli") {
         const preset = config.localCliPreset || "custom";
         const cliInfo = cliById.get(preset as DetectedLocalCli["id"]);
-        addedCliPresets.add(preset);
         choices.push({
           executorType: "local-cli",
           id: `model-config:${config.id}`,
@@ -70,7 +84,6 @@ export function useTaskModels(
             preset
         });
       } else {
-        hasApiConfig = true;
         choices.push({
           executorType: "model-api",
           id: `model-config:${config.id}`,
@@ -88,64 +101,12 @@ export function useTaskModels(
       }
     }
 
-    for (const cli of localClis) {
-      if (addedCliPresets.has(cli.id)) {
-        continue;
-      }
-      const defaultModel = cli.id === executionSettings?.defaultLocalCliPreset
-        ? executionSettings.localCliModel : undefined;
-      if (cli.id === "custom") {
-        if (executionSettings?.localCliCommandOverride) {
-          choices.push({
-            executorType: "local-cli",
-            id: "local-cli:custom",
-            label: isZh ? "自定义 CLI" : "Custom CLI",
-            localCliPreset: "custom",
-            ready: true,
-            sublabel: executionSettings.localCliCommandOverride
-          });
-        }
-        continue;
-      }
-
-      if (cli.installed) {
-        choices.push({
-          executorType: "local-cli",
-          id: `local-cli:${cli.id}`,
-          label: cli.name,
-          localCliPreset: cli.id,
-          defaultModel,
-          supportsModel: cli.supportsModelFlag,
-          ready: true,
-          sublabel: cli.version || cli.binary
-        });
-      }
-    }
-
-    if (!hasApiConfig) {
-      choices.push({
-        executorType: "model-api",
-        id: "model-api",
-        modelProvider: executionSettings?.modelProvider,
-        defaultModel: executionSettings?.modelName,
-        label: executionSettings?.modelName
-          ? `Model API · ${executionSettings.modelName}`
-          : "Model API",
-        ready: Boolean(executionSettings?.modelConfigured),
-        sublabel: executionSettings?.modelConfigured
-          ? executionSettings.modelProvider
-          : isZh
-            ? "未配置 Key"
-            : "API Key required"
-      });
-    }
-
     return choices;
   }, [executionSettings, isZh, localClis]);
 
   function buildCollaboratorsPayload(choiceIds: string[], roles: Record<string, string> = {}): TaskCollaborator[] {
     return choiceIds
-      .map((id) => modelChoices.find((choice) => choice.id === id))
+      .map((id) => findModelChoice(modelChoices, id))
       .filter((choice): choice is ModelChoice => Boolean(choice))
       .map((choice) => ({
         executorType: choice.executorType,

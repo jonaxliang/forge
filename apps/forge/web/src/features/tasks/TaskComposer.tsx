@@ -23,7 +23,7 @@ import { userError } from "../../shared/user-error";
 import { ForgeCatCompanion } from "../../shared/components/ForgeCatCompanion";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { useDraft } from "./task-drafts";
-import { choiceId, type ModelChoice, type useTaskModels } from "./task-models";
+import { choiceId, findModelChoice, type ModelChoice, type useTaskModels } from "./task-models";
 
 function CodeWave({ hasPrompt }: { hasPrompt: boolean }) {
   const id = useId();
@@ -106,11 +106,11 @@ export function useTaskComposerDraft(
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   function resolveModelSelection(current: string[]) {
-    const validCurrent = current.filter((id) =>
-      modelChoices.some((choice) => choice.id === id)
-    );
     if (current.length && current.some(id => id.startsWith("model-config:")) && !executionSettings) return current;
     if (current.length && current.some(id => id.startsWith("local-cli:")) && !localCliCount) return current;
+    const validCurrent = current
+      .map((id) => findModelChoice(modelChoices, id)?.id)
+      .filter((id): id is string => Boolean(id));
     if (validCurrent.length > 0) {
       return validCurrent;
     }
@@ -125,7 +125,7 @@ export function useTaskComposerDraft(
     if (firstReady) {
       return [firstReady.id];
     }
-    return modelChoices[0] ? [modelChoices[0].id] : ["model-api"];
+    return modelChoices[0] ? [modelChoices[0].id] : [];
   }
 
   const [modelIds, setSelectedModelIds] = useState(defaults.models);
@@ -135,6 +135,7 @@ export function useTaskComposerDraft(
     images,
     title: deriveTaskTitle(prompt, customTitle),
     dynamicStrategy: executionSettings?.dynamicStrategy ?? false,
+    settingsLoaded: Boolean(executionSettings),
     members, setMembers,
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
     strategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
@@ -228,8 +229,9 @@ export function TaskComposer({
     ? isZh ? "请重新选择可用成员" : "Reselect available members"
     : invalidPair
     ? isZh ? "配对评审需要两位 Agent" : "Paired review requires two agents"
-    : collaborationMode === "smart" && selectedModels.some(model => !model.ready)
-      ? isZh ? "请配置可用的 Agent" : "Configure an available agent"
+    : (collaborationMode === "smart" || collaborationMode === "single") &&
+      (selectedModels.some(model => !model.ready) || (draft.settingsLoaded && selectedModels.length === 0))
+      ? isZh ? "请配置可用的模型" : "Configure an available model"
     : collaborationMode !== "single" && collaborationMode !== "smart" && (selectedModels.length < 2 || selectedModels.some(model => !model.ready))
       ? isZh ? "请选择至少两位可用的 Agent" : "Select at least two available agents"
       : null;
@@ -496,7 +498,7 @@ export function TaskComposer({
                 variant={hasRunningTasks ? "secondary" : "ghost"}
                 className="composer-queue-btn"
                 disabled={
-                  isSubmitting || Boolean(teamError) || !hasInput
+                  isSubmitting || Boolean(teamError) || !hasInput || selectedModels.length === 0
                 }
                 data-forge-hint={taskHints.queue}
                 onClick={() => void createTaskInternal(false)}

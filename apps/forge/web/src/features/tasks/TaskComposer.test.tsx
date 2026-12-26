@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { DetectedLocalCli, Project, ProjectGitStatus } from "@forge/sdk";
+import type { DetectedLocalCli, ExecutionSettings, Project, ProjectGitStatus } from "@forge/sdk";
 import { TaskComposer, useTaskComposerDraft } from "./TaskComposer";
 import { useTaskModels } from "./task-models";
 
@@ -52,6 +52,47 @@ function makeProject(preset: "codex" | "agy", strategy: "quick" | "analysis"): P
   };
 }
 
+const configuredSettings: ExecutionSettings = {
+  defaultExecutorType: "local-cli",
+  defaultLocalCliPreset: "codex",
+  defaultModelConfigId: "mc_codex",
+  dynamicStrategy: false,
+  localCliCommandOverride: "",
+  localCliConfigured: true,
+  localCliExtraArgs: "",
+  localCliModel: "",
+  localCliPermissionMode: "auto-approve",
+  maxWorkflowDurationSeconds: 3600,
+  modelBaseUrl: "https://api.openai.com/v1",
+  modelConfigs: [
+    {
+      apiKeyConfigured: false,
+      configured: true,
+      createdAt: "2026-12-26T00:00:00.000Z",
+      id: "mc_codex",
+      kind: "local-cli",
+      localCliPreset: "codex",
+      name: "Codex CLI",
+      updatedAt: "2026-12-26T00:00:00.000Z"
+    },
+    {
+      apiKeyConfigured: false,
+      configured: true,
+      createdAt: "2026-12-26T00:00:00.000Z",
+      id: "mc_agy",
+      kind: "local-cli",
+      localCliPreset: "agy",
+      name: "Antigravity CLI",
+      updatedAt: "2026-12-26T00:00:00.000Z"
+    }
+  ],
+  modelConfigured: false,
+  modelName: "gpt-4.1-mini",
+  modelProvider: "openai-compatible",
+  nodeTimeoutSeconds: 600,
+  updatedAt: "2026-12-26T00:00:00.000Z"
+};
+
 function Harness({
   project,
   gitStatus
@@ -60,8 +101,8 @@ function Harness({
   gitStatus: ProjectGitStatus | null;
 }) {
   const localClis = [codexCli, agyCli];
-  const models = useTaskModels(null, localClis, true);
-  const draft = useTaskComposerDraft(project, `test:${project.id}`, models.modelChoices, null, localClis.length);
+  const models = useTaskModels(configuredSettings, localClis, true);
+  const draft = useTaskComposerDraft(project, `test:${project.id}`, models.modelChoices, configuredSettings, localClis.length);
   return (
     <TaskComposer
       baselines={[]}

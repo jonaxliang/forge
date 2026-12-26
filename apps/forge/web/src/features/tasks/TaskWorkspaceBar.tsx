@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { updateProject, type Project, type ProjectGitStatus } from "@forge/sdk";
 import { ForgeButton, IconButton } from "@forge/ui";
+import { PathLabel } from "../../shared/components/PathLabel";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { rememberDirectory, WorkspaceDirectoryDialog } from "../workspace";
 import type { TaskNotice } from "./TaskComposer";
@@ -27,9 +28,6 @@ export function TaskWorkspaceBar({
 }: TaskWorkspaceBarProps) {
   const isZh = locale === "zh";
   const workspacePath = project.workspacePath;
-  const pathParts = workspacePath?.match(/^(.*[/\\])([^/\\]+)[/\\]*$/);
-  const parentPath = pathParts?.[1];
-  const directoryName = pathParts?.[2] ?? workspacePath;
   useEffect(() => {
     setIsEditingWorkspacePath(false);
   }, [project.id, project.workspacePath]);
@@ -90,11 +88,8 @@ export function TaskWorkspaceBar({
           type="button"
         >
           <WorkspaceIcon name="folder" />
-          <span className="codex-workspace-path-text">
-            {parentPath && <span className="codex-workspace-path-parent" aria-hidden="true">{parentPath}</span>}
-            <span className="codex-workspace-path-name">{directoryName ||
-              (isZh ? "选择工作目录" : "Choose workspace")}</span>
-          </span>
+          {workspacePath ? <PathLabel className="codex-workspace-path-text" path={workspacePath} />
+            : <span className="path-label-name">{isZh ? "选择工作目录" : "Choose workspace"}</span>}
           <span className="codex-workspace-path-chevron"><WorkspaceIcon name="arrow" /></span>
         </ForgeButton>
         {gitStatus?.isGitRepo && gitStatus.branch ? (
@@ -107,7 +102,7 @@ export function TaskWorkspaceBar({
             }}
             data-forge-hint={
               gitStatus.headSha
-                ? `HEAD ${gitStatus.headSha} — ${isZh ? "点击打开分支与变更管理" : "Open branch & changes"}`
+                ? `${gitStatus.branch} · HEAD ${gitStatus.headSha} — ${isZh ? "点击打开分支与变更管理" : "Open branch & changes"}`
                 : gitStatus.branch
             }
             type="button"

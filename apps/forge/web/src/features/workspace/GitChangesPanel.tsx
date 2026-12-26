@@ -1,4 +1,5 @@
 import { AnchoredPanel } from "../../shared/components/AnchoredPanel";
+import { PathLabel } from "../../shared/components/PathLabel";
 import { ForgeButton, ForgeCheckbox, ForgeForm, ForgeInput, ForgeSelect } from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -701,7 +702,7 @@ export function GitChangesPanel({
                     <span className={`git-status-badge status-${file.status}`}>
                       {statusLetter(file.status)}
                     </span>
-                    <span className="git-file-path">{file.path}</span>
+                    <PathLabel className="git-file-path" path={file.path} />
                     <span className="git-file-nums">
                       {file.additions > 0 ? (
                         <span className="git-add">+{file.additions}</span>
@@ -730,7 +731,7 @@ export function GitChangesPanel({
           <div className="git-diff-viewer">
             {selectedFilePath ? (
               <div className="git-diff-viewer-bar">
-                <span className="git-diff-active-file">{selectedFilePath}</span>
+                <PathLabel className="git-diff-active-file" path={selectedFilePath} hint={selectedFilePath} />
                 {diffTruncated ? (
                   <span className="git-diff-truncated-tag">
                     {isZh ? "已截断预览" : "Truncated"}

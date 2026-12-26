@@ -579,8 +579,16 @@
 @media (max-width: 640px) {
   .studio-shell .studio-nav { position: static; }
   .studio-shell .codex-sidebar { padding: 10px; }
+  .codex-sidebar.is-empty .codex-sidebar-top {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+  .codex-sidebar.is-empty :is(.codex-sidebar-filters, .codex-thread-list) { display: none; }
   .rail-heading, .codex-composer-actions kbd { display: none; }
-  .codex-stage .codex-composer-stage { --composer-inset: 12px; }
+  .codex-stage .codex-composer-stage { --composer-inset: 12px; gap: 14px; }
+  .codex-stage .codex-composer-intro { margin-top: 0; padding-inline-end: 72px; }
+  .composer-code-wave { display: none; }
   .codex-composer-dock .codex-composer-card { padding: var(--composer-inset); gap: 12px; }
   .task-strategy, .preview-compare { grid-template-columns: minmax(0,1fr); }
   .codex-composer-card .codex-composer-actions { width: 100%; justify-content: flex-end; }
