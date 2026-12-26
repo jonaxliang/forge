@@ -93,6 +93,43 @@ test("a scheduled proposal stays out of task history until accepted", async t =>
   assert.deepEqual(errors, []);
 });
 
+test("a running automation appears in the left task list and opens its detail view on click", async t => {
+  let releaseRun;
+  const runBlocked = new Promise(resolve => { releaseRun = resolve; });
+  const { open, context, project, errors } = await setupWorkspace(t, ["codex"], undefined, async () => {
+    await runBlocked;
+    return { stdout: JSON.stringify({ summary: "All green", findings: [] }) };
+  });
+  const updated = await context.request.patch("/api/projects/" + project.id, {
+    data: { workspacePath: "/tmp", defaultExecutorType: "local-cli", defaultLocalCliPreset: "codex" }
+  });
+  assert.ok(updated.ok());
+  const page = await open("/tasks", 1400);
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Automations" }).click();
+  await dialog.getByText("New automation").click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Nightly watch");
+  await dialog.getByLabel("Recurring goal").fill("Check tests");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByText("Run now", { exact: true }).click();
+  await dialog.getByText("Running").first().waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+
+  const sidebar = page.locator(".codex-sidebar");
+  await sidebar.getByText("Nightly watch").waitFor();
+  await sidebar.getByText("Scheduled").waitFor();
+  await sidebar.getByText("Nightly watch").click();
+  await dialog.getByRole("heading", { name: "Nightly watch" }).waitFor();
+
+  releaseRun();
+  await dialog.getByText("All green").waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await sidebar.getByText("Nightly watch").waitFor({ state: "detached" });
+  assert.deepEqual(errors, []);
+});
+
 test("automation creation, pause, history and dismissal work at both widths", async t => {
   const { open, errors } = await setupWorkspace(t);
   const page = await open("/tasks", 1400);

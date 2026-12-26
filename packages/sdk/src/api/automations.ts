@@ -1,7 +1,11 @@
 import type { Automation, AutomationConfig, AutomationRun } from "../types/index.js";
 import { apiUrl } from "./http.js";
 
-export type AutomationEntry = Automation & { runs: AutomationRun[]; unread: number };
+export type AutomationEntry = Automation & {
+  runs: AutomationRun[];
+  unread: number;
+  running?: boolean;
+};
 export type AutomationCommand =
   | { op: "save"; config: AutomationConfig; id?: string; authorize?: string }
   | { op: "enable"; id: string; enabled: boolean }

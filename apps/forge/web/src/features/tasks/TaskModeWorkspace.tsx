@@ -3,14 +3,14 @@ import {
   MergeProgressBanner,
   type MergeProgressState
 } from "../../shared/components/MergeProgressBanner";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getMessages } from "../../i18n";
 import {
   AcceptanceReviewRequired, goalStrategy, taskWorkspaceAction, type AcceptanceReview,
   acceptTask, cancelTaskWorkflowRun, deleteDirectTask, getProjectGitStatus,
   listTaskWorkflowRuns, retryTaskWorkflowNodeRun, runDirectTask, submitTaskFeedback, updateDirectTask, type RunDirectTaskRequest,
-  type DetectedLocalCli, type ExecutionSettings, type LocalCliQuotaMap, type Project, type ProjectGitStatus,
+  type AutomationEntry, type DetectedLocalCli, type ExecutionSettings, type LocalCliQuotaMap, type Project, type ProjectGitStatus,
   type Task, type TaskStrategy, type WorkflowRunWithNodes
 } from "@forge/sdk";
 import { getLocalCliPreset } from "@forge/core";
@@ -154,7 +154,25 @@ export function TaskModeWorkspace({
   const [mergeProgressByTaskId, setMergeProgressByTaskId] = useState<Record<string, MergeProgressState>>({});
   const [notice, setNotice] = useState<TaskNotice>(null);
   const [review, setReview] = useState<(AcceptanceReview & { id: string; refreshed: boolean }) | null>(null);
+  const [automationEntries, setAutomationEntries] = useState<AutomationEntry[]>([]);
+  const [openAutomation, setOpenAutomation] = useState<{ id: string; nonce: number } | null>(null);
   const labels = getMessages(locale).taskViews;
+
+  useEffect(() => {
+    setAutomationEntries([]);
+  }, [project?.id]);
+
+  const runningAutomations = useMemo(
+    () =>
+      automationEntries.filter(
+        (entry) => Boolean(entry.running) || entry.runs.some((run) => run.status === "running")
+      ),
+    [automationEntries]
+  );
+
+  const handleSelectRunningAutomation = useCallback((id: string) => {
+    setOpenAutomation((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
 
   // Workspace directory, Files & Git Changes state
   const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null);
@@ -709,8 +727,19 @@ export function TaskModeWorkspace({
         onRefreshLocalCliQuotas={onRefreshLocalCliQuotas}
         busyTaskIds={busyTaskIds}
         onDelete={handleDeleteTask}
-        automations={<Automations project={project} locale={locale} templates={templates}
-          version={automationVersion + (reconnectVersion ?? 0)} models={modelChoices} />}
+        runningAutomations={runningAutomations}
+        onSelectAutomation={handleSelectRunningAutomation}
+        automations={
+          <Automations
+            project={project}
+            locale={locale}
+            templates={templates}
+            version={automationVersion + (reconnectVersion ?? 0)}
+            models={modelChoices}
+            onEntriesChange={setAutomationEntries}
+            externalOpen={openAutomation}
+          />
+        }
         isZh={isZh}
         list={list}
         isComposingNew={isComposingNew}

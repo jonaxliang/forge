@@ -48,6 +48,7 @@ export function registerAutomationRoutes(api: Hono, services: Services & Executo
     const items = automations.list(c.req.param("projectId"));
     const results = items.map(item => ({
       ...item, unread: automations.unread(item.id),
+      running: automations.isRunning(item.id),
       runs: c.req.query("history") === "1" ? automations.history(item.id) : []
     }));
     return c.json(results);

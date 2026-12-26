@@ -26,7 +26,8 @@ import {
   ForgeSelect,
   ForgeTextarea,
   SegmentedControl,
-  StatusBadge
+  StatusBadge,
+  StatusBeacon
 } from "@forge/ui";
 import { getMessages, type Locale } from "../../i18n";
 import { userError } from "../../shared/user-error";
@@ -114,9 +115,19 @@ type Props = {
   models: ModelChoice[];
   templates: { id: string; name: string }[];
   version: number;
+  onEntriesChange?: (entries: AutomationEntry[]) => void;
+  externalOpen?: { id: string; nonce: number } | null;
 };
 
-export function Automations({ project, locale, models, templates, version }: Props) {
+export function Automations({
+  project,
+  locale,
+  models,
+  templates,
+  version,
+  onEntriesChange,
+  externalOpen
+}: Props) {
   const zh = locale === "zh";
   const copy = getMessages(locale).taskViews;
   const [open, setOpen] = useState(false);
@@ -135,7 +146,10 @@ export function Automations({ project, locale, models, templates, version }: Pro
 
   const current = items.find((a) => a.id === selected);
   const unread = items.reduce((n, a) => n + a.unread, 0);
-  const running = current?.runs.some((r) => r.status === "running");
+  const runningCount = items.filter(
+    (a) => Boolean(a.running) || a.runs.some((r) => r.status === "running")
+  ).length;
+  const running = Boolean(current?.running) || current?.runs.some((r) => r.status === "running");
   const pending =
     current?.runs.filter(
       (r) => r.result.mode === "review" && r.result.findings.some((f) => !f.decision)
@@ -156,15 +170,21 @@ export function Automations({ project, locale, models, templates, version }: Pro
   const modeLabel = (mode: AutomationConfig["mode"]) =>
     mode === "report"
       ? zh
-        ? "仅汇报"
+        ? "只汇报"
         : "Report only"
       : mode === "review"
         ? zh
-          ? "提出建议"
-          : "Propose actions"
+          ? "提建议，等你确认"
+          : "Ask first"
         : zh
-          ? "自动执行"
-          : "Auto-execute";
+          ? "直接自动改"
+          : "Auto-edit";
+
+  const workspaceFolderName = useMemo(() => {
+    if (!project.workspacePath) return "";
+    const parts = project.workspacePath.replace(/\/+$/, "").split(/[\\/]/);
+    return parts.at(-1) || project.workspacePath;
+  }, [project.workspacePath]);
 
   useEffect(() => {
     let active = true;
@@ -172,6 +192,7 @@ export function Automations({ project, locale, models, templates, version }: Pro
       .then((data) => {
         if (active && Array.isArray(data)) {
           setItems(data);
+          onEntriesChange?.(data);
           setLoaded(true);
         }
       })
@@ -181,7 +202,14 @@ export function Automations({ project, locale, models, templates, version }: Pro
     return () => {
       active = false;
     };
-  }, [project.id, open, revision, version, locale]);
+  }, [project.id, open, revision, version, locale, onEntriesChange]);
+
+  useEffect(() => {
+    if (!externalOpen) return;
+    reset();
+    select(externalOpen.id);
+    setOpen(true);
+  }, [externalOpen]);
 
   const selectedModel = useMemo(
     () =>
@@ -264,7 +292,7 @@ export function Automations({ project, locale, models, templates, version }: Pro
         return zh ? "需指定本地 CLI 执行模型" : "Choose a Local CLI executor";
       }
       if (!authorized) {
-        return zh ? "请先勾选自动执行授权" : "Check execution authorization";
+        return zh ? "请先勾选「自动修改确认」" : "Confirm automatic edits first";
       }
     }
     return "";
@@ -379,14 +407,17 @@ export function Automations({ project, locale, models, templates, version }: Pro
     <>
       <ForgeButton
         size="sm"
+        className="automation-trigger-btn"
         onClick={() => {
           reset();
           select("");
           setOpen(true);
         }}
       >
-        {copy.automations}
+        {runningCount > 0 ? <StatusBeacon size="sm" pulse tone="info" /> : null}
+        <span>{copy.automations}</span>
         <span aria-live="polite">
+          {runningCount > 0 && (zh ? ` · 执行中 ${runningCount}` : ` · ${runningCount} running`)}
           {unread > 0 && (zh ? ` · ${unread} 条新提醒` : ` · ${unread} new`)}
         </span>
       </ForgeButton>
@@ -601,57 +632,106 @@ export function Automations({ project, locale, models, templates, version }: Pro
                     <small>
                       {cli
                         ? zh
-                          ? "本地 CLI 可读取工作区文件，工具与联网能力取决于本机配置。"
-                          : "Local CLI can inspect the workspace; available tools and network access depend on your local setup."
+                          ? "可查看当前项目代码；能否联网取决于该 CLI 的本机配置。"
+                          : "Can read project files; tool and network access depend on your local CLI setup."
                         : zh
-                          ? "模型 API 仅处理文本，无法读取本地工作区或实时检索。"
-                          : "Model API is text-only, without workspace access or live search."}
+                          ? "纯对话模型，无法查看本地项目文件，也不能联网。"
+                          : "Text-only model without local workspace access or live web search."}
                     </small>
 
                     <div className="automation-control-group">
                       <span className="automation-control-label">
-                        {zh ? "决策权限" : "Permissions"}
+                        {zh ? "允许做什么" : "What it can do"}
                       </span>
-                      <SegmentedControl
-                        aria-label={zh ? "决策权限" : "Permissions"}
-                        onChange={handleModeChange}
-                        options={[
-                          { value: "report", label: zh ? "仅汇报" : "Report only" },
-                          { value: "review", label: zh ? "提出建议" : "Propose actions" },
-                          { value: "execute", label: zh ? "自动执行" : "Auto-execute" }
-                        ]}
-                        size="sm"
-                        tone="ember"
-                        value={draft.mode}
-                      />
-                      <small>
-                        {draft.mode === "report"
-                          ? zh
-                            ? "只读检查并生成汇报，不修改文件，也不创建待办提案。"
-                            : "Read-only report without changing files or proposing tasks."
-                          : draft.mode === "review"
-                            ? zh
-                              ? "只读检查并提出可执行建议，等你确认后再转为任务或需求。"
-                              : "Read-only check with actionable proposals waiting for your approval."
-                            : zh
-                              ? "按持续目标自动修改工作区文件或运行命令，需要显式授权。"
-                              : "Automatically edit files or run commands in the workspace when explicitly authorized."}
-                      </small>
+                      <div
+                        aria-label={zh ? "允许做什么" : "What it can do"}
+                        className="automation-mode-grid"
+                        role="radiogroup"
+                      >
+                        {(
+                          [
+                            {
+                              value: "report",
+                              title: zh ? "只汇报" : "Report only",
+                              tag: zh ? "只读" : "Read-only",
+                              tone: "neutral",
+                              desc: zh
+                                ? "只检查并写报告，不改任何文件"
+                                : "Inspect and report back without changing files"
+                            },
+                            {
+                              value: "review",
+                              title: zh ? "提建议，等你确认" : "Ask before acting",
+                              tag: zh ? "推荐" : "Recommended",
+                              tone: "neutral",
+                              desc: zh
+                                ? "发现问题后给出方案，你点头再动手"
+                                : "Propose concrete actions and wait for your approval"
+                            },
+                            {
+                              value: "execute",
+                              title: zh ? "直接自动改" : "Act automatically",
+                              tag: zh ? "会改文件" : "Edits files",
+                              tone: "warning",
+                              desc: zh
+                                ? "到点自动改代码或跑命令，不再逐次问你"
+                                : "Edit files or run commands on schedule without asking"
+                            }
+                          ] as const
+                        ).map((option) => {
+                          const active = draft.mode === option.value;
+                          return (
+                            <ForgeButton
+                              aria-checked={active}
+                              className={`automation-mode-card${
+                                active ? " is-selected" : ""
+                              }${option.tone === "warning" ? " is-caution" : ""}`}
+                              key={option.value}
+                              onClick={() => handleModeChange(option.value)}
+                              role="radio"
+                              variant="custom"
+                            >
+                              <span className="automation-mode-card-head">
+                                <strong>{option.title}</strong>
+                                <span
+                                  className={`automation-mode-tag${
+                                    option.tone === "warning" ? " is-warning" : ""
+                                  }`}
+                                >
+                                  {option.tag}
+                                </span>
+                              </span>
+                              <span className="automation-mode-card-desc">
+                                {option.desc}
+                              </span>
+                            </ForgeButton>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     {draft.mode === "execute" ? (
-                      <ForgeAlert tone="warning">
+                      <div
+                        className={`automation-auth-card${
+                          authorized && executeReady ? " is-confirmed" : ""
+                        }`}
+                      >
                         {!executeReady ? (
                           <div className="automation-auth-warning">
-                            <span>
-                              {!project.workspacePath
-                                ? zh
-                                  ? "当前项目未绑定本地目录，请先在项目设置中绑定工作区目录。"
-                                  : "Bind a workspace directory to this project before enabling auto-execute."
-                                : zh
-                                  ? "自动执行需要指定一个可用的本地 CLI 模型。"
-                                  : "Auto-execute requires explicitly selecting a ready Local CLI executor."}
-                            </span>
+                            <div className="automation-auth-copy">
+                              <strong>
+                                {zh ? "还不能直接自动改" : "Auto-edit is not ready yet"}
+                              </strong>
+                              <span>
+                                {!project.workspacePath
+                                  ? zh
+                                    ? "这个项目还没绑定本地目录，请先在项目设置里选定代码目录。"
+                                    : "Bind a local workspace folder to this project first."
+                                  : zh
+                                    ? "需要在上方「执行模型」里选一个可用的本地 CLI。"
+                                    : "Choose a ready Local CLI executor above first."}
+                              </span>
+                            </div>
                             {project.workspacePath &&
                             selectedModel?.executorType !== "local-cli" &&
                             firstReadyLocalCli ? (
@@ -674,39 +754,61 @@ export function Automations({ project, locale, models, templates, version }: Pro
                             ) : null}
                           </div>
                         ) : (
-                          <label className="automation-auth-check">
-                            <ForgeCheckbox
-                              checked={authorized}
-                              onChange={(e) => authorize(e.target.checked)}
-                            />
-                            <span>
+                          <>
+                            <div className="automation-auth-head">
+                              <strong>{zh ? "自动修改确认" : "Confirm automatic edits"}</strong>
+                              <span className="automation-auth-badge">
+                                {authorized
+                                  ? zh
+                                    ? "已确认"
+                                    : "Confirmed"
+                                  : zh
+                                    ? "勾选后可保存"
+                                    : "Required to save"}
+                              </span>
+                            </div>
+                            <p className="automation-auth-desc">
                               {selectedModel?.localCliPreset === "claude"
                                 ? zh
-                                  ? "允许定时修改项目文件"
-                                  : "Allow scheduled file edits"
+                                  ? "到点触发时会自动修改下面目录中的文件，执行前不会再弹窗询问："
+                                  : "Scheduled runs will edit files in this folder without asking each time:"
                                 : zh
-                                  ? "允许定时修改项目文件并在工作区运行命令"
-                                  : "Allow scheduled file edits and workspace commands"}{" "}
+                                  ? "到点触发时会自动修改下面目录中的文件并运行命令，执行前不会再弹窗询问："
+                                  : "Scheduled runs will edit files and run commands in this folder without asking each time:"}
+                            </p>
+                            <div className="automation-auth-path">
+                              <strong>{workspaceFolderName}</strong>
                               <code>{project.workspacePath}</code>
-                            </span>
-                          </label>
+                            </div>
+                            <label className="automation-auth-check">
+                              <ForgeCheckbox
+                                checked={authorized}
+                                onChange={(e) => authorize(e.target.checked)}
+                              />
+                              <span>
+                                {zh
+                                  ? "我已了解风险，允许定时修改这个目录"
+                                  : "I understand and allow scheduled changes to this folder"}
+                              </span>
+                            </label>
+                          </>
                         )}
-                      </ForgeAlert>
+                      </div>
                     ) : null}
 
                     <div className="automation-control-group">
                       <span className="automation-control-label">
-                        {zh ? "提醒策略" : "Notify me"}
+                        {zh ? "何时提醒" : "When to notify"}
                       </span>
                       <SegmentedControl
-                        aria-label={zh ? "提醒策略" : "Notify me"}
+                        aria-label={zh ? "何时提醒" : "When to notify"}
                         onChange={(notify) => edit({ ...draft, notify })}
                         options={[
                           {
                             value: "changes",
-                            label: zh ? "新发现或失败" : "Findings & errors"
+                            label: zh ? "有新情况或失败时" : "New findings or errors"
                           },
-                          { value: "always", label: zh ? "每次执行" : "Every run" },
+                          { value: "always", label: zh ? "每次都提醒" : "Every run" },
                           { value: "never", label: zh ? "不提醒" : "Off" }
                         ]}
                         size="sm"
@@ -715,7 +817,7 @@ export function Automations({ project, locale, models, templates, version }: Pro
                       />
                       <small>
                         {zh
-                          ? "提醒显示在侧栏；可在「设置 → 项目自动化」中订阅飞书通知。"
+                          ? "会在左侧任务栏提示；如需飞书推送，可在「设置 → 项目自动化」开启。"
                           : "Alerts appear in the sidebar. Subscribe in Settings → Project automation for Feishu."}
                       </small>
                     </div>
@@ -736,7 +838,8 @@ export function Automations({ project, locale, models, templates, version }: Pro
                     </div>
                   ) : null}
                   {items.map((item) => {
-                    const itemRunning = item.runs.some((r) => r.status === "running");
+                    const itemRunning =
+                      Boolean(item.running) || item.runs.some((r) => r.status === "running");
                     return (
                       <article className="automation-card automation-list-item" key={item.id}>
                         <div className="automation-card-head">

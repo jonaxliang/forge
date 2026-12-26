@@ -322,24 +322,202 @@ select.automation-clock-select,
   color: var(--forge-ink-muted);
 }
 
+/* Mode radio cards */
+.automation-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.automation-content button.automation-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--forge-border-default);
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-secondary);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.automation-content button.automation-mode-card:hover:not(:disabled) {
+  border-color: var(--forge-border-strong);
+  background: var(--forge-surface-raised);
+  color: var(--forge-ink-primary);
+  box-shadow: none;
+}
+
+.automation-content button.automation-mode-card.is-selected,
+.automation-content button.automation-mode-card.is-selected:hover:not(:disabled) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: var(--forge-ink-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 176, 122, 0.14);
+}
+
+.automation-content button.automation-mode-card.is-caution.is-selected,
+.automation-content button.automation-mode-card.is-caution.is-selected:hover:not(:disabled) {
+  border-color: rgba(255, 214, 10, 0.45);
+  background: rgba(255, 214, 10, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 214, 10, 0.14);
+}
+
+.automation-mode-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.automation-mode-card-head strong {
+  font-size: 12.5px;
+  font-weight: 640;
+  color: var(--forge-ink-primary);
+}
+
+.automation-mode-tag {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--forge-ink-muted);
+  font-size: 10.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.automation-mode-tag.is-warning {
+  background: rgba(255, 214, 10, 0.14);
+  color: #ffd60a;
+}
+
+.automation-mode-card-desc {
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1.45;
+  color: var(--forge-ink-muted);
+}
+
+/* Auto-edit confirmation card */
+.automation-auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: var(--forge-radius-control);
+  border: 1px solid rgba(255, 214, 10, 0.34);
+  border-left: 3px solid #ffd60a;
+  background: rgba(255, 214, 10, 0.06);
+}
+
+.automation-auth-card.is-confirmed {
+  border-color: rgba(48, 209, 88, 0.32);
+  border-left-color: #30d158;
+  background: rgba(48, 209, 88, 0.06);
+}
+
+.automation-auth-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.automation-auth-head strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--forge-ink-primary);
+}
+
+.automation-auth-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 214, 10, 0.14);
+  color: #ffd60a;
+  font-size: 11px;
+  font-weight: 580;
+}
+
+.automation-auth-card.is-confirmed .automation-auth-badge {
+  background: rgba(48, 209, 88, 0.16);
+  color: #30d158;
+}
+
+.automation-auth-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--forge-ink-secondary);
+}
+
+.automation-auth-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--forge-border-subtle);
+  background: rgba(9, 10, 14, 0.65);
+}
+
+.automation-auth-path strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--forge-ink-primary);
+}
+
+.automation-auth-path code {
+  font-size: 11.5px;
+  color: var(--forge-ink-muted);
+  word-break: break-all;
+}
+
 .automation-auth-warning {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+}
+
+.automation-auth-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.automation-auth-copy strong {
+  font-size: 12.5px;
+  color: var(--forge-ink-primary);
+}
+
+.automation-auth-copy span {
+  font-size: 12px;
+  color: var(--forge-ink-secondary);
 }
 
 .automation-auth-check {
   display: flex;
   flex-direction: row !important;
-  align-items: flex-start !important;
+  align-items: center !important;
   gap: 8px;
-}
-
-.automation-auth-check code {
-  font-size: 11.5px;
-  word-break: break-all;
+  font-size: 12.5px !important;
+  font-weight: 580 !important;
+  color: var(--forge-ink-primary) !important;
+  cursor: pointer;
 }
 
 .automation-footer-hint {
@@ -489,6 +667,22 @@ select.automation-clock-select,
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+}
+
+.automation-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.thread-harness--automation {
+  color: #64d2ff;
+}
+
+@media (max-width: 640px) {
+  .automation-mode-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 560px) {

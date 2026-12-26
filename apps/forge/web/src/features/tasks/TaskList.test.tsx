@@ -1,7 +1,7 @@
-import type { Task } from "@forge/sdk";
+import type { AutomationEntry, Task } from "@forge/sdk";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { useTaskList } from "./TaskList";
+import { TaskList, useTaskList } from "./TaskList";
 
 it("reads task bodies only for nonempty searches within the selected status", () => {
   const readBody = vi.fn((id: string) => "Forge " + id);
@@ -73,4 +73,46 @@ it("limits batch execution to visible queued tasks without rescanning modes", ()
   expect(renderToStaticMarkup(<Probe />)).toBe("<span>second</span>");
   expect(queues).toEqual([["second", "first"], ["second"], [], []]);
   expect(readMode).toHaveBeenCalledTimes(2);
+});
+
+it("shows running automations in the left task list even without direct tasks", () => {
+  const runningAutomation: AutomationEntry = {
+    id: "auto-1",
+    projectId: "p",
+    enabled: true,
+    nextAt: "2026-12-28T01:00:00.000Z",
+    unread: 0,
+    running: true,
+    runs: [],
+    config: {
+      name: "早间巡检",
+      goal: "检查构建状态",
+      intervalMinutes: 60,
+      modelConfigId: null,
+      mode: "review",
+      notify: "changes"
+    }
+  };
+  function Harness() {
+    const list = useTaskList([], "zh");
+    return (
+      <TaskList
+        busyTaskIds={new Set()}
+        isComposingNew
+        isZh
+        list={list}
+        modelChoices={[]}
+        onDelete={async () => {}}
+        onNew={() => {}}
+        onRunAll={() => {}}
+        onSelect={() => {}}
+        runningAutomations={[runningAutomation]}
+        selectedTask={null}
+      />
+    );
+  }
+  const html = renderToStaticMarkup(<Harness />);
+  expect(html).toContain("进行中");
+  expect(html).toContain("早间巡检");
+  expect(html).toContain("定时执行中");
 });

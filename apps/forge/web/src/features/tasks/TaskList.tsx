@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { LocalCliQuotaMap, Task } from "@forge/sdk";
+import type { AutomationEntry, LocalCliQuotaMap, Task } from "@forge/sdk";
 import {
   IconButton,
   ForgeButton,
@@ -60,11 +60,13 @@ export function useTaskList(tasks: Task[], locale: "en" | "zh" = "en") {
 }
 
 export function TaskList({
-  automations, modelChoices, selectedModelIds = [], localCliQuotas, refreshingLocalCliQuotas,
+  automations, runningAutomations = [], onSelectAutomation, modelChoices, selectedModelIds = [], localCliQuotas, refreshingLocalCliQuotas,
   onQuickSelectModel, onRefreshLocalCliQuotas, onDelete, busyTaskIds,
   isZh, list, isComposingNew, selectedTask, onNew, onSelect, onRunAll
 }: {
   automations?: React.ReactNode;
+  runningAutomations?: AutomationEntry[];
+  onSelectAutomation?: (automationId: string) => void;
   modelChoices: ModelChoice[];
   selectedModelIds?: string[];
   localCliQuotas?: LocalCliQuotaMap;
@@ -89,16 +91,35 @@ export function TaskList({
     attention: labels.attention, running: isZh ? "进行中" : "In progress",
     completed: taskStatus.completed, cancelled: taskStatus.cancelled
   };
+  const visibleRunningAutomations = useMemo(() => {
+    if (filter === "completed") return [];
+    const query = search.trim().toLowerCase();
+    if (!query) return runningAutomations;
+    return runningAutomations.filter((item) =>
+      [
+        item.config.name,
+        item.config.goal,
+        isZh ? "定时 自动化 执行中 进行中" : "scheduled automation running in progress"
+      ].some((value) => value.toLowerCase().includes(query))
+    );
+  }, [filter, search, runningAutomations, isZh]);
+
   const groups = (["attention", "running", "completed", "cancelled"] as const)
-    .map(key => ({ key, items: filteredTasks.filter(task => threadGroup(task) === key) }))
-    .filter(group => group.items.length > 0);
+    .map(key => ({
+      key,
+      items: filteredTasks.filter(task => threadGroup(task) === key),
+      automations: key === "running" ? visibleRunningAutomations : []
+    }))
+    .filter(group => group.items.length > 0 || group.automations.length > 0);
+  const totalCount = sortedTasks.length + runningAutomations.length;
+  const visibleCount = filteredTasks.length + visibleRunningAutomations.length;
   return (
     <aside
-      className={`codex-sidebar${sortedTasks.length === 0 ? " is-empty" : ""}`}
+      className={`codex-sidebar${totalCount === 0 ? " is-empty" : ""}`}
       aria-label={isZh ? "任务列表" : "Task Threads"}
     >
       <div className="codex-sidebar-top">
-        <div className="rail-heading"><strong>{isZh ? "任务" : "Tasks"}</strong><span>{sortedTasks.length}</span></div>
+        <div className="rail-heading"><strong>{isZh ? "任务" : "Tasks"}</strong><span>{totalCount}</span></div>
         <ForgeButton
           variant={isComposingNew ? "secondary" : "ember"}
           active={isComposingNew}
@@ -115,7 +136,7 @@ export function TaskList({
         </ForgeButton>
 
         {automations}
-        <div className={`codex-sidebar-filters${sortedTasks.length === 0 ? " is-empty" : ""}`}>
+        <div className={`codex-sidebar-filters${totalCount === 0 ? " is-empty" : ""}`}>
           <ForgeSearch
             aria-label={isZh ? "搜索任务" : "Search tasks"}
             className="task-search"
@@ -156,7 +177,7 @@ export function TaskList({
       </div>
 
       <ForgeList className="codex-thread-list" variant="nav">
-        {filteredTasks.length === 0 ? (
+        {visibleCount === 0 ? (
           <div className="codex-thread-empty">
             {search.trim() || filter !== "all" ? <MascotCue variant="search" /> : null}
             <p>
@@ -170,10 +191,36 @@ export function TaskList({
             </p>
           </div>
         ) : (
-          groups.flatMap(({ key, items }) => [
+          groups.flatMap(({ key, items, automations: groupAutomations }) => [
             <h3 className="thread-group-heading" key={key}>
-              {groupLabels[key]}<span>{items.length}</span>
+              {groupLabels[key]}<span>{items.length + groupAutomations.length}</span>
             </h3>,
+            ...groupAutomations.map((automation) => (
+              <div className="thread-row" key={`automation:${automation.id}`}>
+                <ForgeListItem
+                  className="codex-thread-item codex-thread-item--automation"
+                  onSelect={() => onSelectAutomation?.(automation.id)}
+                  selected={false}
+                  leading={
+                    <span
+                      className="thread-harness thread-harness--automation"
+                      role="img"
+                      aria-label={isZh ? "自动化任务" : "Automation"}
+                    >
+                      <WorkspaceIcon name="history" />
+                    </span>
+                  }
+                  title={automation.config.name}
+                  titleTooltip={`${automation.config.name} · ${isZh ? "定时任务执行中" : "Scheduled automation running"}`}
+                  trailing={
+                    <span className="thread-state">
+                      <StatusBeacon size="sm" pulse tone="info" />
+                      {isZh ? "定时执行中" : "Scheduled"}
+                    </span>
+                  }
+                />
+              </div>
+            )),
             ...items.map((task) => {
               const isSelected = !isComposingNew && selectedTask?.id === task.id;
               const primary = task.collaborators?.[0];
@@ -213,10 +260,12 @@ export function TaskList({
           ])
         )}
       </ForgeList>
-      {filteredTasks.length > 0 && (
+      {visibleCount > 0 && (
         <div className="thread-summary" role="status" aria-label={labels.statusSummary}>
           {(["running", "failed", "pending_acceptance", "init", "completed", "cancelled"] as const).map(status => {
-            const count = filteredTasks.filter(task => task.status === status).length;
+            const count =
+              filteredTasks.filter(task => task.status === status).length +
+              (status === "running" ? visibleRunningAutomations.length : 0);
             return count > 0 && (
               <span key={status}><StatusBeacon size="sm" tone={getStatusTone(status)} />{labels.summary[status]} {count}</span>
             );
