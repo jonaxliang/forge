@@ -409,7 +409,7 @@ export function SkillLibrary({
         </ForgeDialog>
       )}
       {isSkillUploadDialogOpen && (
-        <ForgeDialog open size="lg" className="skill-upload-modal"
+        <ForgeDialog open size="md" className="skill-upload-modal"
           eyebrow={t.settings.skillPlaneLabel}
           title={skillUploadMode === "zip" ? t.settings.skillUploadTitle : t.settings.importSkillFromLink}
           description={t.settings.skillUploadDescription}
@@ -419,13 +419,41 @@ export function SkillLibrary({
             setIsSkillUploadDialogOpen(false);
             if (!busy) setSettingsStatus({ kind: "status", key: "settingsIdle" });
           }}
+          footer={<>
+            <ForgeButton
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                ++readId.current;
+                setIsSkillUploadDialogOpen(false);
+                if (!busy) setSettingsStatus({ kind: "status", key: "settingsIdle" });
+              }}
+              type="button"
+            >
+              {t.workspace.cancelRequirementAction}
+            </ForgeButton>
+            <ForgeButton variant="ember"
+              disabled={busy || (
+                skillUploadMode === "zip"
+                  ? !skillUploadArchive
+                  : !skillSourceUrl.trim()
+              )}
+              form="skill-upload-dialog-form"
+              type="submit"
+            >
+              {busy ? t.status.savingSkill : skillUploadMode === "zip"
+                ? t.settings.confirmSkillUpload
+                : t.settings.importSkillFromLink}
+            </ForgeButton>
+          </>}
         >
           <ForgeForm
-            className="settings-subsection settings-capability-panel skill-upload-panel"
+            id="skill-upload-dialog-form"
+            className="forge-dialog-form"
             onSubmit={handleSaveSkill}
           >
             {skillUploadMode === "zip" ? (
-              <>
+              <div className="forge-form-primary">
                 <span className="skill-upload-label">
                   {t.settings.skillFileLabel}
                 </span>
@@ -452,17 +480,18 @@ export function SkillLibrary({
                     {t.settings.skillUploadChooseFiles}
                   </span>
                 </label>
-                <p className="form-helper">
+                <p className="forge-form-primary-help">
                   {skillUploadArchive
                     ? t.settings.skillUploadFileCount(1)
                     : t.settings.skillUploadValidationHelp}
                 </p>
-              </>
+              </div>
             ) : (
-              <>
-                <label className="settings-field skill-source-url-field">
+              <div className="forge-form-primary">
+                <label className="forge-form-primary-field skill-source-url-field">
                   <span>{t.settings.skillSourceUrlLabel}</span>
                   <ForgeInput
+                    autoFocus
                     disabled={busy}
                     onChange={(event) =>
                       setSkillSourceUrl(event.target.value)
@@ -471,11 +500,11 @@ export function SkillLibrary({
                     type="url"
                     value={skillSourceUrl}
                   />
+                  <span className="forge-form-primary-help">
+                    {t.settings.skillSourceUrlHelp}
+                  </span>
                 </label>
-                <p className="form-helper">
-                  {t.settings.skillSourceUrlHelp}
-                </p>
-              </>
+              </div>
             )}
             {settingsStatus.kind === "error" ? (
               <StatusMascotMessage
@@ -484,20 +513,6 @@ export function SkillLibrary({
                 t={t}
               />
             ) : null}
-            <div className="settings-actions settings-actions-end">
-              <ForgeButton variant="ember"
-                disabled={busy || (
-                  skillUploadMode === "zip"
-                    ? !skillUploadArchive
-                    : !skillSourceUrl.trim()
-                )}
-                type="submit"
-              >
-                {busy ? t.status.savingSkill : skillUploadMode === "zip"
-                  ? t.settings.confirmSkillUpload
-                  : t.settings.importSkillFromLink}
-              </ForgeButton>
-            </div>
           </ForgeForm>
         </ForgeDialog>
       )}

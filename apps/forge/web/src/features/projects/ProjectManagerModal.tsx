@@ -1,4 +1,4 @@
-import { StatusBadge, ForgeButton, ForgeForm, ForgeInput } from "@forge/ui";
+import { StatusBadge, ForgeButton, ForgeDialog, ForgeForm, ForgeInput } from "@forge/ui";
 import { userError } from "../../shared/user-error";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -170,7 +170,7 @@ export function ProjectManagerModal({
   }
 
   function closeCreateModal() {
-    if (isCreating) {
+    if (isCreating || showCreateWorkspacePicker) {
       return;
     }
     setIsCreateModalOpen(false);
@@ -328,53 +328,54 @@ export function ProjectManagerModal({
     }
   }
 
+  const messages = getMessages(locale);
+  const createFormId = "project-manager-create-form";
   const createDialogNode = isCreateModalOpen ? (
-    <div
-      className="modal-backdrop project-create-submodal-backdrop"
-      data-testid="project-create-dialog-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          closeCreateModal();
-        }
-      }}
-    >
-      <div
-        aria-labelledby="project-create-dialog-heading"
-        aria-modal="true"
-        className="requirement-modal project-create-dialog"
-        data-testid="project-create-dialog"
-        role="dialog"
-      >
-        <div className="modal-heading">
-          <div className="section-heading">
-            <p className="studio-label">
-              {isZh ? "项目管理" : "Project Management"}
-            </p>
-            <h3 id="project-create-dialog-heading">
-              {isZh ? "新建项目" : "New Project"}
-            </h3>
-            <p>
-              {isZh
-                ? "填写项目名称，可输入地址自动匹配或浏览选择本地代码目录。"
-                : "Enter a Project name and optionally type or browse a local workspace directory."}
-            </p>
-          </div>
-          <ForgeButton variant="secondary"
-            aria-label={isZh ? "关闭新建项目弹窗" : "Close New Project dialog"}
-            className="modal-close"
+    <ForgeDialog
+      open
+      size="md"
+      backdropClassName="project-create-submodal-backdrop"
+      backdropTestId="project-create-dialog-backdrop"
+      className="project-create-dialog"
+      closeLabel={isZh ? "关闭新建项目弹窗" : "Close New Project dialog"}
+      data-testid="project-create-dialog"
+      description={messages.setup.workspaceHeading}
+      eyebrow={isZh ? "项目管理" : "Project Management"}
+      onClose={closeCreateModal}
+      title={isZh ? "新建项目" : "New Project"}
+      titleId="project-create-dialog-heading"
+      footer={
+        <>
+          <ForgeButton
+            variant="secondary"
             disabled={isCreating}
             onClick={closeCreateModal}
             type="button"
           >
-            {isZh ? "关闭" : "Close"}
+            {isZh ? "取消" : "Cancel"}
           </ForgeButton>
-        </div>
-
-        <ForgeForm
-          className="stack-form project-create-dialog-form"
-          onSubmit={handleCreateSubmit}
-        >
-          <label htmlFor="project-manager-new-name">
+          <ForgeButton
+            variant="ember"
+            disabled={isCreating}
+            form={createFormId}
+            type="submit"
+          >
+            {isCreating
+              ? isZh
+                ? "创建中..."
+                : "Creating..."
+              : messages.setup.createProject}
+          </ForgeButton>
+        </>
+      }
+    >
+      <ForgeForm
+        id={createFormId}
+        className="forge-dialog-form project-create-dialog-form"
+        onSubmit={handleCreateSubmit}
+      >
+        <div className="forge-form-primary">
+          <label className="forge-form-primary-field" htmlFor="project-manager-new-name">
             {isZh ? "项目名称" : "Project name"}
             <ForgeInput
               autoFocus
@@ -392,12 +393,24 @@ export function ProjectManagerModal({
               type="text"
               value={newProjectName}
             />
+            <span className="forge-form-primary-help">
+              {messages.workbench.onboardingNameHelp}
+            </span>
           </label>
+        </div>
 
-          <ProjectIdField locale={locale} />
+        <div className="forge-form-secondary">
+          <div className="forge-form-section-head">
+            <span className="forge-form-section-title">
+              {isZh ? "工作区与标识" : "Workspace & identifier"}
+            </span>
+            <span className="forge-form-section-tag">
+              {isZh ? "可选 · 留空自动生成" : "Optional · auto-generated"}
+            </span>
+          </div>
           <div className="project-create-workspace-field">
             <label htmlFor="project-manager-new-workspace">
-              {isZh ? "本地工作目录（可选）" : "Workspace directory (optional)"}
+              {isZh ? "本地工作目录 · 用于 Git Diff 与 CLI 执行" : "Workspace directory · for Git Diff & CLI"}
             </label>
             <div className="project-manager-workspace-edit-row">
               <ForgeInput
@@ -406,7 +419,7 @@ export function ProjectManagerModal({
                 data-testid="project-workspace-input"
                 id="project-manager-new-workspace"
                 onChange={event => setNewWorkspacePath(event.target.value)}
-                placeholder={getMessages(locale).workspace.defaultDirectory}
+                placeholder={messages.workspace.defaultDirectory}
                 type="text"
                 value={newWorkspacePath}
               />
@@ -420,52 +433,32 @@ export function ProjectManagerModal({
               </ForgeButton>
             </div>
           </div>
+          <ProjectIdField locale={locale} />
+        </div>
 
-          {showCreateWorkspacePicker ? (
-            <WorkspaceDirectoryDialog
-              creating
-              locale={locale}
-              onClose={() => setShowCreateWorkspacePicker(false)}
-              onSelect={(pickedPath, repoName) => {
-                setNewWorkspacePath(pickedPath);
-                if (!newProjectName.trim() && repoName) {
-                  setNewProjectName(repoName);
-                }
-                setShowCreateWorkspacePicker(false);
-              }}
-              value={newWorkspacePath}
-            />
-          ) : null}
+        {showCreateWorkspacePicker ? (
+          <WorkspaceDirectoryDialog
+            creating
+            locale={locale}
+            onClose={() => setShowCreateWorkspacePicker(false)}
+            onSelect={(pickedPath, repoName) => {
+              setNewWorkspacePath(pickedPath);
+              if (!newProjectName.trim() && repoName) {
+                setNewProjectName(repoName);
+              }
+              setShowCreateWorkspacePicker(false);
+            }}
+            value={newWorkspacePath}
+          />
+        ) : null}
 
-          {createError ? (
-            <p className="project-manager-inline-error" role="alert">
-              {createError}
-            </p>
-          ) : null}
-
-          <div className="project-create-dialog-actions">
-            <ForgeButton
-              variant="secondary"
-              disabled={isCreating}
-              onClick={closeCreateModal}
-              type="button"
-            >
-              {isZh ? "取消" : "Cancel"}
-            </ForgeButton>
-            <ForgeButton variant="ember"
-              disabled={isCreating}
-              type="submit"
-            >
-              {isCreating
-                ? isZh
-                  ? "创建中..."
-                  : "Creating..."
-                : getMessages(locale).setup.createProject}
-            </ForgeButton>
-          </div>
-        </ForgeForm>
-      </div>
-    </div>
+        {createError ? (
+          <p className="project-manager-inline-error" role="alert">
+            {createError}
+          </p>
+        ) : null}
+      </ForgeForm>
+    </ForgeDialog>
   ) : null;
 
   return (

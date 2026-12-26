@@ -29,6 +29,11 @@ describe("App workbench layout", () => {
 
     expect(markup).toContain('data-testid="current-storage-summary"');
     expect(markup).toContain("Forge Server SQLite database");
+    expect(markup).toContain("forge-form-primary");
+    expect(markup).toContain("forge-form-secondary");
+    expect(markup).toContain("forge-form-footnote");
+    expect(markup).toContain("forge-dialog__footer");
+    expect(markup).not.toContain("settings-setup-note");
     expect(markup).not.toContain('data-testid="artifact-storage-select"');
     expect(markup).not.toContain('data-testid="db-strategy-select"');
     expect(markup).not.toContain('<option value="cloud"');

@@ -26,11 +26,19 @@ function SaveTemplate({ requirement, workbench }: { requirement: Requirement; wo
   const [message, setMessage] = useState("");
   const [saved, setSaved] = useState(false);
   const snapshot = workbench.templates.snapshots.find(file => file.id === requirement.workflowFileId);
+  const formId = `save-template-${requirement.id}`;
+  const stepPreview = snapshot
+    ? parseWorkflowDefinition(snapshot.definition)?.nodes.map(node => node.id).join(" → ")
+    : "";
   if (saved) return <span role="status">{copy.saved}</span>;
   return <>
     <ForgeButton type="button" onClick={() => { setShared(!project?.workspacePath); setOpen(true); }}>{copy.saveAs}</ForgeButton>
-    {open && <ForgeDialog open title={copy.saveAs} closeLabel={copy.close} onClose={() => setOpen(false)}>
-      <ForgeForm className="composer-form" onSubmit={async event => {
+    {open && <ForgeDialog open size="md" title={copy.saveAs} description={copy.templateHint} closeLabel={copy.close} onClose={() => { if (!busy) setOpen(false); }}
+      footer={<>
+        <ForgeButton disabled={busy} onClick={() => setOpen(false)} type="button">{t.taskViews.cancel}</ForgeButton>
+        <ForgeButton type="submit" form={formId} variant="ember" disabled={busy || !name.trim()}>{copy.save}</ForgeButton>
+      </>}>
+      <ForgeForm id={formId} className="forge-dialog-form" onSubmit={async event => {
         event.preventDefault();
         if (busy) return;
         setBusy(true);
@@ -44,12 +52,20 @@ function SaveTemplate({ requirement, workbench }: { requirement: Requirement; wo
           setMessage(String(error));
         } finally { setBusy(false); }
       }}>
-        <p>{copy.templateHint}</p>
-        <p>{snapshot && parseWorkflowDefinition(snapshot.definition)?.nodes.map(node => node.id).join(" → ")}</p>
-        <label>{t.hero.nameLabel}<ForgeInput required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
+        {stepPreview ? (
+          <div className="forge-form-summary-strip">
+            <span>{t.templatePage.builderNodesTitle}</span>
+            <strong>{stepPreview}</strong>
+          </div>
+        ) : null}
+        <div className="forge-form-primary">
+          <label className="forge-form-primary-field">
+            {t.hero.nameLabel}
+            <ForgeInput autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
+          </label>
+        </div>
         <WorkflowScope t={t} project={project} shared={shared} onChange={setShared} />
-        {message && <p role="alert">{message}</p>}
-        <ForgeButton type="submit" variant="ember" disabled={busy || !name.trim()}>{copy.save}</ForgeButton>
+        {message && <p className="form-error" role="alert">{message}</p>}
       </ForgeForm>
     </ForgeDialog>}
   </>;

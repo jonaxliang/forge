@@ -47,7 +47,11 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
     workflowActions: { handleImportWorkflow },
     requirementActions: { handleCreateRequirement }
   } = workbench;
-  const projectForm = renderProjectForm(workbench);
+  const projectFormId = "workbench-project-create-form";
+  const requirementFormId = "workbench-requirement-create-form";
+  const workflowTemplateFormId = "workflow-template-dialog-form";
+  const projectForm = renderProjectForm(workbench, { formId: projectFormId });
+  const isZh = locale === "zh";
   const selectedBuiltinTemplate = selectedPreviewWorkflowId.startsWith("builtin:")
     ? defaultWorkflowTemplates.find(
         (template) => `builtin:${template.key}` === selectedPreviewWorkflowId
@@ -96,7 +100,7 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
   }, [workflowFiles, t]);
   const selected = templateId ? options.find(option => option.id === templateId) : options[0];
   const requirementForm = (
-    <ForgeForm className="composer-form" onSubmit={async event => {
+    <ForgeForm id={requirementFormId} className="forge-dialog-form composer-form" onSubmit={async event => {
       event.preventDefault();
       if (busy || (mode === "predefined" && !selected)) return;
       const draft = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "draft";
@@ -115,107 +119,125 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
         }
       } finally { setBusy(false); }
     }}>
-      <label>
-        {t.hero.nameLabel}
-        <ForgeInput
-          data-testid="requirement-title-input"
-          minLength={1}
-          onChange={(event) => setRequirementTitle(event.target.value)}
-          placeholder={copy.optionalTitle}
-          value={requirementTitle}
-        />
-      </label>
-      <label>
-        {t.hero.bodyLabel}
-        <ForgeTextarea
-          className="composer-textarea"
-          autoFocus
-          data-testid="requirement-body-textarea"
-          onChange={(event) => setRequirementBody(event.target.value)}
-          placeholder={t.hero.bodyPlaceholder}
-          required
-          value={requirementBody}
-        />
-      </label>
-      <SegmentedControl<"dynamic" | "predefined">
-        aria-label={copy.workflowType}
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: "dynamic", label: copy.dynamic },
-          { value: "predefined", label: copy.predefined }
-        ]}
-      />
-      {mode === "predefined" && <>
-        <ForgeSelect required aria-label={copy.predefined} value={selected?.id ?? ""} onChange={e => setTemplateId(e.target.value)}>
-          {!selected && <option value="">{t.workspace.unknownWorkflowTemplate}</option>}
-          {[...new Set(options.map(option => option.group))].map(group =>
-            <optgroup key={group} label={group}>
-              {options.filter(option => option.group === group).map(option =>
-                <option value={option.id} key={option.id}>{option.name}</option>)}
-            </optgroup>)}
-        </ForgeSelect>
-        {selected?.workflow && (
-          <p className="form-helper">{workflowStepSummary(selected.workflow, selected.steps)}</p>
-        )}
-      </>}
-      <p className="form-helper">{!isModelConfigured ? copy.modelRequiredHelp : mode === "dynamic" ? copy.automatic : copy.fixed}</p>
-      {selectedProject?.workspacePath ? (
-        <label>
-          <ForgeCheckbox checked={isolated} onChange={e => setIsolated(e.target.checked)} /> {copy.isolatedWorkspace}
+      <div className="forge-form-primary">
+        <label className="forge-form-primary-field">
+          {t.hero.bodyLabel}
+          <ForgeTextarea
+            className="composer-textarea"
+            autoFocus
+            data-testid="requirement-body-textarea"
+            onChange={(event) => setRequirementBody(event.target.value)}
+            placeholder={t.hero.bodyPlaceholder}
+            required
+            value={requirementBody}
+          />
         </label>
-      ) : null}
-      <label><ForgeCheckbox checked={preview} onChange={e => setPreview(e.target.checked)} /> {copy.preview}</label>
-      <div className="composer-actions">
-        <ForgeButton variant="secondary" value="draft" disabled={busy} type="submit">{copy.draft}</ForgeButton>
-        <ForgeButton variant="ember" className="cat-action-button" disabled={busy} type="submit">
-          <CatActionIcon />
-          <span>{preview ? copy.plan : copy.start}</span>
-        </ForgeButton>
+      </div>
+
+      <div className="forge-form-secondary">
+        <div className="forge-form-section-head">
+          <span className="forge-form-section-title">{copy.workflowType}</span>
+        </div>
+        <SegmentedControl<"dynamic" | "predefined">
+          aria-label={copy.workflowType}
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "dynamic", label: copy.dynamic },
+            { value: "predefined", label: copy.predefined }
+          ]}
+        />
+        {mode === "predefined" && <>
+          <ForgeSelect required aria-label={copy.predefined} value={selected?.id ?? ""} onChange={e => setTemplateId(e.target.value)}>
+            {!selected && <option value="">{t.workspace.unknownWorkflowTemplate}</option>}
+            {[...new Set(options.map(option => option.group))].map(group =>
+              <optgroup key={group} label={group}>
+                {options.filter(option => option.group === group).map(option =>
+                  <option value={option.id} key={option.id}>{option.name}</option>)}
+              </optgroup>)}
+          </ForgeSelect>
+          {selected?.workflow && (
+            <p className="form-helper">{workflowStepSummary(selected.workflow, selected.steps)}</p>
+          )}
+        </>}
+        <p className="form-helper">{!isModelConfigured ? copy.modelRequiredHelp : mode === "dynamic" ? copy.automatic : copy.fixed}</p>
+      </div>
+
+      <div className="forge-form-secondary">
+        <div className="forge-form-section-head">
+          <span className="forge-form-section-title">
+            {isZh ? "名称与运行选项" : "Title & run options"}
+          </span>
+          <span className="forge-form-section-tag">
+            {isZh ? "可选" : "Optional"}
+          </span>
+        </div>
+        <label>
+          {t.hero.nameLabel}
+          <ForgeInput
+            data-testid="requirement-title-input"
+            minLength={1}
+            onChange={(event) => setRequirementTitle(event.target.value)}
+            placeholder={copy.optionalTitle}
+            value={requirementTitle}
+          />
+        </label>
+        <div className="forge-form-check-list">
+          {selectedProject?.workspacePath ? (
+            <label>
+              <ForgeCheckbox checked={isolated} onChange={e => setIsolated(e.target.checked)} />
+              <span>{copy.isolatedWorkspace}</span>
+            </label>
+          ) : null}
+          <label>
+            <ForgeCheckbox checked={preview} onChange={e => setPreview(e.target.checked)} />
+            <span>{copy.preview}</span>
+          </label>
+        </div>
       </div>
     </ForgeForm>
   );
   return (
     <AnimatePresence>
       {activeWorkbenchAction === "project" ? (
-        <MotionModalBackdrop
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
+        <ForgeDialog
+          open
+          size="md"
+          className="project-modal"
+          closeLabel={`${t.workbench.close} ${t.workbench.newProject}`}
+          description={t.setup.workspaceHeading}
+          eyebrow={t.setup.workspaceEyebrow}
+          onClose={() => {
+            if (!workbench.projects.showProjectFormWorkspacePicker) {
               setActiveWorkbenchAction(null);
             }
           }}
-        >
-          <MotionModalPanel
-            aria-labelledby="project-modal-heading"
-            aria-modal="true"
-            className="requirement-modal project-modal"
-            role="dialog"
-          >
-            <div className="modal-heading">
-              <div className="section-heading">
-                <p className="studio-label">{t.setup.workspaceEyebrow}</p>
-                <h2 id="project-modal-heading">{t.workbench.newProject}</h2>
-                <p>{t.setup.workspaceHeading}</p>
-              </div>
-              <ForgeButton variant="secondary"
-                aria-label={`${t.workbench.close} ${t.workbench.newProject}`}
-                className="modal-close"
+          title={t.workbench.newProject}
+          titleId="project-modal-heading"
+          footer={
+            <>
+              <ForgeButton
+                variant="secondary"
                 onClick={() => setActiveWorkbenchAction(null)}
                 type="button"
               >
-                {t.workbench.close}
+                {t.taskViews.cancel}
               </ForgeButton>
-            </div>
-            {projectForm}
-            {!isIdleStatus(projectStatus) ? (
-              <StatusMascotMessage
-                className="live-note"
-                status={projectStatus}
-                t={t}
-              />
-            ) : null}
-          </MotionModalPanel>
-        </MotionModalBackdrop>
+              <ForgeButton variant="ember" form={projectFormId} type="submit">
+                {t.setup.createProject}
+              </ForgeButton>
+            </>
+          }
+        >
+          {projectForm}
+          {!isIdleStatus(projectStatus) ? (
+            <StatusMascotMessage
+              className="live-note"
+              status={projectStatus}
+              t={t}
+            />
+          ) : null}
+        </ForgeDialog>
       ) : null}
 
       {activeWorkbenchAction === "projects" ? (
@@ -249,104 +271,118 @@ export function WorkbenchDialogs({ workbench }: { workbench: Workbench }) {
       ) : null}
 
       {activeWorkbenchAction === "requirement" ? (
-        <MotionModalBackdrop
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
+        <ForgeDialog
+          open
+          size="md"
+          closeLabel={t.workbench.closeRequirement}
+          description={t.hero.heading}
+          eyebrow={t.hero.eyebrow}
+          onClose={() => {
+            if (!busy) {
               setActiveWorkbenchAction(null);
             }
           }}
-        >
-          <MotionModalPanel
-            aria-labelledby="requirement-modal-heading"
-            aria-modal="true"
-            className="requirement-modal"
-            role="dialog"
-          >
-            <div className="modal-heading">
-              <div className="section-heading">
-                <p className="studio-label">{t.hero.eyebrow}</p>
-                <h2 id="requirement-modal-heading">
-                  {t.workbench.newRequirement}
-                </h2>
-                <p>{t.hero.heading}</p>
-              </div>
-              <ForgeButton variant="secondary"
-                aria-label={t.workbench.closeRequirement}
-                className="modal-close"
-                onClick={() => setActiveWorkbenchAction(null)}
-                type="button"
+          title={t.workbench.newRequirement}
+          titleId="requirement-modal-heading"
+          footer={
+            <>
+              <ForgeButton
+                variant="secondary"
+                disabled={busy}
+                form={requirementFormId}
+                type="submit"
+                value="draft"
               >
-                {t.workbench.close}
+                {copy.draft}
               </ForgeButton>
-            </div>
-            {requirementForm}
-            {!isIdleStatus(requirementStatus) ? (
-              <StatusMascotMessage
-                className="live-note"
-                status={requirementStatus}
-                t={t}
-              />
-            ) : null}
-          </MotionModalPanel>
-        </MotionModalBackdrop>
+              <ForgeButton
+                variant="ember"
+                className="cat-action-button"
+                disabled={busy}
+                form={requirementFormId}
+                type="submit"
+              >
+                <CatActionIcon />
+                <span>{preview ? copy.plan : copy.start}</span>
+              </ForgeButton>
+            </>
+          }
+        >
+          {requirementForm}
+          {!isIdleStatus(requirementStatus) ? (
+            <StatusMascotMessage
+              className="live-note"
+              status={requirementStatus}
+              t={t}
+            />
+          ) : null}
+        </ForgeDialog>
       ) : null}
 
       {activeWorkflowTemplateDialog ? (
-        <MotionModalBackdrop
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              handleCloseWorkflowTemplateDialog();
-            }
-          }}
-        >
-          <MotionModalPanel
-            aria-labelledby="workflow-template-modal-heading"
-            aria-modal="true"
-            className="requirement-modal workflow-template-modal"
-            role="dialog"
-          >
-            <div className="modal-heading">
-              <div className="section-heading">
-                <p className="studio-label">{t.templatePage.eyebrow}</p>
-                <h2 id="workflow-template-modal-heading">
-                  {workflowTemplateDialogTitle}
-                </h2>
-                <p>
-                  {isNewWorkflowDialog
-                    ? t.templatePage.createDescription
-                    : t.templatePage.importDescription}
-                </p>
-              </div>
-              <ForgeButton variant="secondary"
-                aria-label={`${t.workbench.close} ${workflowTemplateDialogTitle}`}
-                className="modal-close"
+        <ForgeDialog
+          open
+          size="lg"
+          className="workflow-template-modal"
+          closeLabel={`${t.workbench.close} ${workflowTemplateDialogTitle}`}
+          description={
+            isNewWorkflowDialog
+              ? t.templatePage.createDescription
+              : t.templatePage.importDescription
+          }
+          eyebrow={t.templatePage.eyebrow}
+          onClose={handleCloseWorkflowTemplateDialog}
+          title={workflowTemplateDialogTitle}
+          titleId="workflow-template-modal-heading"
+          footer={
+            <>
+              <ForgeButton
+                variant="secondary"
                 onClick={handleCloseWorkflowTemplateDialog}
                 type="button"
               >
-                {t.workbench.close}
+                {t.taskViews.cancel}
               </ForgeButton>
-            </div>
-            {isNewWorkflowDialog ? (
-              <WorkflowBuilderForm
-                key={scopeKey} project={selectedProject}
-                builder={workflowBuilder}
-                onSubmit={handleImportWorkflow}
-                skills={skills}
-                t={t}
-              />
-            ) : (
-              <WorkflowImportForm key={scopeKey} project={selectedProject} initialSource={workbench.templates.copySource}
-                onSubmit={handleImportWorkflow} t={t} />
-            )}
-            {!isIdleStatus(workflowImportStatus) ? (
-              <StatusMascotMessage
-                className="live-note"
-                status={workflowImportStatus}
-                t={t}
-              />
-            ) : null}
-          </MotionModalPanel>
-        </MotionModalBackdrop>
+              <ForgeButton
+                variant="ember"
+                form={workflowTemplateFormId}
+                type="submit"
+              >
+                {isNewWorkflowDialog
+                  ? t.templatePage.createWorkflow
+                  : t.setup.importWorkflowTemplate}
+              </ForgeButton>
+            </>
+          }
+        >
+          {isNewWorkflowDialog ? (
+            <WorkflowBuilderForm
+              key={scopeKey}
+              formId={workflowTemplateFormId}
+              project={selectedProject}
+              builder={workflowBuilder}
+              onSubmit={handleImportWorkflow}
+              skills={skills}
+              t={t}
+            />
+          ) : (
+            <WorkflowImportForm
+              key={scopeKey}
+              formId={workflowTemplateFormId}
+              project={selectedProject}
+              initialSource={workbench.templates.copySource}
+              onSubmit={handleImportWorkflow}
+              t={t}
+            />
+          )}
+          {!isIdleStatus(workflowImportStatus) ? (
+            <StatusMascotMessage
+              className="live-note"
+              status={workflowImportStatus}
+              t={t}
+            />
+          ) : null}
+        </ForgeDialog>
       ) : null}
 
       {selectedWorkflowPreview && (

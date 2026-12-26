@@ -5,7 +5,8 @@ import {
   ForgeInput,
   ForgeNumberInput,
   ForgeSelect,
-  ForgeTextarea
+  ForgeTextarea,
+  SegmentedControl
 } from "@forge/ui";
 import type { Project, Skill } from "@forge/sdk";
 import { useState, type ChangeEvent, type FormEvent } from "react";
@@ -15,14 +16,21 @@ import { createWorkflowSourceFromBuilder, type TemplateBuilderNode } from "./wor
 type FormProps = {
   t: ReturnType<typeof getMessages>;
   project: Project | null;
+  formId?: string;
   onSubmit: (source: string, projectId?: string) => Promise<void>;
 };
 
 export function WorkflowScope({ t, project, shared, onChange }: Pick<FormProps, "t" | "project"> & {
   shared: boolean; onChange: (shared: boolean) => void;
 }) {
-  return <div className="workflow-save-scope">
-    <label>{t.workbench.scope}
+  return <div className="forge-form-secondary workflow-save-scope">
+    <div className="forge-form-section-head">
+      <span className="forge-form-section-title">{t.workbench.scope}</span>
+      <span className="forge-form-section-tag">
+        {shared ? t.workbench.globalScope : t.workbench.projectScope}
+      </span>
+    </div>
+    <label>
       <ForgeSelect value={shared ? "global" : "project"} aria-label={t.workbench.scope}
         onChange={event => onChange(event.target.value === "global")}>
         <option disabled={!project?.workspacePath} value="project">{t.workbench.projectScope}</option>
@@ -112,7 +120,7 @@ function selectDistinctSkills(skills: Skill[], projectId?: string | null): Skill
 }
 
 export function WorkflowBuilderForm({
-  t, onSubmit, builder, skills, project
+  t, onSubmit, builder, skills, project, formId
 }: FormProps & {
   builder: ReturnType<typeof useWorkflowBuilder>;
   skills: Skill[];
@@ -131,20 +139,22 @@ export function WorkflowBuilderForm({
   }
 
   return (
-    <ForgeForm className="stack-form" onSubmit={handleCreateWorkflowFromBuilder}>
-      {scope}
-      <label>
-        {t.templatePage.builderNameLabel}
-        <ForgeInput
-          minLength={1}
-          onChange={(event) => setBuilderWorkflowName(event.target.value)}
-          required
-          value={builderWorkflowName}
-        />
-        <span className="form-helper template-builder-helper">
-          {t.templatePage.builderNameHelp}
-        </span>
-      </label>
+    <ForgeForm id={formId} className="forge-dialog-form" onSubmit={handleCreateWorkflowFromBuilder}>
+      <div className="forge-form-primary">
+        <label className="forge-form-primary-field">
+          {t.templatePage.builderNameLabel}
+          <ForgeInput
+            autoFocus
+            minLength={1}
+            onChange={(event) => setBuilderWorkflowName(event.target.value)}
+            required
+            value={builderWorkflowName}
+          />
+          <span className="form-helper template-builder-helper">
+            {t.templatePage.builderNameHelp}
+          </span>
+        </label>
+      </div>
       <div className="template-builder-panel">
         <div className="section-heading-with-action">
           <div>
@@ -258,12 +268,15 @@ export function WorkflowBuilderForm({
           ))}
         </div>
       </div>
-      <ForgeButton variant="ember" type="submit">{t.templatePage.createWorkflow}</ForgeButton>
+      {scope}
+      {!formId ? (
+        <ForgeButton variant="ember" type="submit">{t.templatePage.createWorkflow}</ForgeButton>
+      ) : null}
     </ForgeForm>
   );
 }
 
-export function WorkflowImportForm({ t, onSubmit, project, initialSource }: FormProps & { initialSource: string }) {
+export function WorkflowImportForm({ t, onSubmit, project, initialSource, formId }: FormProps & { initialSource: string }) {
   const { scope, projectId } = useWorkflowScope(t, project);
   const [workflowSource, setWorkflowSource] = useState(initialSource);
   const [workflowImportMode, setWorkflowImportMode] =
@@ -286,56 +299,48 @@ export function WorkflowImportForm({ t, onSubmit, project, initialSource }: Form
   }
 
   return (
-    <ForgeForm className="stack-form" onSubmit={handleImportWorkflow}>
-      {scope}
-        <div
-          className="template-import-modes template-import-modes-compact"
+    <ForgeForm id={formId} className="forge-dialog-form" onSubmit={handleImportWorkflow}>
+      <div className="forge-form-primary">
+        <SegmentedControl<"source" | "file">
           aria-label={t.templatePage.importModeLabel}
-        >
-          <ForgeButton
-            aria-pressed={workflowImportMode === "source"}
-            variant="secondary"
-            onClick={() => setWorkflowImportMode("source")}
-            type="button"
-          >
-            {t.templatePage.importModeSource}
-          </ForgeButton>
-          <ForgeButton
-            aria-pressed={workflowImportMode === "file"}
-            variant="secondary"
-            onClick={() => setWorkflowImportMode("file")}
-            type="button"
-          >
-            {t.templatePage.importModeFile}
-          </ForgeButton>
-        </div>
-      <label>
-        {workflowImportMode === "file"
-          ? t.templatePage.fileSourceLabel
-          : t.setup.workflowSourceLabel}
-        {workflowImportMode === "file" ? (
-          <ForgeFileInput
-            accept=".wf,.yaml,.yml,text/yaml,text/plain"
-            data-testid="workflow-file-input"
-            onChange={handleWorkflowFileUpload}
-          />
-        ) : null}
-        <ForgeTextarea
-          className="workflow-source-editor"
-          data-testid="workflow-source-textarea"
-          onChange={(event) => {
-            setWorkflowImportMode("source");
-            setWorkflowSource(event.target.value);
-          }}
-          required={workflowImportMode !== "file"}
-          spellCheck={false}
-          value={workflowSource}
+          value={workflowImportMode}
+          onChange={setWorkflowImportMode}
+          options={[
+            { value: "source", label: t.templatePage.importModeSource },
+            { value: "file", label: t.templatePage.importModeFile }
+          ]}
         />
-      </label>
-      {workflowImportMode === "file" ? (
-        <p className="form-helper">{t.templatePage.fileSourceHelp}</p>
+        <label className="forge-form-primary-field">
+          {workflowImportMode === "file"
+            ? t.templatePage.fileSourceLabel
+            : t.setup.workflowSourceLabel}
+          {workflowImportMode === "file" ? (
+            <ForgeFileInput
+              accept=".wf,.yaml,.yml,text/yaml,text/plain"
+              data-testid="workflow-file-input"
+              onChange={handleWorkflowFileUpload}
+            />
+          ) : null}
+          <ForgeTextarea
+            className="workflow-source-editor"
+            data-testid="workflow-source-textarea"
+            onChange={(event) => {
+              setWorkflowImportMode("source");
+              setWorkflowSource(event.target.value);
+            }}
+            required={workflowImportMode !== "file"}
+            spellCheck={false}
+            value={workflowSource}
+          />
+        </label>
+        {workflowImportMode === "file" ? (
+          <p className="forge-form-primary-help">{t.templatePage.fileSourceHelp}</p>
+        ) : null}
+      </div>
+      {scope}
+      {!formId ? (
+        <ForgeButton variant="ember" type="submit">{t.setup.importWorkflowTemplate}</ForgeButton>
       ) : null}
-      <ForgeButton variant="ember" type="submit">{t.setup.importWorkflowTemplate}</ForgeButton>
     </ForgeForm>
   );
 }

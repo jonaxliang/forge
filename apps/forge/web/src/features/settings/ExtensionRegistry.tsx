@@ -271,7 +271,7 @@ export function ExtensionRegistry({
         </ForgeDialog>
       )}
       {extensionDialog && (
-        <ForgeDialog open size="lg" className="skill-upload-modal"
+        <ForgeDialog open size="md" className="skill-upload-modal"
           eyebrow={
             extensionDialog.kind === "mcp"
               ? t.settings.extensionTabMcp
@@ -287,47 +287,77 @@ export function ExtensionRegistry({
           description={t.settings.extensionDialogDescription}
           closeLabel={t.workbench.close}
           onClose={closeExtensionDialog}
+          footer={<>
+            <ForgeButton disabled={busy} onClick={closeExtensionDialog} type="button">
+              {t.workspace.cancelRequirementAction}
+            </ForgeButton>
+            <ForgeButton
+              variant="ember"
+              disabled={
+                busy ||
+                !selectedProjectId ||
+                !extensionName.trim() ||
+                !extensionUrl.trim()
+              }
+              form="extension-registration-form"
+              type="submit"
+            >
+              {busy ? t.status.savingExtension : t.settings.saveExtension}
+            </ForgeButton>
+          </>}
         >
           <ForgeForm
-            className="settings-subsection settings-capability-panel skill-upload-panel extension-registration-panel"
+            id="extension-registration-form"
+            className="forge-dialog-form extension-registration-panel"
             onSubmit={handleSaveExtension}
           >
-            <label className="settings-field">
-              <span>{t.settings.extensionNameLabel}</span>
-              <ForgeInput
-                disabled={busy}
-                maxLength={120}
-                onChange={(event) => setExtensionName(event.target.value)}
-                required
-                type="text"
-                value={extensionName}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t.settings.extensionUrlLabel}</span>
-              <ForgeInput
-                disabled={busy}
-                maxLength={2048}
-                onChange={(event) => setExtensionUrl(event.target.value)}
-                placeholder={t.settings.extensionUrlPlaceholder}
-                required
-                type="url"
-                value={extensionUrl}
-              />
-            </label>
-            <p className="form-helper">{t.settings.extensionUrlHelp}</p>
-            <label className="settings-field">
-              <span>{t.settings.extensionDescriptionLabel}</span>
-              <ForgeTextarea
-                disabled={busy}
-                maxLength={2000}
-                onChange={(event) =>
-                  setExtensionDescription(event.target.value)
-                }
-                rows={3}
-                value={extensionDescription}
-              />
-            </label>
+            <div className="forge-form-primary">
+              <label className="forge-form-primary-field settings-field">
+                <span>{t.settings.extensionNameLabel}</span>
+                <ForgeInput
+                  autoFocus
+                  disabled={busy}
+                  maxLength={120}
+                  onChange={(event) => setExtensionName(event.target.value)}
+                  required
+                  type="text"
+                  value={extensionName}
+                />
+              </label>
+              <label className="forge-form-primary-field settings-field">
+                <span>{t.settings.extensionUrlLabel}</span>
+                <ForgeInput
+                  disabled={busy}
+                  maxLength={2048}
+                  onChange={(event) => setExtensionUrl(event.target.value)}
+                  placeholder={t.settings.extensionUrlPlaceholder}
+                  required
+                  type="url"
+                  value={extensionUrl}
+                />
+                <span className="forge-form-primary-help">{t.settings.extensionUrlHelp}</span>
+              </label>
+            </div>
+            <div className="forge-form-secondary">
+              <div className="forge-form-section-head">
+                <span className="forge-form-section-title">{t.settings.extensionDescriptionLabel}</span>
+                <span className="forge-form-section-tag">
+                  {t.locale === "zh" ? "可选" : "Optional"}
+                </span>
+              </div>
+              <label className="settings-field">
+                <ForgeTextarea
+                  aria-label={t.settings.extensionDescriptionLabel}
+                  disabled={busy}
+                  maxLength={2000}
+                  onChange={(event) =>
+                    setExtensionDescription(event.target.value)
+                  }
+                  rows={3}
+                  value={extensionDescription}
+                />
+              </label>
+            </div>
             {settingsStatus.kind === "error" ? (
               <StatusMascotMessage
                 className="skill-upload-status"
@@ -335,23 +365,6 @@ export function ExtensionRegistry({
                 t={t}
               />
             ) : null}
-            <div className="settings-actions settings-actions-end">
-              <ForgeButton disabled={busy} onClick={closeExtensionDialog} type="button">
-                {t.workspace.cancelRequirementAction}
-              </ForgeButton>
-              <ForgeButton
-                variant="ember"
-                disabled={
-                  busy ||
-                  !selectedProjectId ||
-                  !extensionName.trim() ||
-                  !extensionUrl.trim()
-                }
-                type="submit"
-              >
-                {busy ? t.status.savingExtension : t.settings.saveExtension}
-              </ForgeButton>
-            </div>
           </ForgeForm>
         </ForgeDialog>
       )}

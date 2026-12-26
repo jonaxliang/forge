@@ -475,11 +475,12 @@ export function ProjectIntegrationsPanel({
               {" "}<a href="/workflow-templates">{isZh ? "管理工作流模板" : "Manage templates"}</a>
             </ForgeAlert>
           ) : (
-            <ForgeForm id="editor-incoming-form" className="integration-create-form" onSubmit={handleCreateTrigger}>
-              <div className="settings-grid">
-                <label>
+            <ForgeForm id="editor-incoming-form" className="forge-dialog-form integration-create-form" onSubmit={handleCreateTrigger}>
+              <div className="forge-form-primary">
+                <label className="forge-form-primary-field">
                   {isZh ? "规则名称" : "Rule name"}
                   <ForgeInput
+                    autoFocus
                     onChange={(event) => setTriggerName(event.target.value)}
                     placeholder={isZh ? "例如：GitHub Issue 自动修复" : "e.g. GitHub Issue Auto-Fix"}
                     required
@@ -487,74 +488,96 @@ export function ProjectIntegrationsPanel({
                     value={triggerName}
                   />
                 </label>
-                <label>
-                  {isZh ? "需求来源" : "Source"}
-                  <ForgeSelect
-                    onChange={(event) =>
-                      setTriggerKind(event.target.value as TriggerKind)
-                    }
-                    value={triggerKind}
-                  >
-                    {Object.entries(sourceNames).map(([id, name]) => (
-                      <option value={id} key={id}>{name}</option>
-                    ))}
-                  </ForgeSelect>
-                </label>
-                <label>
-                  {isZh ? "绑定工作流模板" : "Workflow template"}
-                  <ForgeSelect
-                    onChange={(event) => setTriggerWorkflowFileId(event.target.value)}
-                    value={triggerWorkflowFileId}
-                  >
-                    {workflowFiles.map((wf) => (
-                      <option key={wf.id} value={wf.id}>
-                        {wf.name}
-                      </option>
-                    ))}
-                  </ForgeSelect>
-                </label>
                 {triggerKind === "cron" ? (
-                  <label>
-                    {isZh ? "Cron 表达式（5 段，服务器时间）" : "Cron expression (5 fields, server time)"}
-                    <ForgeInput
-                      onChange={(event) => setTriggerCron(event.target.value)}
-                      placeholder="0 9 * * 1-5"
-                      required
-                      type="text"
-                      value={triggerCron}
-                    />
+                  <label className="forge-form-primary-field">
+                    {isZh ? "每次创建的需求内容" : "Requirement instructions for each scheduled run"}
+                    <ForgeTextarea rows={3} required value={instructions}
+                      placeholder={isZh ? "例如，检查本周合并的改动并整理发布说明" : "Review this week’s merged changes and draft release notes"}
+                      onChange={event => setInstructions(event.target.value)} />
                   </label>
                 ) : null}
               </div>
-              {triggerKind === "cron" ? (
-                <label>
-                  {isZh ? "每次创建的需求内容" : "Requirement instructions for each scheduled run"}
-                  <ForgeTextarea rows={3} required value={instructions}
-                    placeholder={isZh ? "例如，检查本周合并的改动并整理发布说明" : "Review this week’s merged changes and draft release notes"}
-                    onChange={event => setInstructions(event.target.value)} />
+
+              <div className="forge-form-secondary">
+                <div className="forge-form-section-head">
+                  <span className="forge-form-section-title">
+                    {isZh ? "触发来源与工作流" : "Source & workflow"}
+                  </span>
+                </div>
+                <div className="forge-form-grid">
+                  <label>
+                    {isZh ? "需求来源" : "Source"}
+                    <ForgeSelect
+                      onChange={(event) =>
+                        setTriggerKind(event.target.value as TriggerKind)
+                      }
+                      value={triggerKind}
+                    >
+                      {Object.entries(sourceNames).map(([id, name]) => (
+                        <option value={id} key={id}>{name}</option>
+                      ))}
+                    </ForgeSelect>
+                  </label>
+                  <label>
+                    {isZh ? "绑定工作流模板" : "Workflow template"}
+                    <ForgeSelect
+                      onChange={(event) => setTriggerWorkflowFileId(event.target.value)}
+                      value={triggerWorkflowFileId}
+                    >
+                      {workflowFiles.map((wf) => (
+                        <option key={wf.id} value={wf.id}>
+                          {wf.name}
+                        </option>
+                      ))}
+                    </ForgeSelect>
+                  </label>
+                  {triggerKind === "cron" ? (
+                    <label>
+                      {isZh ? "Cron 表达式（5 段，服务器时间）" : "Cron expression (5 fields, server time)"}
+                      <ForgeInput
+                        onChange={(event) => setTriggerCron(event.target.value)}
+                        placeholder="0 9 * * 1-5"
+                        required
+                        type="text"
+                        value={triggerCron}
+                      />
+                    </label>
+                  ) : null}
+                </div>
+                {triggerKind !== "cron" ? (
+                  <p className="form-helper">
+                    {isZh ? "保存后，将生成的回调地址和密钥配置到事件来源。每次收到有效请求都会创建一条需求。"
+                      : "After saving, configure the source with the callback URL and secret. Each valid request creates a Requirement."}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="forge-form-secondary">
+                <div className="forge-form-section-head">
+                  <span className="forge-form-section-title">
+                    {isZh ? "触发后动作" : "After creation"}
+                  </span>
+                  <span className="forge-form-section-tag">
+                    {triggerAutoLoop ? (isZh ? "自动执行" : "Auto-run") : (isZh ? "仅创建需求" : "Create only")}
+                  </span>
+                </div>
+                <label className="loop-checkbox-row">
+                  <ForgeCheckbox
+                    checked={triggerAutoLoop}
+                    onChange={(event) => setTriggerAutoLoop(event.target.checked)}
+                  />
+                  <span>
+                    {isZh
+                      ? "创建后自动拆解需求并启动任务执行"
+                      : "Automatically decompose the Requirement and start executing Tasks"}
+                  </span>
                 </label>
-              ) : (
                 <p className="form-helper">
-                  {isZh ? "保存后，将生成的回调地址和密钥配置到事件来源。每次收到有效请求都会创建一条需求。"
-                    : "After saving, configure the source with the callback URL and secret. Each valid request creates a Requirement."}
+                  {triggerAutoLoop
+                    ? (isZh ? "仅接入可信来源。触发后可能调用模型、运行本机命令并修改文件。" : "Use trusted sources only. This may call models, run local commands and change files.")
+                    : (isZh ? "只创建需求。你可以在工作流模式的「需求」页查看并手动启动。" : "Only create a Requirement. Start it manually under Requirements in Workflow Mode.")}
                 </p>
-              )}
-              <label className="loop-checkbox-row">
-                <ForgeCheckbox
-                  checked={triggerAutoLoop}
-                  onChange={(event) => setTriggerAutoLoop(event.target.checked)}
-                />
-                <span>
-                  {isZh
-                    ? "创建后自动拆解需求并启动任务执行"
-                    : "Automatically decompose the Requirement and start executing Tasks"}
-                </span>
-              </label>
-              <p className="form-helper">
-                {triggerAutoLoop
-                  ? (isZh ? "仅接入可信来源。触发后可能调用模型、运行本机命令并修改文件。" : "Use trusted sources only. This may call models, run local commands and change files.")
-                  : (isZh ? "只创建需求。你可以在工作流模式的「需求」页查看并手动启动。" : "Only create a Requirement. Start it manually under Requirements in Workflow Mode.")}
-              </p>
+              </div>
             </ForgeForm>
           )}
         </>)}
@@ -598,11 +621,12 @@ export function ProjectIntegrationsPanel({
           isZh ? "添加规则" : "Add rule")}
         {renderEditor("outgoing", isZh ? "添加规则" : "Add rule", isZh ? "保存规则" : "Save rule",
           !publisherName.trim() || !publisherEvents.length || (publisherKind === "github-pr" && !project.workspacePath), <>
-          <ForgeForm id="editor-outgoing-form" className="integration-create-form" onSubmit={handleCreatePublisher}>
-            <div className="settings-grid">
-              <label>
+          <ForgeForm id="editor-outgoing-form" className="forge-dialog-form integration-create-form" onSubmit={handleCreatePublisher}>
+            <div className="forge-form-primary">
+              <label className="forge-form-primary-field">
                 {isZh ? "规则名称" : "Rule name"}
                 <ForgeInput
+                  autoFocus
                   onChange={(event) => setPublisherName(event.target.value)}
                   placeholder={isZh ? "例如：研发群飞书通知" : "e.g. Team Feishu Alerts"}
                   required
@@ -610,44 +634,8 @@ export function ProjectIntegrationsPanel({
                   value={publisherName}
                 />
               </label>
-              <label>
-                {isZh ? "执行动作" : "Action"}
-                <ForgeSelect
-                  onChange={event => {
-                    const kind = event.target.value as PublisherKind;
-                    setPublisherKind(kind);
-                    if (kind === "github-pr") setPublisherEvents(["task.accepted"]);
-                  }}
-                  value={publisherKind}
-                >
-                  {Object.entries(destinations).map(([id, name]) => (
-                    <option value={id} key={id}>{name}</option>
-                  ))}
-                </ForgeSelect>
-              </label>
-              {publisherKind === "github-pr" ? (
-                <>
-                  <label>
-                    {isZh ? "目标分支（baseBranch）" : "Base branch"}
-                    <ForgeInput
-                      onChange={(event) => setPublisherBaseBranch(event.target.value)}
-                      placeholder="main"
-                      type="text"
-                      value={publisherBaseBranch}
-                    />
-                  </label>
-                  <label>
-                    {isZh ? "GitHub 仓库（可选 owner/repo）" : "GitHub repo (optional)"}
-                    <ForgeInput
-                      onChange={(event) => setPublisherGithubRepo(event.target.value)}
-                      placeholder="owner/repo"
-                      type="text"
-                      value={publisherGithubRepo}
-                    />
-                  </label>
-                </>
-              ) : (
-                <label>
+              {publisherKind !== "github-pr" ? (
+                <label className="forge-form-primary-field">
                   Webhook URL
                   <ForgeInput
                     onChange={(event) => setPublisherWebhookUrl(event.target.value)}
@@ -656,24 +644,75 @@ export function ProjectIntegrationsPanel({
                     type="url"
                     value={publisherWebhookUrl}
                   />
+                  <span className="forge-form-primary-help">
+                    {isZh ? "通知可能包含任务输出或错误详情。请确认接收方有权查看项目内容。"
+                      : "Notifications may include task output or error details. Choose a destination authorized to receive project data."}
+                  </span>
                 </label>
-              )}
+              ) : null}
             </div>
 
-            {publisherKind === "github-pr" ? (
-              <ForgeAlert tone="warning">
-                {project.workspacePath ? prWarning : (isZh ? "请先在下方「执行环境」保存 Git 仓库目录。" : "Save a Git workspace under Execution environment below first.")}
-              </ForgeAlert>
-            ) : (
-              <p className="form-helper">
-                {isZh ? "通知可能包含任务输出或错误详情。请确认接收方有权查看项目内容。"
-                  : "Notifications may include task output or error details. Choose a destination authorized to receive project data."}
-              </p>
-            )}
-            <div className="publisher-events-picker">
-              <span className="studio-label">
-                {isZh ? "发生以下任一事件时" : "When any of these events occur"}
-              </span>
+            <div className="forge-form-secondary">
+              <div className="forge-form-section-head">
+                <span className="forge-form-section-title">
+                  {isZh ? "动作与目标" : "Action & target"}
+                </span>
+              </div>
+              <div className="forge-form-grid">
+                <label>
+                  {isZh ? "执行动作" : "Action"}
+                  <ForgeSelect
+                    onChange={event => {
+                      const kind = event.target.value as PublisherKind;
+                      setPublisherKind(kind);
+                      if (kind === "github-pr") setPublisherEvents(["task.accepted"]);
+                    }}
+                    value={publisherKind}
+                  >
+                    {Object.entries(destinations).map(([id, name]) => (
+                      <option value={id} key={id}>{name}</option>
+                    ))}
+                  </ForgeSelect>
+                </label>
+                {publisherKind === "github-pr" ? (
+                  <>
+                    <label>
+                      {isZh ? "目标分支（baseBranch）" : "Base branch"}
+                      <ForgeInput
+                        onChange={(event) => setPublisherBaseBranch(event.target.value)}
+                        placeholder="main"
+                        type="text"
+                        value={publisherBaseBranch}
+                      />
+                    </label>
+                    <label>
+                      {isZh ? "GitHub 仓库（可选 owner/repo）" : "GitHub repo (optional)"}
+                      <ForgeInput
+                        onChange={(event) => setPublisherGithubRepo(event.target.value)}
+                        placeholder="owner/repo"
+                        type="text"
+                        value={publisherGithubRepo}
+                      />
+                    </label>
+                  </>
+                ) : null}
+              </div>
+              {publisherKind === "github-pr" ? (
+                <ForgeAlert tone="warning">
+                  {project.workspacePath ? prWarning : (isZh ? "请先在下方「执行环境」保存 Git 仓库目录。" : "Save a Git workspace under Execution environment below first.")}
+                </ForgeAlert>
+              ) : null}
+            </div>
+
+            <div className="forge-form-secondary publisher-events-picker">
+              <div className="forge-form-section-head">
+                <span className="forge-form-section-title">
+                  {isZh ? "发生以下任一事件时" : "When any of these events occur"}
+                </span>
+                <span className="forge-form-section-tag">
+                  {isZh ? `已选 ${publisherEvents.length} 项` : `${publisherEvents.length} selected`}
+                </span>
+              </div>
               <div className="publisher-events-grid">
                 {(Object.keys(eventNames) as PublisherEvent[]).filter(ev => publisherKind !== "github-pr" || ev === "task.accepted").map((ev) => (
                   <label className="loop-checkbox-row" key={ev}>
@@ -732,17 +771,25 @@ export function ProjectIntegrationsPanel({
         {renderEditor("workspace", isZh ? "执行环境" : "Execution environment", isZh ? "保存工作区设置" : "Save Workspace",
           false, <>
           <p className="form-helper">{isZh ? "是否自动执行由每条来源规则单独决定。" : "Each source controls whether its Requirements run automatically."}</p>
-          <ForgeForm id="editor-workspace-form" onSubmit={handleSaveProjectWorkspace}>
-            <div className="settings-grid">
-              <label>
+          <ForgeForm id="editor-workspace-form" className="forge-dialog-form" onSubmit={handleSaveProjectWorkspace}>
+            <div className="forge-form-primary">
+              <label className="forge-form-primary-field">
                 {isZh ? "本机 Git 仓库目录" : "Project workspace directory"}
                 <ForgeInput
+                  autoFocus
                   onChange={(event) => setWorkspacePath(event.target.value)}
                   placeholder="/Users/you/workspace/my-repo"
                   type="text"
                   value={workspacePath}
                 />
               </label>
+            </div>
+            <div className="forge-form-secondary">
+              <div className="forge-form-section-head">
+                <span className="forge-form-section-title">
+                  {isZh ? "执行策略" : "Execution strategy"}
+                </span>
+              </div>
               <label>
                 {isZh ? "项目默认执行方式" : "Default autonomy mode"}
                 <ForgeSelect

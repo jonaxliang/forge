@@ -163,101 +163,111 @@ export function LocalCliFields({
             lastTest.passed ? (isZh ? "成功" : "Passed") : (isZh ? "失败" : "Failed")].join(" · ")
           : isZh ? "本次尚未测试此配置" : "Not tested in this session"}</span>
       </div>}
-      <div className="settings-grid">
-        <label>
-          {isZh ? "权限模式" : "Permission mode"}
-          <ForgeSelect
-            disabled={busy || selected?.supportsAutoApprove === false}
-            onChange={(event) =>
-              setEditorDraft((current) =>
-                current
-                  ? {
-                      ...current,
-                      localCliPermissionMode: event.target
-                        .value as LocalCliPermissionMode
-                    }
-                  : current
-              )
-            }
-            value={selected?.supportsAutoApprove === false ? "default" : editorDraft.localCliPermissionMode}
-          >
-            <option value="auto-approve">
-              {isZh
-                ? "全自动免确认（适合无人值守）"
-                : "Auto-approve (unattended)"}
-            </option>
-            <option value="default">
-              {isZh ? "遵循 CLI 默认安全策略" : "CLI default permissions"}
-            </option>
-          </ForgeSelect>
-        </label>
-        <label>
-          {isZh ? "可选模型覆盖" : "Optional model override"}
-          <ForgeInput
-            disabled={busy || selected?.supportsModelFlag === false}
-            onChange={(event) =>
-              setEditorDraft((current) =>
-                current
-                  ? { ...current, localCliModel: event.target.value }
-                  : current
-              )
-            }
-            placeholder={
-              isZh
-                ? "留空则使用 CLI 默认模型"
-                : "Leave empty for CLI default"
-            }
-            type="text"
-            value={editorDraft.localCliModel}
-          />
-        </label>
-        <label>
-          {editorDraft.localCliPreset === "custom"
-            ? isZh
-              ? "自定义命令模板（支持 {prompt} 或 stdin）"
-              : "Custom command template ({prompt} or stdin)"
-            : isZh
-              ? "可执行文件路径覆盖（可选）"
-              : "Binary path override (optional)"}
-          <ForgeInput
-            disabled={busy}
-            onChange={(event) =>
-              setEditorDraft((current) =>
-                current
-                  ? {
-                      ...current,
-                      localCliCommandOverride: event.target.value
-                    }
-                  : current
-              )
-            }
-            placeholder={
-              editorDraft.localCliPreset === "custom"
-                ? 'my-cli run --prompt "{prompt}"'
-                : isZh
-                  ? "留空则使用自动检测路径"
-                  : "Leave empty for auto-detected path"
-            }
-            type="text"
-            value={editorDraft.localCliCommandOverride}
-          />
-        </label>
-        <label>
-          {isZh ? "附加参数（可选）" : "Extra CLI args (optional)"}
-          <ForgeInput
-            disabled={busy}
-            onChange={(event) =>
-              setEditorDraft((current) =>
-                current
-                  ? { ...current, localCliExtraArgs: event.target.value }
-                  : current
-              )
-            }
-            placeholder="--effort high"
-            type="text"
-            value={editorDraft.localCliExtraArgs}
-          />
-        </label>
+      <div className="forge-form-secondary">
+        <div className="forge-form-section-head">
+          <span className="forge-form-section-title">
+            {isZh ? "执行权限与覆盖项" : "Execution & overrides"}
+          </span>
+          <span className="forge-form-section-tag">
+            {isZh ? "可选" : "Optional"}
+          </span>
+        </div>
+        <div className="forge-form-grid">
+          <label>
+            {isZh ? "权限模式" : "Permission mode"}
+            <ForgeSelect
+              disabled={busy || selected?.supportsAutoApprove === false}
+              onChange={(event) =>
+                setEditorDraft((current) =>
+                  current
+                    ? {
+                        ...current,
+                        localCliPermissionMode: event.target
+                          .value as LocalCliPermissionMode
+                      }
+                    : current
+                )
+              }
+              value={selected?.supportsAutoApprove === false ? "default" : editorDraft.localCliPermissionMode}
+            >
+              <option value="auto-approve">
+                {isZh
+                  ? "全自动免确认（适合无人值守）"
+                  : "Auto-approve (unattended)"}
+              </option>
+              <option value="default">
+                {isZh ? "遵循 CLI 默认安全策略" : "CLI default permissions"}
+              </option>
+            </ForgeSelect>
+          </label>
+          <label>
+            {isZh ? "可选模型覆盖" : "Optional model override"}
+            <ForgeInput
+              disabled={busy || selected?.supportsModelFlag === false}
+              onChange={(event) =>
+                setEditorDraft((current) =>
+                  current
+                    ? { ...current, localCliModel: event.target.value }
+                    : current
+                )
+              }
+              placeholder={
+                isZh
+                  ? "留空则使用 CLI 默认模型"
+                  : "Leave empty for CLI default"
+              }
+              type="text"
+              value={editorDraft.localCliModel}
+            />
+          </label>
+          <label>
+            {editorDraft.localCliPreset === "custom"
+              ? isZh
+                ? "自定义命令模板（支持 {prompt} 或 stdin）"
+                : "Custom command template ({prompt} or stdin)"
+              : isZh
+                ? "可执行文件路径覆盖（可选）"
+                : "Binary path override (optional)"}
+            <ForgeInput
+              disabled={busy}
+              onChange={(event) =>
+                setEditorDraft((current) =>
+                  current
+                    ? {
+                        ...current,
+                        localCliCommandOverride: event.target.value
+                      }
+                    : current
+                )
+              }
+              placeholder={
+                editorDraft.localCliPreset === "custom"
+                  ? 'my-cli run --prompt "{prompt}"'
+                  : isZh
+                    ? "留空则使用自动检测路径"
+                    : "Leave empty for auto-detected path"
+              }
+              type="text"
+              value={editorDraft.localCliCommandOverride}
+            />
+          </label>
+          <label>
+            {isZh ? "附加参数（可选）" : "Extra CLI args (optional)"}
+            <ForgeInput
+              disabled={busy}
+              onChange={(event) =>
+                setEditorDraft((current) =>
+                  current
+                    ? { ...current, localCliExtraArgs: event.target.value }
+                    : current
+                )
+              }
+              placeholder="--effort high"
+              type="text"
+              value={editorDraft.localCliExtraArgs}
+            />
+          </label>
+        </div>
       </div>
     </div>
   );

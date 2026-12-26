@@ -31,6 +31,7 @@ export type ForgeDialogProps = {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
+  titleId?: string;
   eyebrow?: ReactNode;
   description?: ReactNode;
   closeLabel?: string;
@@ -38,6 +39,8 @@ export type ForgeDialogProps = {
   footer?: ReactNode;
   children: ReactNode;
   className?: string;
+  backdropClassName?: string;
+  backdropTestId?: string;
   "data-testid"?: string;
 };
 
@@ -45,6 +48,7 @@ export function ForgeDialog({
   open,
   onClose,
   title,
+  titleId: customTitleId,
   eyebrow,
   description,
   closeLabel = "Close",
@@ -52,9 +56,12 @@ export function ForgeDialog({
   footer,
   children,
   className = "",
+  backdropClassName = "",
+  backdropTestId,
   "data-testid": dataTestId
 }: ForgeDialogProps) {
-  const titleId = useId();
+  const generatedTitleId = useId();
+  const titleId = customTitleId ?? generatedTitleId;
   const descId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -105,8 +112,9 @@ export function ForgeDialog({
 
   return (
     <div
-      className="forge-dialog-backdrop"
+      className={`forge-dialog-backdrop${backdropClassName ? ` ${backdropClassName}` : ""}`}
       data-motion-scope="modal-backdrop"
+      data-testid={backdropTestId}
       onMouseDown={handleBackdropMouseDown}
     >
       <div

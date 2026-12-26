@@ -108,62 +108,81 @@ export function Automations({ project, locale, models, templates, version }: Pro
       </ForgeButton>}>
       <div className="automation-content" aria-busy={busy}>
         {error && <ForgeAlert tone="danger">{error}</ForgeAlert>}
-        {draft ? <ForgeForm id="automation-form" className="task-settings-form" onSubmit={event => {
+        {draft ? <ForgeForm id="automation-form" className="forge-dialog-form task-settings-form" onSubmit={event => {
           event.preventDefault();
           if (save && !busy) void submit({ op: "save", id: selected || undefined, config: draft,
             authorize: draft.mode === "execute" ? project.workspacePath ?? undefined : undefined });
         }}>
-          <label>{zh ? "名称" : "Name"}
-            <ForgeInput required maxLength={120} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} />
-          </label>
-          <label>{zh ? "持续目标" : "Recurring goal"}
-            <ForgeTextarea required rows={4} maxLength={12000} value={draft.goal}
-              placeholder={zh ? "要检查什么？哪些变化值得提醒？允许采取哪些行动？" : "What should be checked, reported or acted on?"}
-              onChange={e => { authorize(false); edit({ ...draft, goal: e.target.value }); }} />
-          </label>
-          <label>{zh ? "执行间隔（分钟，至少 5 分钟）" : "Interval in minutes (minimum 5)"}
-            <ForgeInput required type="number" min={5} max={525600} value={draft.intervalMinutes || ""}
-              onChange={e => edit({ ...draft, intervalMinutes: Number(e.target.value) })} />
-          </label>
-          <small>{frequency(draft.intervalMinutes)} · {zh ? "需保持 Forge 服务运行，恢复后最多补跑一次" : "Keep Forge running. Missed runs are combined into one."}</small>
-          <label>{zh ? "执行模型" : "Executor"}
-            <ForgeSelect value={selectedModel?.id ?? ""} onChange={e => {
-              const model = models.find(m => m.id === e.target.value);
-              authorize(false); edit({ ...draft, modelConfigId: model?.modelConfigId ?? null,
-                executorType: model?.executorType, localCliPreset: model?.localCliPreset });
-            }}>
-              <option value="">{zh ? "项目默认" : "Project default"}</option>
-              {models.filter(m => m.executorType === "model-api" || Boolean(getLocalCliPreset(m.localCliPreset)?.readOnlyArgs))
-                .map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </ForgeSelect>
-          </label>
-          <small>{cli ? (zh ? "支持具备只读能力的本地 CLI，工具和联网能力取决于本机配置。" : "Supports read-only capable Local CLIs; available tools and network access depend on your local setup.")
-            : (zh ? "模型 API 仅处理文本，无法读取工作区或实时检索。" : "Model API is text-only, without workspace or live search.")}</small>
-          <label>{zh ? "决策权限" : "Permissions"}
-            <ForgeSelect value={draft.mode} onChange={e => {
-              authorize(false); edit({ ...draft, mode: e.target.value as AutomationConfig["mode"] });
-            }}>
-              <option value="report">{zh ? "只读 · 仅汇报" : "Read only · Report"}</option>
-              <option value="review">{zh ? "只读 · 提出建议，等我确认" : "Read only · Ask me to decide"}</option>
-              <option value="execute">{zh ? "授权自动执行" : "Act automatically"}</option>
-            </ForgeSelect>
-          </label>
-          {draft.mode === "execute" && <ForgeAlert tone="warning">
-            {selectedModel?.executorType !== "local-cli" || !project.workspacePath
-              ? (zh ? "请指定本地 CLI 模型并绑定项目目录。" : "Select a local CLI and bind a workspace.")
-              : <label><ForgeCheckbox checked={authorized} onChange={e => authorize(e.target.checked)} />
-                {selectedModel.localCliPreset === "claude"
-                  ? (zh ? "允许定时修改项目文件" : "Allow scheduled file edits")
-                  : (zh ? "允许定时修改项目文件并在工作区运行命令" : "Allow scheduled file edits and workspace commands")} · {project.workspacePath}</label>}
-          </ForgeAlert>}
-          <label>{zh ? "提醒策略" : "Notify me"}
-            <ForgeSelect value={draft.notify} onChange={e => edit({ ...draft, notify: e.target.value as AutomationConfig["notify"] })}>
-              <option value="changes">{zh ? "有新发现或执行失败时" : "New findings or failures"}</option>
-              <option value="always">{zh ? "每次执行后" : "After every run"}</option>
-              <option value="never">{zh ? "不提醒" : "Never"}</option>
-            </ForgeSelect>
-          </label>
-          <small>{zh ? "提醒显示在侧栏。可在设置 → 项目自动化中订阅飞书通知。" : "Sidebar alerts. Subscribe in Settings → Project automation for Feishu."}</small>
+          <div className="forge-form-primary">
+            <label className="forge-form-primary-field">{zh ? "名称" : "Name"}
+              <ForgeInput autoFocus required maxLength={120} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} />
+            </label>
+            <label className="forge-form-primary-field">{zh ? "持续目标" : "Recurring goal"}
+              <ForgeTextarea required rows={4} maxLength={12000} value={draft.goal}
+                placeholder={zh ? "要检查什么？哪些变化值得提醒？允许采取哪些行动？" : "What should be checked, reported or acted on?"}
+                onChange={e => { authorize(false); edit({ ...draft, goal: e.target.value }); }} />
+            </label>
+          </div>
+
+          <div className="forge-form-secondary">
+            <div className="forge-form-section-head">
+              <span className="forge-form-section-title">{zh ? "调度与执行" : "Schedule & executor"}</span>
+              <span className="forge-form-section-tag">{frequency(draft.intervalMinutes)}</span>
+            </div>
+            <div className="forge-form-grid">
+              <label>{zh ? "执行间隔（分钟，至少 5 分钟）" : "Interval in minutes (minimum 5)"}
+                <ForgeInput required type="number" min={5} max={525600} value={draft.intervalMinutes || ""}
+                  onChange={e => edit({ ...draft, intervalMinutes: Number(e.target.value) })} />
+              </label>
+              <label>{zh ? "执行模型" : "Executor"}
+                <ForgeSelect value={selectedModel?.id ?? ""} onChange={e => {
+                  const model = models.find(m => m.id === e.target.value);
+                  authorize(false); edit({ ...draft, modelConfigId: model?.modelConfigId ?? null,
+                    executorType: model?.executorType, localCliPreset: model?.localCliPreset });
+                }}>
+                  <option value="">{zh ? "项目默认" : "Project default"}</option>
+                  {models.filter(m => m.executorType === "model-api" || Boolean(getLocalCliPreset(m.localCliPreset)?.readOnlyArgs))
+                    .map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </ForgeSelect>
+              </label>
+            </div>
+            <small>{zh ? "需保持 Forge 服务运行，恢复后最多补跑一次。" : "Keep Forge running. Missed runs are combined into one."}{" "}
+              {cli ? (zh ? "支持具备只读能力的本地 CLI，工具和联网能力取决于本机配置。" : "Supports read-only capable Local CLIs; available tools and network access depend on your local setup.")
+                : (zh ? "模型 API 仅处理文本，无法读取工作区或实时检索。" : "Model API is text-only, without workspace or live search.")}</small>
+          </div>
+
+          <div className="forge-form-secondary">
+            <div className="forge-form-section-head">
+              <span className="forge-form-section-title">{zh ? "权限与提醒" : "Permissions & notifications"}</span>
+            </div>
+            <div className="forge-form-grid">
+              <label>{zh ? "决策权限" : "Permissions"}
+                <ForgeSelect value={draft.mode} onChange={e => {
+                  authorize(false); edit({ ...draft, mode: e.target.value as AutomationConfig["mode"] });
+                }}>
+                  <option value="report">{zh ? "只读 · 仅汇报" : "Read only · Report"}</option>
+                  <option value="review">{zh ? "只读 · 提出建议，等我确认" : "Read only · Ask me to decide"}</option>
+                  <option value="execute">{zh ? "授权自动执行" : "Act automatically"}</option>
+                </ForgeSelect>
+              </label>
+              <label>{zh ? "提醒策略" : "Notify me"}
+                <ForgeSelect value={draft.notify} onChange={e => edit({ ...draft, notify: e.target.value as AutomationConfig["notify"] })}>
+                  <option value="changes">{zh ? "有新发现或执行失败时" : "New findings or failures"}</option>
+                  <option value="always">{zh ? "每次执行后" : "After every run"}</option>
+                  <option value="never">{zh ? "不提醒" : "Never"}</option>
+                </ForgeSelect>
+              </label>
+            </div>
+            {draft.mode === "execute" && <ForgeAlert tone="warning">
+              {selectedModel?.executorType !== "local-cli" || !project.workspacePath
+                ? (zh ? "请指定本地 CLI 模型并绑定项目目录。" : "Select a local CLI and bind a workspace.")
+                : <label><ForgeCheckbox checked={authorized} onChange={e => authorize(e.target.checked)} />
+                  {selectedModel.localCliPreset === "claude"
+                    ? (zh ? "允许定时修改项目文件" : "Allow scheduled file edits")
+                    : (zh ? "允许定时修改项目文件并在工作区运行命令" : "Allow scheduled file edits and workspace commands")} · {project.workspacePath}</label>}
+            </ForgeAlert>}
+            <small>{zh ? "提醒显示在侧栏。可在设置 → 项目自动化中订阅飞书通知。" : "Sidebar alerts. Subscribe in Settings → Project automation for Feishu."}</small>
+          </div>
         </ForgeForm> : !current ? <>
           {loaded && !items.length && <p>{zh ? "暂无自动化任务。创建后可随时试运行或暂停。" : "No automations yet. Create one to run it now or on a schedule."}</p>}
           {items.map(item => <div className="automation-card" key={item.id}>

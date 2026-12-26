@@ -35,29 +35,19 @@
 }
 
 .project-create-submodal-backdrop {
-  z-index: 45;
-}
-
-.project-create-dialog {
-  width: min(560px, 100%);
-}
-
-.project-create-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  z-index: 80;
 }
 
 .project-create-workspace-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .project-create-workspace-field > label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--forge-ink-secondary);
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--forge-ink-muted);
 }
 
 .project-create-workspace-field .project-manager-workspace-edit-row input {
@@ -68,14 +58,6 @@
 .project-create-workspace-field .project-manager-workspace-edit-row button {
   flex-shrink: 0;
   white-space: nowrap;
-}
-
-.project-create-dialog-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 4px;
 }
 
 .project-manager-title-row {

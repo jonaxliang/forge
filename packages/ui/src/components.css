@@ -1485,6 +1485,265 @@ section.forge-receipt.task-review {
   background: rgba(0, 0, 0, 0.22);
 }
 
+.forge-dialog__footer-split {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.forge-dialog__footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+/* --- Dialog Form Visual Hierarchy (Primary / Secondary / Footnote) --- */
+
+.forge-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.forge-form-primary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.forge-form-primary > label,
+.forge-form-primary .forge-form-primary-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  color: var(--forge-ink-primary, #f5f5f7);
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.forge-form-primary input.forge-input {
+  min-height: 42px;
+  padding-inline: 13px;
+  font-size: 14.5px;
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(12, 13, 18, 0.78);
+}
+
+.forge-form-primary textarea.forge-textarea {
+  min-height: 112px;
+  padding: 11px 13px;
+  font-size: 14px;
+  line-height: 1.55;
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(12, 13, 18, 0.78);
+}
+
+.forge-form-primary-help {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.45;
+  color: var(--forge-ink-muted, #aeaeb6);
+}
+
+.forge-form-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--forge-border-subtle, rgba(255, 255, 255, 0.09));
+  border-radius: var(--forge-radius-card, 12px);
+  background: rgba(10, 11, 16, 0.52);
+}
+
+.forge-form-secondary--context {
+  border-left: 2.5px solid var(--forge-accent-border, rgba(255, 107, 26, 0.45));
+  background: rgba(255, 107, 26, 0.045);
+}
+
+.forge-form-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.forge-form-section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--forge-ink-secondary, #d1d1d6);
+}
+
+.forge-form-section-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--forge-ink-subtle, #8e94a8);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.forge-form-secondary label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--forge-ink-muted, #aeaeb6);
+}
+
+.forge-form-secondary label:has(> input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--forge-ink-secondary, #d1d1d6);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.forge-form-secondary .forge-form-helper,
+.forge-form-secondary .form-helper,
+.forge-form-secondary small {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--forge-ink-subtle, #8e94a8);
+}
+
+.forge-form-primary > .forge-segmented,
+.forge-form-secondary > .forge-segmented {
+  align-self: flex-start;
+}
+
+.forge-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.forge-form-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.forge-form-row-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--forge-border-subtle, rgba(255, 255, 255, 0.09));
+  border-radius: var(--forge-radius-card, 12px);
+  background: rgba(10, 11, 16, 0.52);
+  overflow: hidden;
+}
+
+.forge-form-row-item {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.85fr) minmax(0, 1.35fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  min-width: 0;
+}
+
+.forge-form-row-item + .forge-form-row-item {
+  border-top: 1px solid var(--forge-border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.forge-form-row-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.forge-form-row-label strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--forge-ink-primary, #f5f5f7);
+  overflow-wrap: anywhere;
+}
+
+.forge-form-row-label span {
+  font-size: 11px;
+  color: var(--forge-ink-subtle, #8e94a8);
+}
+
+.forge-form-summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border: 1px solid var(--forge-border-subtle, rgba(255, 255, 255, 0.09));
+  border-radius: var(--forge-radius-control, 10px);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+  color: var(--forge-ink-muted, #aeaeb6);
+}
+
+.forge-form-summary-strip strong {
+  color: var(--forge-ink-primary, #f5f5f7);
+  font-weight: 600;
+}
+
+.forge-form-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding-top: 2px;
+  color: var(--forge-ink-subtle, #8e94a8);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.forge-form-footnote .workspace-icon {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--forge-ink-subtle, #8e94a8);
+}
+
+@media (max-width: 560px) {
+  .forge-form-grid,
+  .forge-form-row-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .forge-dialog__header {
+    padding: 15px 16px 12px;
+  }
+
+  .forge-dialog__body {
+    padding: 14px 16px;
+  }
+
+  .forge-dialog__footer {
+    padding: 12px 16px;
+  }
+}
+
 @keyframes forgeBackdropFade {
   from {
     opacity: 0;

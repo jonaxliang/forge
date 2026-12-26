@@ -1,5 +1,5 @@
 import { ExecutorSelect } from "../shared/components/ExecutorSelect";
-import { ForgeAlert, ForgeButton, ForgeForm } from "@forge/ui";
+import { ForgeAlert, ForgeButton, ForgeDialog, ForgeForm } from "@forge/ui";
 import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { parseWorkflowDefinition } from "../features/workflows/templates";
 import { getOrderedWorkflowRuns } from "../features/workflows/runs";
@@ -79,46 +79,52 @@ export function renderRunDialogs(
       return null;
     }
 
+    const formId = "workflow-run-executor-form";
+    const close = () => setWorkflowRunExecutorDialog(null);
     return (
-      <MotionModalBackdrop>
-        <MotionModalPanel
-          aria-labelledby="workflow-run-executor-dialog-title"
-          aria-modal="true"
-          className="modal-panel decomposition-dialog"
-          role="dialog"
-        >
-          <div className="modal-heading-row">
-            <div>
-              <p className="eyebrow">{t.workspace.taskBoardEyebrow}</p>
-              <h2 id="workflow-run-executor-dialog-title">
-                {t.workspace.chooseWorkflowRunExecutors}
-              </h2>
-              <p>{t.workspace.chooseWorkflowRunExecutorsHelp}</p>
-            </div>
-            <ForgeButton variant="secondary"
-              className="modal-close"
-              onClick={() => setWorkflowRunExecutorDialog(null)}
-              type="button"
-            >
+      <ForgeDialog
+        open
+        size="md"
+        className="decomposition-dialog"
+        closeLabel={t.workspace.cancelRequirementEdit}
+        description={t.workspace.chooseWorkflowRunExecutorsHelp}
+        eyebrow={t.workspace.taskBoardEyebrow}
+        onClose={close}
+        title={t.workspace.chooseWorkflowRunExecutors}
+        titleId="workflow-run-executor-dialog-title"
+        footer={
+          <>
+            <ForgeButton variant="secondary" onClick={close} type="button">
               {t.workspace.cancelRequirementEdit}
             </ForgeButton>
+            <ForgeButton variant="ember" form={formId} type="submit">
+              {t.workspace.startRun}
+            </ForgeButton>
+          </>
+        }
+      >
+        <ForgeForm
+          id={formId}
+          className="forge-dialog-form decomposition-start-form"
+          onSubmit={handleStartTaskWorkflowRun}
+        >
+          <div className="forge-form-summary-strip">
+            <span>{t.workspace.useDefaultExecutor}</span>
+            <strong>{defaultWorkflowRunExecutorLabel}</strong>
           </div>
-          <ForgeForm
-            className="decomposition-start-form"
-            onSubmit={handleStartTaskWorkflowRun}
-          >
-              <p className="form-helper">
-                {t.workspace.useDefaultExecutor}: {defaultWorkflowRunExecutorLabel}
-              </p>
-              {workflowRunExecutorError ? (
-                <p className="form-error" role="alert">
-                  {workflowRunExecutorError}
-                </p>
-              ) : null}
-              {activeWorkflowRunTemplate.nodes.map((node) => (
-                <label key={node.id}>
-                  {t.workspace.workflowNodeExecutorLabel}: {node.id}
-                <ExecutorSelect options={executorOptions}
+          {workflowRunExecutorError ? (
+            <ForgeAlert tone="danger">{workflowRunExecutorError}</ForgeAlert>
+          ) : null}
+          <div className="forge-form-row-list">
+            {activeWorkflowRunTemplate.nodes.map((node) => (
+              <div className="forge-form-row-item" key={node.id}>
+                <div className="forge-form-row-label">
+                  <strong>{node.id}</strong>
+                  <span>{t.workspace.workflowNodeExecutorLabel}</span>
+                </div>
+                <ExecutorSelect
+                  aria-label={`${t.workspace.workflowNodeExecutorLabel}: ${node.id}`}
+                  options={executorOptions}
                   onChange={(event) =>
                     setWorkflowRunExecutorDialog((currentDialog) =>
                       currentDialog
@@ -138,14 +144,11 @@ export function renderRunDialogs(
                     getProjectDefaultExecutorValue(selectedProject)
                   }
                 />
-              </label>
+              </div>
             ))}
-            <div className="decomposition-dialog-actions">
-              <ForgeButton variant="ember" type="submit">{t.workspace.startRun}</ForgeButton>
-            </div>
-          </ForgeForm>
-        </MotionModalPanel>
-      </MotionModalBackdrop>
+          </div>
+        </ForgeForm>
+      </ForgeDialog>
     );
   }
 

@@ -284,9 +284,7 @@ strong > .model-logo { margin-inline-end: 6px; }
 }
 
 .model-config-modal {
-  width: min(760px, calc(100vw - 32px));
-  max-height: calc(100vh - 40px);
-  overflow-y: auto;
+  max-width: 760px;
 }
 
 .model-config-editor-form {

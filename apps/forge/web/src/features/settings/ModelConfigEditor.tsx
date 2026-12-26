@@ -1,4 +1,4 @@
-import { StatusBadge, ForgeButton, ForgeCheckbox, ForgeForm, ForgeInput } from "@forge/ui";
+import { StatusBadge, ForgeButton, ForgeCheckbox, ForgeDialog, ForgeForm, ForgeInput } from "@forge/ui";
 import type { DetectedLocalCli } from "@forge/sdk";
 import { getCliPresetLabel, getProviderLabel } from "./model-config";
 import type { useModelEditor } from "./use-model-editor";
@@ -22,47 +22,81 @@ export function ModelConfigEditor({
   } = editor;
   if (!editorDraft) return null;
 
+  const formId = "model-config-editor-form";
+
   return (
-    <div
-      aria-labelledby="model-config-modal-heading"
-      className="modal-backdrop"
-      role="dialog"
-    >
-      <div className="modal-panel model-config-modal">
-        <div className="modal-heading-row">
-          <div className="section-heading">
-            <p className="studio-label">
-              {isZh ? "模型配置" : "Model configuration"}
-            </p>
-            <h3 id="model-config-modal-heading">
-              {editorDraft.editingId
-                ? isZh
-                  ? "编辑模型配置"
-                  : "Edit model configuration"
-                : isZh
-                  ? "新增模型配置"
-                  : "Add model configuration"}
-            </h3>
-            <p>
-              {isZh
-                ? "选择通过本机 CLI（免 Key）或模型 API（API Key）接入模型。"
-                : "Connect a model via an installed Local CLI or a Model API endpoint."}
-            </p>
-          </div>
+    <ForgeDialog
+      open
+      size="lg"
+      className="model-config-modal"
+      closeLabel={isZh ? "关闭" : "Close"}
+      description={
+        isZh
+          ? "选择通过本机 CLI（免 Key）或模型 API（API Key）接入模型。"
+          : "Connect a model via an installed Local CLI or a Model API endpoint."
+      }
+      eyebrow={isZh ? "模型配置" : "Model configuration"}
+      onClose={() => {
+        if (!editorBusy) closeEditor();
+      }}
+      title={
+        editorDraft.editingId
+          ? isZh
+            ? "编辑模型配置"
+            : "Edit model configuration"
+          : isZh
+            ? "新增模型配置"
+            : "Add model configuration"
+      }
+      titleId="model-config-modal-heading"
+      footer={
+        <div className="forge-dialog__footer-split">
           <ForgeButton
             variant="secondary"
             disabled={Boolean(editorBusy)}
-            onClick={closeEditor}
+            onClick={() => void handleTestEditorDraft()}
             type="button"
           >
-            {isZh ? "关闭" : "Close"}
+            {editorBusy === "testing"
+              ? isZh
+                ? "测试中..."
+                : "Testing..."
+              : isZh
+                ? "测试连接"
+                : "Test connection"}
           </ForgeButton>
+          <div className="forge-dialog__footer-actions">
+            <ForgeButton
+              variant="secondary"
+              disabled={Boolean(editorBusy)}
+              onClick={closeEditor}
+              type="button"
+            >
+              {isZh ? "取消" : "Cancel"}
+            </ForgeButton>
+            <ForgeButton
+              variant="ember"
+              disabled={Boolean(editorBusy)}
+              form={formId}
+              type="submit"
+            >
+              {editorBusy === "saving"
+                ? isZh
+                  ? "保存中..."
+                  : "Saving..."
+                : isZh
+                  ? "保存配置"
+                  : "Save configuration"}
+            </ForgeButton>
+          </div>
         </div>
-
-        <ForgeForm
-          className="model-config-editor-form"
-          onSubmit={handleSubmitEditor}
-        >
+      }
+    >
+      <ForgeForm
+        id={formId}
+        className="forge-dialog-form model-config-editor-form"
+        onSubmit={handleSubmitEditor}
+      >
           {/* Kind Switcher */}
           {!editorDraft.editingId ? (
             <div
@@ -151,8 +185,8 @@ export function ModelConfigEditor({
           )}
 
           {/* Common Display Name */}
-          <div className="model-config-name-row">
-            <label>
+          <div className="forge-form-primary model-config-name-row">
+            <label className="forge-form-primary-field">
               {isZh ? "配置名称" : "Configuration name"}
               <ForgeInput
                 onChange={(event) =>
@@ -217,44 +251,7 @@ export function ModelConfigEditor({
               {editorAlert.text}
             </div>
           ) : null}
-
-          <div className="settings-actions model-config-modal-actions">
-            <ForgeButton
-              variant="secondary"
-              disabled={Boolean(editorBusy)}
-              onClick={() => void handleTestEditorDraft()}
-              type="button"
-            >
-              {editorBusy === "testing"
-                ? isZh
-                  ? "测试中..."
-                  : "Testing..."
-                : isZh
-                  ? "测试连接"
-                  : "Test connection"}
-            </ForgeButton>
-            <div className="settings-action-buttons">
-              <ForgeButton
-                variant="secondary"
-                disabled={Boolean(editorBusy)}
-                onClick={closeEditor}
-                type="button"
-              >
-                {isZh ? "取消" : "Cancel"}
-              </ForgeButton>
-              <ForgeButton variant="ember" disabled={Boolean(editorBusy)} type="submit">
-                {editorBusy === "saving"
-                  ? isZh
-                    ? "保存中..."
-                    : "Saving..."
-                  : isZh
-                    ? "保存配置"
-                    : "Save configuration"}
-              </ForgeButton>
-            </div>
-          </div>
-        </ForgeForm>
-      </div>
-    </div>
+      </ForgeForm>
+    </ForgeDialog>
   );
 }

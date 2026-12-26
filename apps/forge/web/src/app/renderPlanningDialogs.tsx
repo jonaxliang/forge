@@ -1,7 +1,6 @@
 import { ExecutorSelect } from "../shared/components/ExecutorSelect";
 import { ForgeButton, ForgeDialog, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea, StatusBadge } from "@forge/ui";
 import { StatusMascotMessage } from "../shared/components/Feedback";
-import { MotionModalBackdrop, MotionModalPanel } from "../shared/components/Motion";
 import { getRequirementStatusLabel, getRequirementClarificationPrompt } from "../features/requirements/planning";
 import type { Workbench } from "./useWorkbench";
 
@@ -142,70 +141,58 @@ export function renderPlanningDialogs(
       return null;
     }
 
+    const formId = "requirement-name-dialog-form";
+    const close = () => {
+      setEditedRequirementTitles((currentTitles) => ({
+        ...currentTitles,
+        [activeRequirementNameDialogRequirement.id]:
+          activeRequirementNameDialogRequirement.title
+      }));
+      setEditedRequirementBodies((currentBodies) => ({
+        ...currentBodies,
+        [activeRequirementNameDialogRequirement.id]:
+          activeRequirementNameDialogRequirement.body
+      }));
+      setEditingRequirementId("");
+    };
+
     return (
-      <MotionModalBackdrop
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) {
-            setEditedRequirementTitles((currentTitles) => ({
-              ...currentTitles,
-              [activeRequirementNameDialogRequirement.id]:
-                activeRequirementNameDialogRequirement.title
-            }));
-            setEditedRequirementBodies((currentBodies) => ({
-              ...currentBodies,
-              [activeRequirementNameDialogRequirement.id]:
-                activeRequirementNameDialogRequirement.body
-            }));
-            setEditingRequirementId("");
-          }
-        }}
-      >
-        <MotionModalPanel
-          aria-labelledby="requirement-name-dialog-title"
-          aria-modal="true"
-          className="modal-panel requirement-name-dialog"
-          role="dialog"
-        >
-          <div className="modal-heading-row">
-            <div>
-              <p className="eyebrow">{t.workspace.requirementsEyebrow}</p>
-              <h2 id="requirement-name-dialog-title">
-                {t.workspace.editRequirement}
-              </h2>
-              <p>{t.workspace.requirementRenameHelp}</p>
-            </div>
-            <ForgeButton variant="secondary"
-              className="modal-close"
-              onClick={() => {
-                setEditedRequirementTitles((currentTitles) => ({
-                  ...currentTitles,
-                  [activeRequirementNameDialogRequirement.id]:
-                    activeRequirementNameDialogRequirement.title
-                }));
-                setEditedRequirementBodies((currentBodies) => ({
-                  ...currentBodies,
-                  [activeRequirementNameDialogRequirement.id]:
-                    activeRequirementNameDialogRequirement.body
-                }));
-                setEditingRequirementId("");
-              }}
-              type="button"
-            >
+      <ForgeDialog
+        open
+        size="md"
+        className="requirement-name-dialog"
+        closeLabel={t.workspace.cancelRequirementEdit}
+        description={t.workspace.requirementRenameHelp}
+        eyebrow={t.workspace.requirementsEyebrow}
+        onClose={close}
+        title={t.workspace.editRequirement}
+        titleId="requirement-name-dialog-title"
+        footer={
+          <>
+            <ForgeButton variant="secondary" onClick={close} type="button">
               {t.workspace.cancelRequirementEdit}
             </ForgeButton>
-          </div>
-          <ForgeForm
-            className="requirement-name-form"
-            onSubmit={(event) =>
-              handleUpdateRequirement(
-                event,
-                activeRequirementNameDialogRequirement.id
-              )
-            }
-          >
-            <label>
+            <ForgeButton variant="ember" form={formId} type="submit">
+              {t.workspace.saveRequirement}
+            </ForgeButton>
+          </>
+        }
+      >
+        <ForgeForm
+          id={formId}
+          className="forge-dialog-form requirement-name-form"
+          onSubmit={(event) =>
+            handleUpdateRequirement(
+              event,
+              activeRequirementNameDialogRequirement.id
+            )
+          }
+        >
+          <div className="forge-form-primary">
+            <label className="forge-form-primary-field">
               {t.workspace.requirementNameLabel}
               <ForgeInput
+                autoFocus
                 aria-label={`${t.workspace.editRequirement} ${activeRequirementNameDialogRequirement.title}`}
                 minLength={1}
                 onChange={(event) =>
@@ -223,7 +210,7 @@ export function renderPlanningDialogs(
                 }
               />
             </label>
-            <label>
+            <label className="forge-form-primary-field">
               {t.workspace.requirementBodyLabel}
               <ForgeTextarea
                 aria-label={`${t.workspace.requirementBodyLabel} ${activeRequirementNameDialogRequirement.title}`}
@@ -243,14 +230,11 @@ export function renderPlanningDialogs(
                   ] ?? activeRequirementNameDialogRequirement.body
                 }
               />
+              <span className="forge-form-primary-help">{t.workspace.requirementBodyHelp}</span>
             </label>
-            <p className="form-helper">{t.workspace.requirementBodyHelp}</p>
-            <div className="decomposition-dialog-actions">
-              <ForgeButton variant="ember" type="submit">{t.workspace.saveRequirement}</ForgeButton>
-            </div>
-          </ForgeForm>
-        </MotionModalPanel>
-      </MotionModalBackdrop>
+          </div>
+        </ForgeForm>
+      </ForgeDialog>
     );
   }
 
@@ -259,55 +243,54 @@ export function renderPlanningDialogs(
       return null;
     }
 
+    const formId = "clarification-answer-form";
     return (
-      <MotionModalBackdrop
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) {
-            closeClarificationDialog();
-          }
-        }}
-      >
-        <MotionModalPanel
-          aria-labelledby="clarification-dialog-title"
-          onDismiss={closeClarificationDialog}
-          aria-modal="true"
-          className="modal-panel clarification-dialog"
-          role="dialog"
-        >
-          <div className="modal-heading-row">
-            <div>
-              <p className="eyebrow">{activeClarificationRequirement.title}</p>
-              <h2 id="clarification-dialog-title">
-                {t.workspace.clarificationDialogTitle}
-              </h2>
-              <p>{t.workspace.clarificationDialogHelp}</p>
-            </div>
-            <ForgeButton variant="secondary"
-              className="modal-close"
+      <ForgeDialog
+        open
+        size="md"
+        className="clarification-dialog"
+        closeLabel={t.workspace.cancelRequirementEdit}
+        description={t.workspace.clarificationDialogHelp}
+        eyebrow={activeClarificationRequirement.title}
+        onClose={closeClarificationDialog}
+        title={t.workspace.clarificationDialogTitle}
+        titleId="clarification-dialog-title"
+        footer={
+          <>
+            <ForgeButton
+              variant="secondary"
               onClick={closeClarificationDialog}
               type="button"
             >
               {t.workspace.cancelRequirementEdit}
             </ForgeButton>
-          </div>
-          <div className="clarification-question-panel">
-            {activeClarificationPrompt.summary ? (
-              <p>{activeClarificationPrompt.summary}</p>
-            ) : null}
-            <strong>{t.workspace.clarificationQuestionsLabel}</strong>
-            <ul>
-              {activeClarificationPrompt.questions.map((question) => (
-                <li key={question}>{question}</li>
-              ))}
-            </ul>
-          </div>
-          <ForgeForm
-            className="clarification-answer-form"
-            onSubmit={handleSaveClarificationAnswer}
-          >
-            <label>
+            <ForgeButton variant="ember" form={formId} type="submit">
+              {t.workspace.saveClarificationAnswer}
+            </ForgeButton>
+          </>
+        }
+      >
+        <div className="forge-form-secondary forge-form-secondary--context clarification-question-panel">
+          {activeClarificationPrompt.summary ? (
+            <p>{activeClarificationPrompt.summary}</p>
+          ) : null}
+          <strong>{t.workspace.clarificationQuestionsLabel}</strong>
+          <ul>
+            {activeClarificationPrompt.questions.map((question) => (
+              <li key={question}>{question}</li>
+            ))}
+          </ul>
+        </div>
+        <ForgeForm
+          id={formId}
+          className="forge-dialog-form clarification-answer-form"
+          onSubmit={handleSaveClarificationAnswer}
+        >
+          <div className="forge-form-primary">
+            <label className="forge-form-primary-field">
               {t.workspace.clarificationAnswerLabel}
               <ForgeTextarea
+                autoFocus
                 minLength={1}
                 onChange={(event) =>
                   setClarificationAnswers((currentAnswers) => ({
@@ -316,23 +299,18 @@ export function renderPlanningDialogs(
                   }))
                 }
                 required
-                rows={6}
+                rows={5}
                 value={
                   clarificationAnswers[activeClarificationRequirement.id] ?? ""
                 }
               />
+              <span className="forge-form-primary-help">
+                {t.workspace.clarificationAnswerHelp}
+              </span>
             </label>
-            <p className="form-helper">
-              {t.workspace.clarificationAnswerHelp}
-            </p>
-            <div className="decomposition-dialog-actions">
-              <ForgeButton variant="ember" type="submit">
-                {t.workspace.saveClarificationAnswer}
-              </ForgeButton>
-            </div>
-          </ForgeForm>
-        </MotionModalPanel>
-      </MotionModalBackdrop>
+          </div>
+        </ForgeForm>
+      </ForgeDialog>
     );
   }
 

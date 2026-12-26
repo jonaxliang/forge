@@ -13,9 +13,11 @@ export function renderProjectForm(
     },
     projectActions: { handleCreateProject }
   }: Pick<Workbench, "navigation" | "projects" | "projectActions">,
-  options?: { onboarding?: boolean }
+  options?: { onboarding?: boolean; formId?: string }
 ) {
   const isOnboarding = Boolean(options?.onboarding);
+  const isZh = locale === "zh";
+  const formId = options?.formId;
   const trimmedName = projectName.trim();
   const hasWorkspacePath = projectWorkspacePath.trim().length > 0;
   const workspaceFolderLabel = hasWorkspacePath
@@ -24,11 +26,10 @@ export function renderProjectForm(
 
   const optionalFields = (
     <>
-      <ProjectIdField locale={locale} />
       <div className="project-create-workspace-field">
-        <label htmlFor="project-workspace-input">{locale === "zh"
-          ? "本地工作目录（可选，用于 Git Diff 与 CLI 执行）"
-          : "Local workspace directory (optional)"}</label>
+        <label htmlFor="project-workspace-input">{isZh
+          ? "本地工作目录 · 用于 Git Diff 与 CLI 执行"
+          : "Local workspace directory · for Git Diff & CLI"}</label>
         <div className="project-manager-workspace-edit-row">
           <ForgeInput
             data-testid="project-workspace-input"
@@ -43,36 +44,54 @@ export function renderProjectForm(
             onClick={() => setShowProjectFormWorkspacePicker(true)}
             type="button"
           >
-            {locale === "zh" ? "选择仓库" : "Browse"}
+            {isZh ? "选择仓库" : "Browse"}
           </ForgeButton>
         </div>
       </div>
+      <ProjectIdField locale={locale} />
     </>
   );
 
   return (
     <ForgeForm
+      id={formId}
       className={
         isOnboarding
           ? `stack-form first-project-form${trimmedName ? " is-ready" : ""}`
-          : "stack-form"
+          : "forge-dialog-form"
       }
       onSubmit={handleCreateProject}
     >
-      <label className={isOnboarding ? "first-project-name-field" : undefined}>
-        {t.setup.projectNameLabel}
-        <ForgeInput
-          data-testid="project-name-input"
-          minLength={1}
-          onChange={(event) => setProjectName(event.target.value)}
-          placeholder={t.setup.projectNamePlaceholder}
-          required
-          value={projectName}
-        />
-        {isOnboarding ? (
+      {isOnboarding ? (
+        <label className="first-project-name-field">
+          {t.setup.projectNameLabel}
+          <ForgeInput
+            data-testid="project-name-input"
+            minLength={1}
+            onChange={(event) => setProjectName(event.target.value)}
+            placeholder={t.setup.projectNamePlaceholder}
+            required
+            value={projectName}
+          />
           <span className="first-project-field-help">{t.workbench.onboardingNameHelp}</span>
-        ) : null}
-      </label>
+        </label>
+      ) : (
+        <div className="forge-form-primary">
+          <label className="forge-form-primary-field">
+            {t.setup.projectNameLabel}
+            <ForgeInput
+              autoFocus
+              data-testid="project-name-input"
+              minLength={1}
+              onChange={(event) => setProjectName(event.target.value)}
+              placeholder={t.setup.projectNamePlaceholder}
+              required
+              value={projectName}
+            />
+            <span className="forge-form-primary-help">{t.workbench.onboardingNameHelp}</span>
+          </label>
+        </div>
+      )}
 
       {isOnboarding ? (
         <ForgeDetails
@@ -88,7 +107,17 @@ export function renderProjectForm(
           </div>
         </ForgeDetails>
       ) : (
-        optionalFields
+        <div className="forge-form-secondary">
+          <div className="forge-form-section-head">
+            <span className="forge-form-section-title">
+              {isZh ? "工作区与标识" : "Workspace & identifier"}
+            </span>
+            <span className="forge-form-section-tag">
+              {isZh ? "可选 · 留空自动生成" : "Optional · auto-generated"}
+            </span>
+          </div>
+          {optionalFields}
+        </div>
       )}
 
       {showProjectFormWorkspacePicker ? (
@@ -123,11 +152,13 @@ export function renderProjectForm(
         </>
       ) : (
         <>
-          <div className="settings-setup-note" data-testid="current-storage-summary">
-            <strong>{t.setup.storageLabel}</strong>
+          <p className="forge-form-footnote" data-testid="current-storage-summary">
+            <WorkspaceIcon name="tokens" />
             <span>{t.setup.storageDescription}</span>
-          </div>
-          <ForgeButton variant="ember" type="submit">{t.setup.createProject}</ForgeButton>
+          </p>
+          {!formId ? (
+            <ForgeButton variant="ember" type="submit">{t.setup.createProject}</ForgeButton>
+          ) : null}
         </>
       )}
     </ForgeForm>

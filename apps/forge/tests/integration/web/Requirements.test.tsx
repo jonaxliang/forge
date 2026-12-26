@@ -349,7 +349,7 @@ describe("Requirements", () => {
     );
     expect(readOnlyMarkup).not.toContain("Rename");
     expect(editingMarkup).toContain('role="dialog"');
-    expect(editingMarkup).toContain('class="modal-panel requirement-name-dialog"');
+    expect(editingMarkup).toContain("requirement-name-dialog");
     expect(editingMarkup).not.toContain('class="compact-record-rename-form"');
     expect(editingMarkup).toContain("Requirement name");
     expect(editingMarkup).toContain('value="Current editable requirement"');
@@ -402,7 +402,7 @@ describe("Requirements", () => {
     expect(readOnlyMarkup).not.toContain(">Start requirement</button>");
     expect(readOnlyMarkup).toContain("Answer clarification for LLM Wiki material");
     expect(readOnlyMarkup).toContain("Need target reader details.");
-    expect(dialogMarkup).toContain('class="modal-panel clarification-dialog"');
+    expect(dialogMarkup).toContain("clarification-dialog");
     expect(dialogMarkup).toContain("Who is the target reader?");
     expect(dialogMarkup).toContain("Which output format is expected?");
     expect(dialogMarkup).toContain("Your answers");
