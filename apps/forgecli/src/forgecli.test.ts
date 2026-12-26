@@ -53,7 +53,7 @@ describe("forgecli local state", () => {
     expect(stderr).toHaveBeenCalledWith(expect.stringContaining(hint));
   });
 
-  it.each(["README.md", "README.zh-CN.md", "docs/forge-technical-decisions.md"])(
+  it.each(["docs/operations.md", "docs/forge-technical-decisions.md"])(
     "accepts the documented local Agent commands in %s",
     async (file) => {
       const home = await createHome();

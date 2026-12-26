@@ -11,6 +11,9 @@
     },
     "lint": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.js"] },
     "test": {},
+    "@forge/forgecli#test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/operations.md", "$TURBO_ROOT$/docs/forge-technical-decisions.md"]
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     }
