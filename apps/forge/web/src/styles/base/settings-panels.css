@@ -362,12 +362,6 @@
   font-size: 14px;
 }
 
-.skill-record span {
-  color: #526174;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  font-size: 12px;
-}
-
 .skill-record p {
   margin: 0;
   color: #526174;

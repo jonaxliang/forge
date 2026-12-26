@@ -86,46 +86,349 @@
   background: var(--forge-surface-inset);
 }
 
-.skill-library-toolbar strong {
-  color: var(--forge-ink-heading);
+.skill-library-toolbar {
+  align-items: center;
+  gap: 12px 16px;
 }
 
-.skill-library-toolbar > div:first-child span {
+.skill-library-toolbar-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.skill-library-toolbar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.skill-library-toolbar strong {
+  color: var(--forge-ink-heading);
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+}
+
+.skill-library-toolbar > div:first-child span:not(.skill-count-pill) {
+  color: var(--forge-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.skill-count-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--forge-radius-pill);
+  background: var(--forge-neutral-bg);
+  color: var(--forge-ink-muted);
+  font-size: 11.5px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.skill-count-pill--info {
+  background: rgba(100, 210, 255, 0.14);
+  color: var(--forge-info-fg);
+}
+
+.skill-groups {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.skill-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.skill-group-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0 2px;
+  min-width: 0;
+}
+
+.skill-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.skill-group-title .workspace-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
   color: var(--forge-ink-muted);
 }
 
-.skill-list { gap: 0; }
+.skill-group--workspace .skill-group-title .workspace-icon {
+  color: var(--forge-info-fg);
+}
+
+.skill-group-title strong {
+  color: var(--forge-ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.skill-group--workspace .skill-group-title strong {
+  color: var(--forge-ink-primary);
+}
+
+.skill-group-hint {
+  color: var(--forge-ink-subtle);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: var(--forge-radius-card);
+  background: var(--forge-surface-base);
+  box-shadow: var(--forge-specular-top);
+  overflow: hidden;
+}
+
+.skill-group--workspace .skill-list {
+  border-color: rgba(100, 210, 255, 0.22);
+}
+
 .skill-record {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 14px;
   border: 0;
   border-top: 1px solid var(--forge-border-subtle);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  padding: 14px 4px;
+  padding: 15px 18px;
+  transition: background-color var(--forge-duration-fast) var(--forge-ease);
+}
+
+.skill-record:first-child {
+  border-top: 0;
 }
 
 .skill-record:hover {
-  border-color: var(--forge-border-strong);
-  background: var(--forge-surface-hover);
+  border-color: var(--forge-border-subtle);
+  background: rgba(255, 255, 255, 0.025);
   box-shadow: none;
   transform: none;
 }
 
-.skill-record strong {
-  color: var(--forge-ink-heading);
-  font-size: 15px;
-  overflow-wrap: anywhere;
+.skill-record.is-workspace {
+  box-shadow: inset 2.5px 0 0 var(--forge-info-fg);
+  background: linear-gradient(
+    90deg,
+    rgba(100, 210, 255, 0.08) 0%,
+    rgba(100, 210, 255, 0.02) 44%,
+    transparent 100%
+  );
 }
 
-.skill-record-main > span {
-  color: var(--forge-ink-muted);
-  font-size: 12px;
-  font-weight: 400;
-  overflow-wrap: anywhere;
+.skill-record.is-workspace:hover {
+  background: linear-gradient(
+    90deg,
+    rgba(100, 210, 255, 0.12) 0%,
+    rgba(100, 210, 255, 0.04) 48%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
 }
 
-.skill-record p {
+.skill-record-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  border-radius: 9px;
+  border: 1px solid var(--forge-border-subtle);
+  background: var(--forge-surface-raised);
+  box-shadow: var(--forge-specular-top);
   color: var(--forge-ink-secondary);
+}
+
+.skill-record.is-workspace .skill-record-icon {
+  border-color: rgba(100, 210, 255, 0.34);
+  background: linear-gradient(
+    180deg,
+    rgba(100, 210, 255, 0.14) 0%,
+    var(--forge-surface-raised) 100%
+  );
+  color: var(--forge-info-fg);
+}
+
+.skill-record-icon .workspace-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.skill-record-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.skill-record-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.skill-record-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.skill-record strong {
+  color: var(--forge-ink-primary);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.skill-ref-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 6px;
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-muted);
+  font-family: var(--forge-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.skill-record-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.skill-view-btn .workspace-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.skill-record-desc,
+.skill-record p {
+  margin: 0;
+  color: var(--forge-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.skill-record-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--forge-ink-muted);
+  line-height: 1.45;
+  min-width: 0;
+}
+
+.skill-record-meta > * {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skill-record-meta > *::after {
+  content: "·";
+  color: var(--forge-ink-subtle);
+}
+
+.skill-record-meta > *:last-child::after {
+  content: none;
+  margin-left: 0;
+}
+
+.skill-meta-label {
+  color: var(--forge-ink-subtle);
+  font-size: 11.5px;
+}
+
+.skill-source-code {
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--forge-border-subtle);
+  border-radius: 5px;
+  background: var(--forge-surface-inset);
+  color: var(--forge-ink-secondary);
+  font-family: var(--forge-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.skill-record.is-workspace .skill-source-code {
+  border-color: rgba(100, 210, 255, 0.22);
+  color: var(--forge-ink-primary);
+}
+
+.skill-copy-url-btn.forge-btn {
+  min-height: 22px;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+  color: var(--forge-ink-muted);
+}
+
+.skill-copy-url-btn.forge-btn:hover:not(:disabled) {
+  color: var(--forge-ink-primary);
+}
+
+.skill-meta-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--forge-ink-subtle);
 }
 
 .skill-upload-panel {
@@ -246,97 +549,55 @@
   min-width: 0;
 }
 
-.skill-metadata {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
-  gap: 8px 16px;
-  margin: 8px 0 0;
-  min-width: 0;
-}
-
-.skill-metadata-item {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.skill-metadata-source {
-  grid-column: 1 / -1;
-}
-
-.skill-metadata dt {
-  color: var(--forge-ink-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.skill-metadata dd {
-  margin: 0;
-  min-width: 0;
-  color: var(--forge-ink-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 400;
-  overflow-wrap: anywhere;
-}
-
-.skill-source-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.skill-source-summary > span {
-  color: var(--forge-ink-muted);
-  font-size: 11px;
-}
-
-.skill-source-summary code {
-  max-width: 100%;
-  padding: 2px 6px;
-  border: 1px solid var(--forge-border-subtle);
-  border-radius: 4px;
-  background: var(--forge-surface-base);
-  color: var(--forge-ink-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  font-size: 11px;
-  overflow-wrap: anywhere;
-  word-break: break-all;
-}
-
 .extension-registration-url {
   overflow-wrap: anywhere;
   word-break: break-all;
 }
 
 .extension-registration-meta {
-  color: var(--forge-ink-muted);
-  font-size: 11px;
+  color: var(--forge-ink-subtle);
+  font-size: 12px;
 }
 
 @media (max-width: 640px) {
-  .extension-library-toolbar,
-  .extension-library-toolbar .skill-library-actions,
-  .extension-library-toolbar .skill-library-actions .forge-btn {
+  .skill-library-toolbar,
+  .extension-library-toolbar {
+    align-items: stretch;
+  }
+
+  .skill-library-toolbar .skill-library-actions,
+  .extension-library-toolbar .skill-library-actions {
     width: 100%;
+    justify-content: flex-start;
   }
 
   .extension-library-toolbar .skill-library-actions .forge-btn {
+    width: 100%;
     justify-content: center;
   }
 
-  .skill-metadata {
-    grid-template-columns: 1fr;
+  .skill-record {
+    padding: 13px 14px;
+    gap: 11px;
   }
 
-  .skill-source-summary {
-    align-items: stretch;
+  .skill-record-header {
     flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
 
-  .skill-source-summary .forge-btn {
-    align-self: flex-start;
+  .skill-record-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 440px) {
+  .skill-record-icon {
+    display: none;
+  }
+
+  .skill-library-actions .forge-btn {
+    flex: 1 1 auto;
   }
 }

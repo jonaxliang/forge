@@ -203,6 +203,8 @@
 .settings-content .skill-library-panel:has(.skill-list) {
   padding: 0;
   border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .settings-content .skill-library-panel > .form-helper,
 .settings-empty-state > .form-helper { margin: 0; text-align: center; }

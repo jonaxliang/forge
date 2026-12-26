@@ -124,7 +124,7 @@ describe("Settings", () => {
     expect(markup).not.toContain("Skill body");
   });
 
-  it("shows an explicit no-source label for ZIP uploaded Skills", () => {
+  it("shows a ZIP upload source label without copy controls for ZIP uploaded Skills", () => {
     const markup = renderToStaticMarkup(
       <App
         initialPage="settings"
@@ -150,7 +150,7 @@ describe("Settings", () => {
       />
     );
 
-    expect(markup).toContain("ZIP upload — no source URL");
+    expect(markup).toContain("ZIP upload");
     expect(markup).toContain("Global");
     expect(markup).toContain("2 files");
     expect(markup).not.toContain("Copy URL");

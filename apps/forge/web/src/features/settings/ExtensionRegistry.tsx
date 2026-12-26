@@ -6,6 +6,7 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import type { Messages } from "../../i18n/messages";
 import { formatManagementTimestamp } from "../../shared/time";
+import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { StatusMascotMessage, errorStatus, isIdleStatus, type StatusMessage } from "../../shared/components/Feedback";
 
 const sensitiveKeyPattern =
@@ -143,12 +144,19 @@ export function ExtensionRegistry({
   return (
     <>
       <div className="skill-library-toolbar extension-library-toolbar">
-        <div>
-          <strong>
-            {kind === "mcp"
-              ? t.settings.mcpLibraryTitle
-              : t.settings.pluginLibraryTitle}
-          </strong>
+        <div className="skill-library-toolbar-copy">
+          <div className="skill-library-toolbar-title">
+            <strong>
+              {kind === "mcp"
+                ? t.settings.mcpLibraryTitle
+                : t.settings.pluginLibraryTitle}
+            </strong>
+            {visibleExtensions.length > 0 ? (
+              <span className="skill-count-pill">
+                {t.settings.skillCount(visibleExtensions.length)}
+              </span>
+            ) : null}
+          </div>
           <span>
             {kind === "mcp"
               ? t.settings.mcpLibraryDescription
@@ -158,6 +166,7 @@ export function ExtensionRegistry({
         {selectedProjectId ? (
           <div className="skill-library-actions">
             <ForgeButton
+              size="sm"
               disabled={busy || loadState !== "ready"}
               onClick={() => openExtensionDialog(kind)}
               variant="ember"
@@ -205,39 +214,50 @@ export function ExtensionRegistry({
                 className="skill-record skill-record-row"
                 key={extension.id}
               >
-                <div className="skill-record-main">
-                  <strong>{extension.name}</strong>
-                  <span className="extension-registration-url">
-                    {extension.url}
-                  </span>
-                  {extension.description ? (
-                    <p>{extension.description}</p>
-                  ) : null}
-                  <span className="extension-registration-meta">
-                    {t.settings.extensionUpdatedAt(
-                      formatManagementTimestamp(extension.updatedAt)
-                    )}
-                  </span>
+                <div className="skill-record-icon" aria-hidden="true">
+                  <WorkspaceIcon name={kind === "mcp" ? "plug" : "layers"} />
                 </div>
-                <div className="skill-record-actions">
-                  <ForgeButton
-                    disabled={busy}
-                    onClick={() =>
-                      openExtensionDialog(kind, extension)
-                    }
-                    type="button"
-                    variant="secondary"
-                  >
-                    {t.settings.editExtension}
-                  </ForgeButton>
-                  <ForgeButton
-                    disabled={busy}
-                    onClick={() => setPendingDeleteExtension(extension)}
-                    type="button"
-                    variant="danger"
-                  >
-                    {t.settings.deleteExtension}
-                  </ForgeButton>
+                <div className="skill-record-body">
+                  <div className="skill-record-header">
+                    <div className="skill-record-title-group">
+                      <strong>{extension.name}</strong>
+                    </div>
+                    <div className="skill-record-actions">
+                      <ForgeButton
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => openExtensionDialog(kind, extension)}
+                        type="button"
+                        variant="secondary"
+                      >
+                        {t.settings.editExtension}
+                      </ForgeButton>
+                      <ForgeButton
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setPendingDeleteExtension(extension)}
+                        type="button"
+                        variant="danger"
+                      >
+                        {t.settings.deleteExtension}
+                      </ForgeButton>
+                    </div>
+                  </div>
+                  {extension.description ? (
+                    <p className="skill-record-desc">{extension.description}</p>
+                  ) : null}
+                  <div className="skill-record-meta">
+                    <span className="skill-meta-source">
+                      <code className="skill-source-code extension-registration-url">
+                        {extension.url}
+                      </code>
+                    </span>
+                    <span className="skill-meta-time extension-registration-meta">
+                      {t.settings.extensionUpdatedAt(
+                        formatManagementTimestamp(extension.updatedAt)
+                      )}
+                    </span>
+                  </div>
                 </div>
               </article>
             ))}

@@ -4,7 +4,8 @@ import {
   ForgeFileInput,
   ForgeForm,
   ForgeInput,
-  SegmentedControl
+  SegmentedControl,
+  StatusBadge
 } from "@forge/ui";
 import {
   deleteSkill,
@@ -31,7 +32,15 @@ import {
 } from "../../shared/components/Feedback";
 
 import { ExtensionRegistry } from "./ExtensionRegistry";
+import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { formatManagementTimestamp } from "../../shared/time";
+
+function getDefaultSkillFilePath(skill: Skill): string {
+  const primary = skill.files.find(
+    (file) => file.path === "SKILL.md" || file.path.endsWith("/SKILL.md")
+  );
+  return primary?.path ?? skill.files[0]?.path ?? "";
+}
 
 type SkillUploadArchive = {
   contentBase64: string;
@@ -102,6 +111,14 @@ export function SkillLibrary({
     ? selectedSkill.files.find((file) => file.path === selectedSkillFilePath) ??
       null
     : null;
+  const workspaceSkills = skills.filter((skill) => skill.origin === "workspace");
+  const importedSkills = skills.filter((skill) => skill.origin !== "workspace");
+
+  function handleViewSkill(skill: Skill) {
+    setSelectedSkillId(skill.id);
+    setSelectedSkillFilePath(getDefaultSkillFilePath(skill));
+    setIsSkillContentDialogOpen(true);
+  }
 
   function handleOpenSkillUploadDialog(mode: SkillUploadMode) {
     setSettingsStatus({ kind: "status", key: "settingsIdle" });
@@ -220,6 +237,116 @@ export function SkillLibrary({
     }
   }
 
+  function renderSkillRecord(skill: Skill) {
+    const isWorkspace = skill.origin === "workspace";
+    return (
+      <article
+        className={`skill-record skill-record-row${isWorkspace ? " is-workspace" : ""}`}
+        data-skill-origin={isWorkspace ? "workspace" : "uploaded"}
+        key={skill.id}
+      >
+        <div className="skill-record-icon" aria-hidden="true">
+          <WorkspaceIcon name={isWorkspace ? "folder" : "books"} />
+        </div>
+        <div className="skill-record-body">
+          <div className="skill-record-header">
+            <div className="skill-record-title-group">
+              <strong>{skill.name}</strong>
+              <code className="skill-ref-pill">{skill.ref}</code>
+              <StatusBadge
+                showBeacon={false}
+                tone={isWorkspace ? "info" : "neutral"}
+              >
+                {isWorkspace
+                  ? t.settings.skillScopeWorkspace
+                  : skill.projectId
+                    ? t.settings.skillScopeProject
+                    : t.settings.skillScopeGlobal}
+              </StatusBadge>
+            </div>
+            <div className="skill-record-actions">
+              <ForgeButton
+                size="sm"
+                variant="secondary"
+                className="skill-view-btn"
+                onClick={() => handleViewSkill(skill)}
+                type="button"
+              >
+                <WorkspaceIcon name="preview" />
+                <span>{t.settings.viewSkill}</span>
+              </ForgeButton>
+              {!isWorkspace && skill.sourceConfigured ? (
+                <ForgeButton
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => handleUpdateSkillFromSource(skill.id)}
+                  type="button"
+                >
+                  {t.settings.updateSkillFromSource}
+                </ForgeButton>
+              ) : null}
+              {!isWorkspace ? (
+                <ForgeButton
+                  size="sm"
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => setPendingDelete(skill)}
+                  type="button"
+                >
+                  {t.settings.deleteSkill}
+                </ForgeButton>
+              ) : null}
+            </div>
+          </div>
+          {skill.description ? (
+            <p className="skill-record-desc">{skill.description}</p>
+          ) : null}
+          <div className="skill-record-meta">
+            {isWorkspace ? (
+              <span className="skill-meta-source">
+                <span className="skill-meta-label">{t.settings.skillSourceWorkspace}</span>
+                {skill.sourcePath ? (
+                  <code className="skill-source-code">{skill.sourcePath}</code>
+                ) : null}
+              </span>
+            ) : skill.sourceConfigured ? (
+              <span className="skill-meta-source">
+                <span className="skill-meta-label">{t.settings.linkedSkillSource}</span>
+                {skill.sourceUrl ? (
+                  <>
+                    <code className="skill-source-code">{skill.sourceUrl}</code>
+                    <ForgeButton
+                      size="xs"
+                      variant="ghost"
+                      className="skill-copy-url-btn"
+                      onClick={() => void handleCopySourceUrl(skill)}
+                      type="button"
+                    >
+                      {copiedSkillId === skill.id
+                        ? t.settings.copiedSourceUrl
+                        : copyFailedSkillId === skill.id
+                          ? t.settings.copySourceUrlFailed
+                          : t.settings.copySourceUrl}
+                    </ForgeButton>
+                  </>
+                ) : (
+                  <span>{t.settings.skillSourceUnavailable}</span>
+                )}
+              </span>
+            ) : (
+              <span>{t.settings.skillSourceZip}</span>
+            )}
+            <span>{t.settings.skillFileCount(skill.files.length)}</span>
+            <span className="skill-meta-time">
+              {t.settings.skillUpdatedAt(formatManagementTimestamp(skill.updatedAt))}
+            </span>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <div className="settings-form">
       <section
@@ -252,15 +379,31 @@ export function SkillLibrary({
         {activeTab === "skill" ? (
           <>
             <div className="skill-library-toolbar">
-              <div>
-                <strong>{t.settings.skillLibraryTitle}</strong>
+              <div className="skill-library-toolbar-copy">
+                <div className="skill-library-toolbar-title">
+                  <strong>{t.settings.skillLibraryTitle}</strong>
+                  {skills.length > 0 ? (
+                    <span className="skill-count-pill">
+                      {t.settings.skillCount(skills.length)}
+                    </span>
+                  ) : null}
+                </div>
                 <span>{t.settings.skillLibraryDescription}</span>
               </div>
               <div className="skill-library-actions">
-                <ForgeButton disabled={busy} onClick={() => handleOpenSkillUploadDialog("url")}>
+                <ForgeButton
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => handleOpenSkillUploadDialog("url")}
+                >
                   {t.settings.importSkillFromLink}
                 </ForgeButton>
-                <ForgeButton variant="ember" disabled={busy} onClick={() => handleOpenSkillUploadDialog("zip")}>
+                <ForgeButton
+                  size="sm"
+                  variant="ember"
+                  disabled={busy}
+                  onClick={() => handleOpenSkillUploadDialog("zip")}
+                >
                   {t.settings.uploadSkillZip}
                 </ForgeButton>
               </div>
@@ -271,114 +414,47 @@ export function SkillLibrary({
                 aria-label={t.settings.skillLibraryLabel}
               >
                 {skills.length > 0 ? (
-                  <div className="skill-list">
-                    {skills.map((skill) => (
-                      <article
-                        className="skill-record skill-record-row"
-                        key={skill.id}
-                      >
-                        <div className="skill-record-main">
-                          <strong>{skill.name}</strong>
-                          <span>{skill.ref}</span>
-                          {skill.description ? (
-                            <p>{skill.description}</p>
-                          ) : null}
-                          <dl className="skill-metadata">
-                            <div className="skill-metadata-item skill-metadata-source">
-                              <dt>{t.settings.skillSourceLabel}</dt>
-                              <dd>
-                                {skill.origin === "workspace" ? (
-                                  <span className="skill-source-summary">
-                                    <span>{t.settings.skillSourceWorkspace}</span>
-                                    {skill.sourcePath ? (
-                                      <code>{skill.sourcePath}</code>
-                                    ) : null}
-                                  </span>
-                                ) : skill.sourceConfigured ? (
-                                  <span className="skill-source-summary">
-                                    <span>{t.settings.linkedSkillSource}</span>
-                                    {skill.sourceUrl ? (
-                                      <>
-                                        <code>{skill.sourceUrl}</code>
-                                        <ForgeButton
-                                          size="sm"
-                                          variant="secondary"
-                                          onClick={() => void handleCopySourceUrl(skill)}
-                                          type="button"
-                                        >
-                                          {copiedSkillId === skill.id
-                                            ? t.settings.copiedSourceUrl
-                                            : copyFailedSkillId === skill.id
-                                              ? t.settings.copySourceUrlFailed
-                                              : t.settings.copySourceUrl}
-                                        </ForgeButton>
-                                      </>
-                                    ) : (
-                                      <span>{t.settings.skillSourceUnavailable}</span>
-                                    )}
-                                  </span>
-                                ) : (
-                                  <span>{t.settings.skillSourceZip}</span>
-                                )}
-                              </dd>
-                            </div>
-                            <div className="skill-metadata-item">
-                              <dt>{t.settings.skillScopeFieldLabel}</dt>
-                              <dd>
-                                {skill.origin === "workspace"
-                                  ? t.settings.skillScopeWorkspace
-                                  : skill.projectId
-                                    ? t.settings.skillScopeProject
-                                    : t.settings.skillScopeGlobal}
-                              </dd>
-                            </div>
-                            <div className="skill-metadata-item">
-                              <dt>{t.settings.skillFilesLabel}</dt>
-                              <dd>{t.settings.skillFileCount(skill.files.length)}</dd>
-                            </div>
-                            <div className="skill-metadata-item">
-                              <dt>{t.settings.skillUpdatedAtLabel}</dt>
-                              <dd>{formatManagementTimestamp(skill.updatedAt)}</dd>
-                            </div>
-                          </dl>
+                  <div className="skill-groups">
+                    {workspaceSkills.length > 0 ? (
+                      <div className="skill-group skill-group--workspace">
+                        <div className="skill-group-header">
+                          <div className="skill-group-title">
+                            <WorkspaceIcon name="folder" />
+                            <strong>{t.settings.skillGroupWorkspaceTitle}</strong>
+                            <span className="skill-count-pill skill-count-pill--info">
+                              {t.settings.skillCount(workspaceSkills.length)}
+                            </span>
+                          </div>
+                          <span className="skill-group-hint">
+                            {t.settings.skillGroupWorkspaceHint}
+                          </span>
                         </div>
-                        <div className="skill-record-actions">
-                          <ForgeButton
-                            variant="secondary"
-                            onClick={() => {
-                              setSelectedSkillId(skill.id);
-                              setSelectedSkillFilePath("");
-                              setIsSkillContentDialogOpen(true);
-                            }}
-                            type="button"
-                          >
-                            {t.settings.viewSkill}
-                          </ForgeButton>
-                          {skill.origin !== "workspace" && skill.sourceConfigured ? (
-                            <ForgeButton
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() =>
-                                handleUpdateSkillFromSource(skill.id)
-                              }
-                              type="button"
-                            >
-                              {t.settings.updateSkillFromSource}
-                            </ForgeButton>
-                          ) : null}
-                          {skill.origin !== "workspace" ? (
-                            <ForgeButton
-                              variant="danger"
-                              disabled={busy}
-                              onClick={() => setPendingDelete(skill)}
-                              type="button"
-                            >
-                              {t.settings.deleteSkill}
-                            </ForgeButton>
-                          ) : null}
+                        <div className="skill-list">
+                          {workspaceSkills.map(renderSkillRecord)}
                         </div>
-                      </article>
-                    ))}
+                      </div>
+                    ) : null}
+                    {importedSkills.length > 0 ? (
+                      <div className="skill-group">
+                        {workspaceSkills.length > 0 ? (
+                          <div className="skill-group-header">
+                            <div className="skill-group-title">
+                              <WorkspaceIcon name="books" />
+                              <strong>{t.settings.skillGroupImportedTitle}</strong>
+                              <span className="skill-count-pill">
+                                {t.settings.skillCount(importedSkills.length)}
+                              </span>
+                            </div>
+                            <span className="skill-group-hint">
+                              {t.settings.skillGroupImportedHint}
+                            </span>
+                          </div>
+                        ) : null}
+                        <div className="skill-list">
+                          {importedSkills.map(renderSkillRecord)}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <p className="form-helper">
@@ -399,7 +475,7 @@ export function SkillLibrary({
           closeLabel={t.workbench.close} onClose={() => setPendingDelete(null)}
           footer={<>
             <ForgeButton onClick={() => setPendingDelete(null)}>{t.workspace.cancelRequirementAction}</ForgeButton>
-            <ForgeButton variant="danger" disabled={busy} onClick={() => {
+            <ForgeButton variant="danger-confirm" disabled={busy} onClick={() => {
               setPendingDelete(null);
               void handleDeleteSkill(pendingDelete.id);
             }}>{t.settings.deleteSkill}</ForgeButton>

@@ -1428,7 +1428,8 @@ test("settings imports, refreshes and confirms removal of a linked Skill", async
   await row.getByText("Update from source").click();
   await row.getByText("Revision 2").waitFor();
   await row.getByText("View Skill").click();
-  await dialog.getByText("SKILL.md").click();
+  await dialog.locator("pre").waitFor();
+  await dialog.getByRole("button", { name: "SKILL.md" }).click();
   await dialog.locator("pre").waitFor();
   await page.keyboard.press("Escape");
   await row.getByText("Delete Skill").click();

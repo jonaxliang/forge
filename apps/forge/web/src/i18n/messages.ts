@@ -286,7 +286,13 @@ export type Messages = {
     skillScopeWorkspace: string;
     skillScopeProject: string;
     skillScopeGlobal: string;
+    skillGroupWorkspaceTitle: string;
+    skillGroupWorkspaceHint: string;
+    skillGroupImportedTitle: string;
+    skillGroupImportedHint: string;
+    skillCount: (count: number) => string;
     skillFileCount: (count: number) => string;
+    skillUpdatedAt: (value: string) => string;
     skillUpdatedAtLabel: string;
     skillScopeFieldLabel: string;
     skillFilesLabel: string;
