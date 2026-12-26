@@ -6,7 +6,7 @@ import {
   AcceptanceReviewRequired, taskWorkspaceAction, type AcceptanceReview,
   acceptTask, cancelTaskWorkflowRun, deleteDirectTask, getProjectGitStatus,
   listTaskWorkflowRuns, retryTaskWorkflowNodeRun, runDirectTask, submitTaskFeedback, updateDirectTask, type RunDirectTaskRequest,
-  type DetectedLocalCli, type ExecutionSettings, type Project, type ProjectGitStatus,
+  type DetectedLocalCli, type ExecutionSettings, type LocalCliQuotaMap, type Project, type ProjectGitStatus,
   type Task, type WorkflowRunWithNodes
 } from "@forge/sdk";
 import { ForgeAlert, ForgeButton, ForgeDialog } from "@forge/ui";
@@ -37,6 +37,9 @@ type TaskModeWorkspaceProps = {
   reconnectVersion?: number;
   workflowRunsByTaskId: Record<string, WorkflowRunWithNodes[]>;
   localClis: DetectedLocalCli[];
+  localCliQuotas?: LocalCliQuotaMap;
+  refreshingLocalCliQuotas?: boolean;
+  onRefreshLocalCliQuotas?: () => void;
   executionSettings: ExecutionSettings | null;
   onTaskCreated: (task: Task) => void;
   onTaskUpdated: (task: Task) => void;
@@ -61,6 +64,9 @@ export function TaskModeWorkspace({
   reconnectVersion,
   workflowRunsByTaskId,
   localClis,
+  localCliQuotas,
+  refreshingLocalCliQuotas,
+  onRefreshLocalCliQuotas,
   executionSettings,
   onTaskCreated,
   onTaskUpdated,
@@ -116,6 +122,29 @@ export function TaskModeWorkspace({
   const [isLoadingGitStatus, setIsLoadingGitStatus] = useState(false);
   const [isGitPanelOpen, setIsGitPanelOpen] = useState(false);
   const [isEditingWorkspacePath, setIsEditingWorkspacePath] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
+    readLocal<boolean>("forge:tasks:sidebar-collapsed", false)
+  );
+
+  function toggleSidebar() {
+    setIsSidebarCollapsed((current) => {
+      const next = !current;
+      saveLocal("forge:tasks:sidebar-collapsed", next);
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        toggleSidebar();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const models = useTaskModels(executionSettings, localClis, isZh);
   const { modelChoices } = models;
@@ -539,10 +568,31 @@ export function TaskModeWorkspace({
     }
   }
 
+  function handleQuickSelectModel(nextChoiceId: string) {
+    draft.setMembers(undefined);
+    draft.setSelectedModelIds([nextChoiceId]);
+    if (draft.collaborationMode !== "single" && draft.collaborationMode !== "smart") {
+      draft.setCollaborationMode("single");
+    }
+    if (!isComposingNew) {
+      setIsComposingNew(true);
+    }
+    setNotice(null);
+    window.setTimeout(() => draft.promptInputRef.current?.focus(), 0);
+  }
+
   return (
-    <div className="codex-workspace" data-testid="task-mode-workspace">
+    <div
+      className={`codex-workspace${isSidebarCollapsed ? " is-sidebar-collapsed" : ""}`}
+      data-testid="task-mode-workspace"
+    >
       <TaskList
         modelChoices={modelChoices}
+        selectedModelIds={draft.selectedModelIds}
+        localCliQuotas={localCliQuotas}
+        refreshingLocalCliQuotas={refreshingLocalCliQuotas}
+        onQuickSelectModel={handleQuickSelectModel}
+        onRefreshLocalCliQuotas={onRefreshLocalCliQuotas}
         busyTaskIds={busyTaskIds}
         onDelete={handleDeleteTask}
         automations={<Automations project={project} locale={locale} templates={templates}
@@ -573,6 +623,8 @@ export function TaskModeWorkspace({
           locale={locale}
           project={project}
           gitStatus={gitStatus}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleSidebar={toggleSidebar}
           isEditingWorkspacePath={isEditingWorkspacePath}
           setIsEditingWorkspacePath={setIsEditingWorkspacePath}
           isGitPanelOpen={isGitPanelOpen}
@@ -586,6 +638,7 @@ export function TaskModeWorkspace({
           <div className="codex-stage-primary" ref={taskViewRef}>
             {isComposingNew || !selectedTask ? (
               <TaskComposer
+                hasRunningTasks={sortedTasks.some(task => task.status === "running")}
                 baselines={sortedTasks.filter(task => task.projectId === project.id && task.status !== "running" &&
                   task.execution?.findings?.length)}
                 setTaskBusy={setTaskBusy}

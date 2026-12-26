@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { updateProject, type Project, type ProjectGitStatus } from "@forge/sdk";
-import { ForgeButton } from "@forge/ui";
+import { ForgeButton, IconButton } from "@forge/ui";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { rememberDirectory, WorkspaceDirectoryDialog } from "../workspace";
 import type { TaskNotice } from "./TaskComposer";
@@ -9,6 +9,8 @@ type TaskWorkspaceBarProps = {
   locale: "zh" | "en";
   project: Project;
   gitStatus: ProjectGitStatus | null;
+  isSidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
   isEditingWorkspacePath: boolean;
   setIsEditingWorkspacePath: (open: boolean) => void;
   isGitPanelOpen: boolean;
@@ -19,7 +21,8 @@ type TaskWorkspaceBarProps = {
 };
 
 export function TaskWorkspaceBar({
-  locale, project, gitStatus, isEditingWorkspacePath, setIsEditingWorkspacePath,
+  locale, project, gitStatus, isSidebarCollapsed = false, onToggleSidebar,
+  isEditingWorkspacePath, setIsEditingWorkspacePath,
   isGitPanelOpen, setIsGitPanelOpen, refreshGitStatus, onProjectUpdated, setNotice
 }: TaskWorkspaceBarProps) {
   const isZh = locale === "zh";
@@ -44,6 +47,28 @@ export function TaskWorkspaceBar({
           }} />
       )}
       <div className="codex-workspace-bar-left">
+        {onToggleSidebar ? (
+          <IconButton
+            size="sm"
+            className="sidebar-toggle-btn"
+            data-testid="sidebar-toggle"
+            aria-expanded={!isSidebarCollapsed}
+            aria-label={
+              isSidebarCollapsed
+                ? isZh ? "展开任务侧栏" : "Expand task sidebar"
+                : isZh ? "收起任务侧栏" : "Collapse task sidebar"
+            }
+            data-forge-hint={
+              isSidebarCollapsed
+                ? isZh ? "展开任务侧栏 (⌘B)" : "Expand sidebar (⌘B)"
+                : isZh ? "收起任务侧栏 (⌘B)" : "Collapse sidebar (⌘B)"
+            }
+            onClick={onToggleSidebar}
+            type="button"
+          >
+            <WorkspaceIcon name="sidebar" />
+          </IconButton>
+        ) : null}
         <ForgeButton variant="custom"
           className={`codex-workspace-path-btn${
             project.workspacePath ? "" : " is-unset"

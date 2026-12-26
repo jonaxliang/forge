@@ -1,5 +1,5 @@
 import { getMessages } from "../../i18n";
-import { TaskImages, type useTaskImages } from "./TaskImages";
+import { TaskImages, TaskImageTrigger, type useTaskImages } from "./TaskImages";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { RunDirectTaskRequest, Task, WorkflowRunWithNodes } from "@forge/sdk";
@@ -103,24 +103,32 @@ export function TaskFollowUp({
           rows={1}
           value={followUpFeedback}
         />
-        <TaskImages draft={images} disabled={busy || (selectedTask.status === "running" && selectedTask.mode !== "direct")} isZh={isZh} />
+        <TaskImages draft={images} disabled={busy || (selectedTask.status === "running" && selectedTask.mode !== "direct")} isZh={isZh} showTrigger={false} />
         <div className="codex-chat-composer-bar">
-          <ExecutorBadge
-            active={isEditingTaskModels}
-            aria-haspopup="dialog"
-            className="codex-chat-model-trigger"
-            data-testid="chat-model-switcher-trigger"
-            disabled={
-              selectedTask.status === "running" ||
-              busy
-            }
-            kind={getTaskProtocolKind(selectedTask)}
-            label={renderTaskModelSummary(selectedTask)}
-            onClick={() => openTaskModelDialog(selectedTask)}
-            running={selectedTask.status === "running"}
-            showChevron
-            size="sm"
-          />
+          <div className="codex-chat-composer-left">
+            <ExecutorBadge
+              active={isEditingTaskModels}
+              aria-haspopup="dialog"
+              className="codex-chat-model-trigger"
+              data-testid="chat-model-switcher-trigger"
+              disabled={
+                selectedTask.status === "running" ||
+                busy
+              }
+              kind={getTaskProtocolKind(selectedTask)}
+              label={renderTaskModelSummary(selectedTask)}
+              onClick={() => openTaskModelDialog(selectedTask)}
+              running={selectedTask.status === "running"}
+              showChevron
+              size="sm"
+            />
+            <TaskImageTrigger
+              compact
+              draft={images}
+              disabled={busy || (selectedTask.status === "running" && selectedTask.mode !== "direct")}
+              isZh={isZh}
+            />
+          </div>
 
           <div className="codex-chat-composer-actions">
             {selectedTask.status === "running" && selectedTask.mode === "direct" && (

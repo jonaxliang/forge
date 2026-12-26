@@ -32,13 +32,16 @@ export function App(props: AppProps = {}) {
       artifactFormatFilter, setArtifactFormatFilter, artifactPreviewDialog, setArtifactPreviewDialog,
       projectArtifacts
     },
-    settings: { executionSettings, defaultExecutorType, localClis, defaultLocalCliPreset },
+    settings: {
+      executionSettings, defaultExecutorType, localClis, localCliQuotas,
+      refreshingLocalCliQuotas, defaultLocalCliPreset
+    },
     board: {
       workflowRunDetailDialog, setWorkflowRunDetailDialog, tasks, workflowRunsByTaskId,
       dispatchTasks, reconnectVersion, retryingNodeRunIds, detailReviewFeedbackByNodeId,
       setDetailReviewFeedbackByNodeId, directTasks
     },
-    sync: { handleNavigatePage },
+    sync: { handleNavigatePage, refreshLocalCliQuotas },
     projectActions: { handleSelectProject },
     workflowActions: {
       handleReviewWorkflowNodeRun, handleCancelWorkflowRun, handleRetryTaskWorkflowNodeRun
@@ -104,7 +107,7 @@ export function App(props: AppProps = {}) {
         projects={projects}
         selectedProjectId={selectedProjectId}
         activePage={activePage}
-        executor={{ defaultExecutorType, defaultLocalCliPreset, localClis, executionSettings }}
+        executor={{ defaultExecutorType, defaultLocalCliPreset, localClis, localCliQuotas, executionSettings }}
         onNavigate={handleNavigatePage}
         onSelectProject={handleSelectProject}
         onProjectAction={setActiveWorkbenchAction}
@@ -135,6 +138,9 @@ export function App(props: AppProps = {}) {
             executionSettings={executionSettings}
             hasProjects={projects.length > 0}
             localClis={localClis}
+            localCliQuotas={localCliQuotas}
+            refreshingLocalCliQuotas={refreshingLocalCliQuotas}
+            onRefreshLocalCliQuotas={() => void refreshLocalCliQuotas(true)}
             locale={locale}
             onCreateProject={() => setActiveWorkbenchAction("project")}
             onManageProjects={() => setActiveWorkbenchAction("projects")}

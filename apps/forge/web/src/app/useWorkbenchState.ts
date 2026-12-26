@@ -7,6 +7,7 @@ import {
   type DetectedLocalCli,
   type ExecutionSettings,
   type ExecutorType,
+  type LocalCliQuotaMap,
   type Project,
   type Requirement,
   type Skill,
@@ -230,6 +231,8 @@ export function useWorkbenchState({
     );
   const [localClis, setLocalClis] = useState<DetectedLocalCli[]>([]);
   const [isDetectingLocalClis, setIsDetectingLocalClis] = useState(false);
+  const [localCliQuotas, setLocalCliQuotas] = useState<LocalCliQuotaMap>({});
+  const [refreshingLocalCliQuotas, setRefreshingLocalCliQuotas] = useState(false);
   const [defaultLocalCliPreset, setDefaultLocalCliPreset] = useState(
     initialExecutionSettings?.defaultLocalCliPreset ?? ""
   );
@@ -398,7 +401,8 @@ export function useWorkbenchState({
         if (skillProject.current === selectedProjectId) setSkills(next);
       },
       setExecutionSettings, defaultExecutorType, setDefaultExecutorType, localClis, setLocalClis,
-      isDetectingLocalClis, setIsDetectingLocalClis, defaultLocalCliPreset, setDefaultLocalCliPreset,
+      isDetectingLocalClis, setIsDetectingLocalClis, localCliQuotas, setLocalCliQuotas,
+      refreshingLocalCliQuotas, setRefreshingLocalCliQuotas, defaultLocalCliPreset, setDefaultLocalCliPreset,
       settingsStatus, isModelConfigured, executorOptions,
       setSettingsStatus: (next: StatusMessage) => {
         if (skillProject.current === selectedProjectId) setSettingsStatus(next);

@@ -1,6 +1,7 @@
 import {
   getExecutionSettings,
   listAttentionInbox,
+  listLocalCliQuotas,
   listLocalClis,
   type LocalCliPresetId,
   listProjects,
@@ -9,7 +10,7 @@ import {
   type ExecutionSettings,
   type Project
 } from "@forge/sdk";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { saveStoredLocale, type Locale } from "../i18n";
 import { type ActivePage, type SettingsSection, getPathForPage, saveStoredPreferredMode, readActivePageFromLocation, readSettingsSection } from "./routes";
 import { getBrowserStorage, readStoredProjectId, saveStoredProjectId } from "./preferences";
@@ -26,7 +27,8 @@ export function useWorkbenchSync(
       setEditedProjectName, setProjectStatus
     },
     settings: {
-      setSkills, setExecutionSettings, setDefaultExecutorType, setLocalClis, setIsDetectingLocalClis,
+      setSkills, executionSettings, setExecutionSettings, setDefaultExecutorType, localClis, setLocalClis,
+      setIsDetectingLocalClis, setLocalCliQuotas, setRefreshingLocalCliQuotas,
       setDefaultLocalCliPreset, setSettingsStatus
     },
     planning: {
@@ -89,6 +91,56 @@ export function useWorkbenchSync(
       // ignore
     }
   }
+
+  const quotaPresets = useMemo(() => {
+    const configs = executionSettings?.modelConfigs ?? [];
+    const active = new Set<LocalCliPresetId>();
+    for (const item of configs) {
+      if (item.kind !== "local-cli" || !item.localCliPreset) continue;
+      if (item.localCliPreset !== "codex" && item.localCliPreset !== "agy") continue;
+      if (localClis.length === 0 || localClis.some(cli => cli.id === item.localCliPreset && cli.installed)) {
+        active.add(item.localCliPreset as LocalCliPresetId);
+      }
+    }
+    return [...active].sort();
+  }, [executionSettings?.modelConfigs, localClis]);
+  const quotaPresetsKey = quotaPresets.join(",");
+  const quotaRequestId = useRef(0);
+
+  const refreshLocalCliQuotas = useCallback(async (refresh = true) => {
+    const presets = quotaPresetsKey ? (quotaPresetsKey.split(",") as LocalCliPresetId[]) : [];
+    if (!presets.length) return;
+    const req = ++quotaRequestId.current;
+    setRefreshingLocalCliQuotas(true);
+    try {
+      await Promise.all(
+        presets.map(async (presetId) => {
+          try {
+            const next = await listLocalCliQuotas("", { presetId, refresh });
+            if (req !== quotaRequestId.current) return;
+            setLocalCliQuotas((current) => {
+              const updated = { ...current };
+              if (next[presetId]) updated[presetId] = next[presetId];
+              else delete updated[presetId];
+              return updated;
+            });
+          } catch {
+            // Quota lookup is optional; keep silent in offline or unsupported environments.
+          }
+        })
+      );
+    } finally {
+      if (req === quotaRequestId.current) {
+        setRefreshingLocalCliQuotas(false);
+      }
+    }
+  }, [quotaPresetsKey, setLocalCliQuotas, setRefreshingLocalCliQuotas]);
+
+  useEffect(() => {
+    if (!quotaPresetsKey) return;
+    void refreshLocalCliQuotas(false);
+    return () => { quotaRequestId.current++; };
+  }, [quotaPresetsKey, refreshLocalCliQuotas]);
 
   useEffect(() => {
     void refreshLocalClis(undefined, false);
@@ -351,7 +403,7 @@ export function useWorkbenchSync(
   }
 
   return {
-    cliScanFailed, refreshLocalClis, refreshAttentionInbox, refreshWorkspaceAfterIntegration,
+    cliScanFailed, refreshLocalClis, refreshLocalCliQuotas, refreshAttentionInbox, refreshWorkspaceAfterIntegration,
     handleNavigatePage, handleOpenWorkflowTemplateDialog, handleCloseWorkflowTemplateDialog,
     handleChangeLocale, handleExecutionSettingsUpdated
   };

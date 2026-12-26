@@ -246,4 +246,34 @@ describe("Execution settings API", () => {
     const badResponse = await app.request("/api/local-clis/quota?presetId=not-a-preset");
     expect(badResponse.status).toBe(400);
   });
+
+  it("inherits global default local CLI settings when creating a project", async () => {
+    const app = createApp();
+
+    const createModel = await app.request("/api/execution-settings/models", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "local-cli",
+        localCliPreset: "codex",
+        name: "Codex CLI",
+        setAsDefault: true
+      })
+    });
+    expect(createModel.status).toBe(201);
+
+    const createProject = await app.request("/api/projects", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "TEST-InheritCliProject"
+      })
+    });
+    expect(createProject.status).toBe(201);
+    await expect(createProject.json()).resolves.toMatchObject({
+      name: "TEST-InheritCliProject",
+      defaultExecutorType: "local-cli",
+      defaultLocalCliPreset: "codex"
+    });
+  });
 });

@@ -34,7 +34,7 @@ export type LocalCliQuotaReadOptions = {
 };
 
 const QUOTA_SUPPORTED_PRESETS: readonly LocalCliPresetId[] = ["codex", "agy"];
-const POSITIVE_CACHE_TTL_MS = 60_000;
+const POSITIVE_CACHE_TTL_MS = 120_000;
 const NEGATIVE_CACHE_TTL_MS = 30_000;
 const DEFAULT_PROBE_TIMEOUT_MS = 6_000;
 

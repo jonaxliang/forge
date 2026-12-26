@@ -1,4 +1,4 @@
-import { TaskImages, useTaskImages } from "./TaskImages";
+import { TaskImages, TaskImageTrigger, useTaskImages } from "./TaskImages";
 import {
   createDirectTask, goalStrategy, runDirectTask, updateProject,
   type TaskStrategy, type TaskCollaborationMode, type Project, type ProjectGitStatus,
@@ -146,10 +146,12 @@ export function useTaskComposerDraft(
 
 export function TaskComposer({
   draft, models, project, locale, gitStatus, notice, setNotice, onOpenSettings, baselines,
+  hasRunningTasks = false,
   onEditWorkspacePath, onProjectUpdated, onCreated, onStarted, setTaskBusy
 }: {
   draft: ReturnType<typeof useTaskComposerDraft>;
   baselines: Task[];
+  hasRunningTasks?: boolean;
   models: ReturnType<typeof useTaskModels>;
   project: Project;
   locale: "zh" | "en";
@@ -340,18 +342,74 @@ export function TaskComposer({
   }
 
 
+  const workspaceCopy = getMessages(locale).workspace;
+  const changedCount = gitStatus?.isGitRepo ? gitStatus.changedFiles.length : 0;
+  const quickStarters = [
+    {
+      id: "inspect",
+      icon: "analysis" as const,
+      label: workspaceCopy.inspectProject,
+      goal: workspaceCopy.inspectionGoal,
+      strategy: "analysis" as const
+    },
+    changedCount > 0
+      ? {
+          id: "review-changes",
+          icon: "bug" as const,
+          label: `${workspaceCopy.reviewChanges} (${changedCount})`,
+          goal: workspaceCopy.reviewChangesGoal,
+          strategy: "analysis" as const
+        }
+      : {
+          id: "review-code",
+          icon: "bug" as const,
+          label: workspaceCopy.reviewCode,
+          goal: workspaceCopy.reviewCodeGoal,
+          strategy: "analysis" as const
+        },
+    {
+      id: "plan-feature",
+      icon: "plan" as const,
+      label: workspaceCopy.planFeature,
+      goal: workspaceCopy.planFeatureGoal,
+      strategy: "plan" as const
+    },
+    {
+      id: "explore-architecture",
+      icon: "layers" as const,
+      label: workspaceCopy.exploreArchitecture,
+      goal: workspaceCopy.exploreArchitectureGoal,
+      strategy: "analysis" as const
+    }
+  ];
+
   return (
     <div className="codex-composer-stage">
+      <div className="codex-composer-ambient" aria-hidden="true" />
       <div className="codex-composer-intro">
         <CodeWave hasPrompt={prompt.length > 0} />
-        <h2>{getMessages(locale).workspace.taskComposerHeading}</h2>
+        <h2>{workspaceCopy.taskComposerHeading}</h2>
         {!hasInput && !fixed && collaborationMode !== "development" && (
-          <ForgeButton type="button" size="sm" disabled={isSubmitting} onClick={() => {
-            setPrompt(getMessages(locale).workspace.inspectionGoal);
-            setAutomatic(false);
-            setStrategy("analysis");
-            promptInputRef.current?.focus();
-          }}>{getMessages(locale).workspace.inspectProject}</ForgeButton>
+          <div className="composer-quick-chips" role="group" aria-label={isZh ? "快捷意图" : "Quick starters"}>
+            {quickStarters.map((starter) => (
+              <ForgeButton
+                key={starter.id}
+                type="button"
+                variant="custom"
+                className="composer-quick-chip"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setPrompt(starter.goal);
+                  setAutomatic(false);
+                  setStrategy(starter.strategy);
+                  promptInputRef.current?.focus();
+                }}
+              >
+                <WorkspaceIcon name={starter.icon} />
+                <span>{starter.label}</span>
+              </ForgeButton>
+            ))}
+          </div>
         )}
       </div>
 
@@ -386,7 +444,7 @@ export function TaskComposer({
               rows={5}
               value={prompt}
             />
-            <TaskImages draft={images} disabled={isSubmitting} isZh={isZh} />
+            <TaskImages draft={images} disabled={isSubmitting} isZh={isZh} showTrigger={false} />
           </div>
 
           <div className="codex-composer-footer">
@@ -424,11 +482,13 @@ export function TaskComposer({
                 <WorkspaceIcon name="sliders" />
                 {views.moreSettings}
               </ForgeButton>
+              <TaskImageTrigger draft={images} disabled={isSubmitting} isZh={isZh} />
             </div>
             <div className="codex-composer-actions">
               <kbd>⌘ ↵</kbd>
               <ForgeButton
-                variant="secondary"
+                variant={hasRunningTasks ? "secondary" : "ghost"}
+                className="composer-queue-btn"
                 disabled={
                   isSubmitting || Boolean(teamError) || !hasInput
                 }

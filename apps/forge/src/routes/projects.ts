@@ -72,7 +72,7 @@ async function saveWithWorkspace<T>(
   }
 }
 
-export function registerProjectRoutes(api: Hono, { automations, decompositionResults, extensionRegistrations, projects, requirements, skills, triggers, publishers, tasks }: Services) {
+export function registerProjectRoutes(api: Hono, { automations, decompositionResults, executionSettings, extensionRegistrations, projects, requirements, skills, triggers, publishers, tasks }: Services) {
   api.get("/projects", async (c) => {
     return c.json({ projects: await projects.listProjects() });
   });
@@ -85,8 +85,27 @@ export function registerProjectRoutes(api: Hono, { automations, decompositionRes
     }
 
     try {
+      let { defaultExecutorType, defaultLocalCliPreset } = payload.data;
+      if (defaultExecutorType === undefined) {
+        const settings = await executionSettings.getExecutionSettings();
+        const activeConfig =
+          settings.modelConfigs.find((config) => config.id === settings.defaultModelConfigId) ??
+          settings.modelConfigs[0];
+        defaultExecutorType = activeConfig?.kind ?? settings.defaultExecutorType;
+        if (defaultExecutorType === "local-cli" && defaultLocalCliPreset === undefined) {
+          defaultLocalCliPreset =
+            activeConfig?.localCliPreset?.trim() ||
+            settings.defaultLocalCliPreset?.trim() ||
+            null;
+        }
+      }
       const project = await saveWithWorkspace(payload.data, workspacePath =>
-        projects.createProject({ ...payload.data, workspacePath })
+        projects.createProject({
+          ...payload.data,
+          defaultExecutorType,
+          defaultLocalCliPreset,
+          workspacePath
+        })
       );
 
       return c.json(project, 201);

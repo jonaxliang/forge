@@ -138,6 +138,9 @@ type VersionResult = Pick<DetectedLocalCli, "version" | "versionIssue">;
 type ScanOptions = { includeVersion?: boolean; presetId?: LocalCliPresetId; refresh?: boolean };
 type VersionCache = Map<string, { path: string; expires: number; result: Promise<VersionResult> }>;
 
+const POSITIVE_VERSION_CACHE_TTL_MS = 10 * 60_000;
+const TIMEOUT_VERSION_CACHE_TTL_MS = 30_000;
+
 export function createLocalCliDetector(env = process.env) {
   const cache: VersionCache = new Map();
   return (options: ScanOptions = {}) => detectInstalledLocalClis({ ...options, env }, cache);
@@ -181,11 +184,17 @@ export async function detectInstalledLocalClis(
         let entry = cache?.get(preset.id);
         if (options.refresh || entry?.path !== resolvedPath || entry.expires <= Date.now()) {
           const result = readBinaryVersion(resolvedPath, preset.versionArgs, env, preset.id === "pi" ? 5000 : 2000);
-          entry = { path: resolvedPath, expires: Date.now() + 60_000, result };
+          entry = { path: resolvedPath, expires: Date.now() + POSITIVE_VERSION_CACHE_TTL_MS, result };
           cache?.set(preset.id, entry);
         }
         version = await entry.result;
-        if (version.versionIssue && cache?.get(preset.id) === entry) cache.delete(preset.id);
+        if (version.versionIssue && cache?.get(preset.id) === entry) {
+          if (version.versionIssue === "timeout") {
+            entry.expires = Date.now() + TIMEOUT_VERSION_CACHE_TTL_MS;
+          } else {
+            cache.delete(preset.id);
+          }
+        }
       }
 
       return {

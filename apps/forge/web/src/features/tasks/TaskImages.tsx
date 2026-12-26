@@ -47,21 +47,56 @@ function Thumbnail({ file }: { file: File }) {
   return <img src={url} alt={file.name} />;
 }
 
-export function TaskImages({ draft, disabled, isZh }: {
-  draft: ReturnType<typeof useTaskImages>; disabled: boolean; isZh: boolean;
+export function TaskImageTrigger({ draft, disabled, isZh, compact = false }: {
+  draft: ReturnType<typeof useTaskImages>; disabled: boolean; isZh: boolean; compact?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const copy = getMessages(isZh ? "zh" : "en").workspace;
+  return (
+    <>
+      <ForgeInput hidden multiple type="file" ref={input} accept={taskImageTypes.join(",")}
+        onChange={event => {
+          draft.add(Array.from(event.target.files ?? []));
+          event.target.value = "";
+        }} />
+      <ForgeButton
+        type="button"
+        variant="custom"
+        className={`composer-image-trigger${compact ? " is-compact" : ""}`}
+        disabled={disabled}
+        aria-label={copy.addImage}
+        data-forge-hint={`${copy.addImage} · ${copy.imageHint}`}
+        onClick={() => input.current?.click()}
+      >
+        <WorkspaceIcon name="image" />
+        {!compact && draft.files.length > 0 ? <span className="composer-image-count">{draft.files.length}</span> : null}
+      </ForgeButton>
+    </>
+  );
+}
+
+export function TaskImages({ draft, disabled, isZh, showTrigger = true }: {
+  draft: ReturnType<typeof useTaskImages>; disabled: boolean; isZh: boolean; showTrigger?: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const copy = getMessages(isZh ? "zh" : "en").workspace;
+  if (!showTrigger && draft.files.length === 0 && !draft.invalid) {
+    return null;
+  }
   return <div className="task-images">
-    <ForgeInput hidden multiple type="file" ref={input} accept={taskImageTypes.join(",")}
-      onChange={event => {
-        draft.add(Array.from(event.target.files ?? []));
-        event.target.value = "";
-      }} />
-    <ForgeButton type="button" variant="secondary" size="sm" disabled={disabled}
-      data-forge-hint={copy.imageHint} onClick={() => input.current?.click()}>
-      <WorkspaceIcon name="plus" />{copy.addImage}
-    </ForgeButton>
+    {showTrigger ? (
+      <>
+        <ForgeInput hidden multiple type="file" ref={input} accept={taskImageTypes.join(",")}
+          onChange={event => {
+            draft.add(Array.from(event.target.files ?? []));
+            event.target.value = "";
+          }} />
+        <ForgeButton type="button" variant="secondary" size="sm" disabled={disabled}
+          data-forge-hint={copy.imageHint} onClick={() => input.current?.click()}>
+          <WorkspaceIcon name="plus" />{copy.addImage}
+        </ForgeButton>
+      </>
+    ) : null}
     {draft.files.map((file, index) => <span className="task-thumbnail" key={index}>
       <Thumbnail file={file} />
       <IconButton type="button" disabled={disabled}

@@ -571,6 +571,14 @@ export type Messages = {
     taskComposerHeading: string;
     inspectProject: string;
     inspectionGoal: string;
+    reviewChanges: string;
+    reviewChangesGoal: string;
+    reviewCode: string;
+    reviewCodeGoal: string;
+    planFeature: string;
+    planFeatureGoal: string;
+    exploreArchitecture: string;
+    exploreArchitectureGoal: string;
     addImage: string;
     removeImage: string;
     imageHint: string;

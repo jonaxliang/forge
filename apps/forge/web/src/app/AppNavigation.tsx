@@ -1,6 +1,6 @@
-import type { DetectedLocalCli, ExecutionSettings, ExecutorType, Project } from "@forge/sdk";
+import type { DetectedLocalCli, ExecutionSettings, ExecutorType, LocalCliPresetId, LocalCliQuotaMap, Project } from "@forge/sdk";
 import { ExecutorBadge, ForgeButton, IconButton, ForgeSelect, SegmentedControl } from "@forge/ui";
-import { getProviderLabel } from "../features/settings";
+import { formatQuotaWindowLabel, getProviderLabel } from "../features/settings";
 import type { getMessages } from "../i18n";
 import { getModelLogo } from "../shared/components/ModelLogo";
 import { useTabIndicator } from "../shared/components/Motion";
@@ -48,6 +48,7 @@ export function AppNavigation({
     defaultLocalCliPreset: string;
     executionSettings: ExecutionSettings | null;
     localClis: DetectedLocalCli[];
+    localCliQuotas?: LocalCliQuotaMap;
   };
   onNavigate: (page: ActivePage) => void;
   onProjectAction: (action: "projects") => void;
@@ -56,7 +57,7 @@ export function AppNavigation({
 }) {
   const locale = t.locale;
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
-  const { executionSettings, defaultExecutorType, defaultLocalCliPreset, localClis } = executor;
+  const { executionSettings, defaultExecutorType, defaultLocalCliPreset, localClis, localCliQuotas } = executor;
   const mode = getPageMode(activePage);
   const indicator = useTabIndicator();
   const workflowPages = [
@@ -118,6 +119,19 @@ export function AppNavigation({
               (cli.id !== "custom" && cli.installed)
           )
         : Boolean(executionSettings?.modelConfigured);
+
+  const activeQuota = kind === "local-cli" && preset ? localCliQuotas?.[preset as LocalCliPresetId] : undefined;
+  const activeQuotaSummary = activeQuota?.windows.length
+    ? (() => {
+        const tightest = activeQuota.windows.reduce((min, win) =>
+          win.remainingPercent < min.remainingPercent ? win : min
+        );
+        const label = formatQuotaWindowLabel(tightest.windowDurationMins, locale === "zh", true);
+        return locale === "zh"
+          ? `${label}余 ${Math.round(tightest.remainingPercent)}%`
+          : `${label} ${Math.round(tightest.remainingPercent)}% left`;
+      })()
+    : null;
 
   return (
     <header className="studio-nav" aria-label={t.nav.statusLabel}>
@@ -211,7 +225,7 @@ export function AppNavigation({
           onClick={onModelSettings}
           ready={activeExecutorReady}
           size="md"
-          data-forge-hint={`${activeExecutorChipLabel} · ${locale === "zh" ? "管理模型配置" : "Manage model settings"}`}
+          data-forge-hint={`${activeExecutorChipLabel}${activeQuotaSummary ? ` · ${activeQuotaSummary}` : ""} · ${locale === "zh" ? "管理模型配置" : "Manage model settings"}`}
         />
         <IconButton size="md"
           aria-current={activePage === "settings" ? "page" : undefined}

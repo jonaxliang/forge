@@ -28,7 +28,11 @@ const paths = {
   board: "M3 4h18v16H3z M9 4v16 M15 4v16",
   artifacts: "M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M8 4.3l9 5",
   plus: "M5 12h14 M12 5v14",
-  arrow: "m9 6 6 6-6 6"
+  arrow: "m9 6 6 6-6 6",
+  image: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z M21 15l-5-5L6 19",
+  sidebar: "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z M9 4v16",
+  refresh: "M20 12a8 8 0 1 1-2.3-5.6L20 8.5 M20 4v4.5h-4.5",
+  layers: "M12 3 3 8l9 5 9-5-9-5Z M3 13l9 5 9-5 M3 18l9 5 9-5"
 };
 
 export function WorkspaceIcon({ name }: { name: keyof typeof paths }) {

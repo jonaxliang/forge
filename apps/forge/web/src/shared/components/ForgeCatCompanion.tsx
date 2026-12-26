@@ -44,12 +44,16 @@ export function ForgeCatCompanion({
     <div className="forge-cat-stage" data-testid="forge-cat-companion" data-mood={expression}>
       <svg aria-hidden="true" width="0" height="0" className="forge-cat-defs">
         <defs>
-          <filter id={outlineId} colorInterpolationFilters="sRGB">
-            <feMorphology in="SourceAlpha" operator="dilate" radius="2" result="outline" />
-            <feFlood floodColor="#ffdda8" result="paper" />
-            <feComposite in="paper" in2="outline" operator="in" />
+          <filter id={outlineId} colorInterpolationFilters="sRGB" x="-15%" y="-15%" width="130%" height="130%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="1.15" result="outline" />
+            <feFlood floodColor="#e6c39c" floodOpacity="0.46" result="rim" />
+            <feComposite in="rim" in2="outline" operator="in" result="rimStroke" />
+            <feGaussianBlur in="SourceAlpha" stdDeviation="2.6" result="glowBlur" />
+            <feFlood floodColor="#ff7a2f" floodOpacity="0.16" result="glowColor" />
+            <feComposite in="glowColor" in2="glowBlur" operator="in" result="softGlow" />
             <feMerge>
-              <feMergeNode />
+              <feMergeNode in="softGlow" />
+              <feMergeNode in="rimStroke" />
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>

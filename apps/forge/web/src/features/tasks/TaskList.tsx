@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { Task } from "@forge/sdk";
+import type { LocalCliQuotaMap, Task } from "@forge/sdk";
 import {
   IconButton,
   ForgeButton,
@@ -15,6 +15,7 @@ import { ModelLogo } from "../../shared/components/ModelLogo";
 import { MascotCue } from "../../shared/components/Feedback";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { getMessages } from "../../i18n";
+import { TaskQuotaDock } from "./TaskQuotaDock";
 
 type TaskFilter = "all" | "active" | "completed";
 
@@ -59,11 +60,17 @@ export function useTaskList(tasks: Task[], locale: "en" | "zh" = "en") {
 }
 
 export function TaskList({
-  automations, modelChoices, onDelete, busyTaskIds,
+  automations, modelChoices, selectedModelIds = [], localCliQuotas, refreshingLocalCliQuotas,
+  onQuickSelectModel, onRefreshLocalCliQuotas, onDelete, busyTaskIds,
   isZh, list, isComposingNew, selectedTask, onNew, onSelect, onRunAll
 }: {
   automations?: React.ReactNode;
   modelChoices: ModelChoice[];
+  selectedModelIds?: string[];
+  localCliQuotas?: LocalCliQuotaMap;
+  refreshingLocalCliQuotas?: boolean;
+  onQuickSelectModel?: (choiceId: string) => void;
+  onRefreshLocalCliQuotas?: () => void;
   onDelete: (task: Task) => Promise<void>;
   busyTaskIds: ReadonlySet<string>;
   isZh: boolean;
@@ -92,7 +99,11 @@ export function TaskList({
     >
       <div className="codex-sidebar-top">
         <div className="rail-heading"><strong>{isZh ? "任务" : "Tasks"}</strong><span>{sortedTasks.length}</span></div>
-        <ForgeButton variant="ember" className="codex-new-task-btn"
+        <ForgeButton
+          variant={isComposingNew ? "secondary" : "ember"}
+          active={isComposingNew}
+          aria-current={isComposingNew ? "page" : undefined}
+          className={`codex-new-task-btn${isComposingNew ? " is-composing" : ""}`}
           data-testid="new-task-button"
           onClick={onNew}
           type="button"
@@ -104,29 +115,31 @@ export function TaskList({
         </ForgeButton>
 
         {automations}
-        <ForgeSearch
-          aria-label={isZh ? "搜索任务" : "Search tasks"}
-          className="task-search"
-          clearLabel={isZh ? "清空搜索" : "Clear search"}
-          onChange={event => setSearch(event.target.value)}
-          onClear={() => setSearch("")}
-          placeholder={isZh ? "搜索任务、模型或状态" : "Search tasks, models or status"}
-          value={search}
-        />
-        <SegmentedControl
-          aria-label={isZh ? "筛选对话" : "Filter tasks"}
-          className="codex-filter-segmented"
-          fullWidth
-          itemClassName="codex-filter-tab"
-          onChange={(nextFilter) => setFilter(nextFilter)}
-          options={[
-            { label: isZh ? "全部" : "All", hint: taskHints.all, value: "all" as const },
-            { label: groupLabels.running, hint: taskHints.running, value: "active" as const },
-            { label: taskStatus.completed, hint: taskHints.completed, value: "completed" as const }
-          ]}
-          size="sm"
-          value={filter}
-        />
+        <div className={`codex-sidebar-filters${sortedTasks.length === 0 ? " is-empty" : ""}`}>
+          <ForgeSearch
+            aria-label={isZh ? "搜索任务" : "Search tasks"}
+            className="task-search"
+            clearLabel={isZh ? "清空搜索" : "Clear search"}
+            onChange={event => setSearch(event.target.value)}
+            onClear={() => setSearch("")}
+            placeholder={isZh ? "搜索任务、模型或状态" : "Search tasks, models or status"}
+            value={search}
+          />
+          <SegmentedControl
+            aria-label={isZh ? "筛选对话" : "Filter tasks"}
+            className="codex-filter-segmented"
+            fullWidth
+            itemClassName="codex-filter-tab"
+            onChange={(nextFilter) => setFilter(nextFilter)}
+            options={[
+              { label: isZh ? "全部" : "All", hint: taskHints.all, value: "all" as const },
+              { label: groupLabels.running, hint: taskHints.running, value: "active" as const },
+              { label: taskStatus.completed, hint: taskHints.completed, value: "completed" as const }
+            ]}
+            size="sm"
+            value={filter}
+          />
+        </div>
 
         {readyInitTasks.length > 1 ? (
           <ForgeButton variant="secondary" size="sm"
@@ -151,7 +164,9 @@ export function TaskList({
                 ? (isZh ? "没有匹配的任务，请更换关键词或清空搜索。" : "No matching tasks. Try another keyword or clear the search.")
                 : filter !== "all"
                   ? (isZh ? "此分类下没有任务。选择「全部」查看所有任务。" : "No tasks in this view. Select All to see every task.")
-                  : (isZh ? "还没有任务。点击「新建任务」开始。" : "No tasks yet. Select New Task to begin.")}
+                  : isComposingNew
+                    ? (isZh ? "还没有任务，在右侧输入目标即可开始。" : "No tasks yet. Describe a goal on the right to start.")
+                    : (isZh ? "还没有任务。点击「新建任务」开始。" : "No tasks yet. Select New Task to begin.")}
             </p>
           </div>
         ) : (
@@ -208,6 +223,17 @@ export function TaskList({
           })}
         </div>
       )}
+      {onQuickSelectModel ? (
+        <TaskQuotaDock
+          isZh={isZh}
+          modelChoices={modelChoices}
+          selectedModelIds={selectedModelIds}
+          quotas={localCliQuotas}
+          refreshing={refreshingLocalCliQuotas}
+          onQuickSelect={onQuickSelectModel}
+          onRefresh={onRefreshLocalCliQuotas}
+        />
+      ) : null}
     </aside>
   );
 }
