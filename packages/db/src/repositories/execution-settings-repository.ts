@@ -532,11 +532,19 @@ export function createExecutionSettingsRepository(
         if (fallback) {
           updated = applyModelConfigToLegacyFields(updated, fallback);
         } else {
+          const defaults = modelProviderDefaults["openai-compatible"];
           updated = {
             ...updated,
+            defaultExecutorType: "model-api",
             defaultLocalCliPreset: "",
             defaultModelConfigId: "",
-            modelApiKey: ""
+            localCliCommandOverride: "",
+            localCliExtraArgs: "",
+            localCliModel: "",
+            modelApiKey: "",
+            modelBaseUrl: defaults.baseUrl,
+            modelName: defaults.modelName,
+            modelProvider: "openai-compatible"
           };
         }
       }

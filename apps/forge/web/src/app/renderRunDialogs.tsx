@@ -5,7 +5,7 @@ import { parseWorkflowDefinition } from "../features/workflows/templates";
 import { getOrderedWorkflowRuns } from "../features/workflows/runs";
 import { getRequirementFinalTask } from "../features/tasks/board";
 import { getWorkflowRunAcceptanceArtifact, getArtifactFileBadge } from "../features/artifacts/artifacts";
-import { getProjectDefaultExecutorValue } from "../features/settings/executors";
+import { resolveDefaultExecutorOptionValue } from "../features/settings/executors";
 import type { Workbench } from "./useWorkbench";
 
 export function renderRunDialogs(
@@ -24,7 +24,7 @@ export function renderRunDialogs(
     projects: { selectedProject },
     workflowActions: { handleStartTaskWorkflowRun, handleRejectRequirementAcceptance },
     requirementActions: { handleAcceptRequirement },
-    settings: { executorOptions }
+    settings: { executionSettings, executorOptions }
   }: Pick<Workbench, "navigation" | "templates" | "planning" | "board" | "artifacts" | "projects" | "workflowActions" | "requirementActions" | "settings">
 ) {
   const activeWorkflowRunFile = workflowRunExecutorDialog
@@ -35,10 +35,15 @@ export function renderRunDialogs(
   const activeWorkflowRunTemplate = activeWorkflowRunFile
     ? parseWorkflowDefinition(activeWorkflowRunFile.definition)
     : null;
+  const defaultExecutorOptionValue = resolveDefaultExecutorOptionValue(
+    executorOptions,
+    selectedProject,
+    executionSettings
+  );
   const defaultWorkflowRunExecutorLabel =
     executorOptions.find(
-      (option) => option.value === getProjectDefaultExecutorValue(selectedProject)
-    )?.label ?? t.workspace.modelApiExecutorLabel;
+      (option) => option.value === defaultExecutorOptionValue
+    )?.label ?? t.settings.modelMissing;
 
   const activeRequirementAcceptanceRequirement =
     requirementAcceptanceDialogRequirementId
@@ -97,7 +102,7 @@ export function renderRunDialogs(
             <ForgeButton variant="secondary" onClick={close} type="button">
               {t.workspace.cancelRequirementEdit}
             </ForgeButton>
-            <ForgeButton variant="ember" form={formId} type="submit">
+            <ForgeButton variant="ember" disabled={executorOptions.length === 0} form={formId} type="submit">
               {t.workspace.startRun}
             </ForgeButton>
           </>
@@ -124,6 +129,7 @@ export function renderRunDialogs(
                 </div>
                 <ExecutorSelect
                   aria-label={`${t.workspace.workflowNodeExecutorLabel}: ${node.id}`}
+                  emptyLabel={t.settings.modelMissing}
                   options={executorOptions}
                   onChange={(event) =>
                     setWorkflowRunExecutorDialog((currentDialog) =>
@@ -141,7 +147,7 @@ export function renderRunDialogs(
                   onInput={() => setWorkflowRunExecutorError("")}
                   value={
                     workflowRunExecutorDialog.assignments[node.id] ??
-                    getProjectDefaultExecutorValue(selectedProject)
+                    defaultExecutorOptionValue
                   }
                 />
               </div>

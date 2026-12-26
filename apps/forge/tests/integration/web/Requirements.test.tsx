@@ -770,6 +770,28 @@ describe("Requirements", () => {
             updatedAt: timestamp
           }
         ]}
+        initialExecutionSettings={{
+          defaultExecutorType: "model-api",
+          defaultModelConfigId: "mc_api",
+          modelBaseUrl: "https://api.openai.com/v1",
+          modelConfigs: [
+            {
+              apiKeyConfigured: true,
+              configured: true,
+              createdAt: timestamp,
+              id: "mc_api",
+              kind: "model-api",
+              modelName: "gpt-4.1-mini",
+              modelProvider: "openai",
+              name: "Model API",
+              updatedAt: timestamp
+            }
+          ],
+          modelConfigured: true,
+          modelName: "gpt-4.1-mini",
+          modelProvider: "openai",
+          updatedAt: timestamp
+        }}
         initialPage="requirements"
         initialProjects={[
           {

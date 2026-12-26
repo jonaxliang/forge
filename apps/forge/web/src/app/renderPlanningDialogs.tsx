@@ -2,11 +2,13 @@ import { ExecutorSelect } from "../shared/components/ExecutorSelect";
 import { ForgeButton, ForgeDialog, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea, StatusBadge } from "@forge/ui";
 import { MascotCue, StatusMascotMessage } from "../shared/components/Feedback";
 import { getRequirementStatusLabel, getRequirementClarificationPrompt } from "../features/requirements/planning";
+import { resolveDefaultExecutorOptionValue } from "../features/settings/executors";
 import type { Workbench } from "./useWorkbench";
 
 export function renderPlanningDialogs(
   {
     navigation: { activePage, t },
+    projects: { selectedProject },
     planning: {
       requirements, requirementStatus, editedRequirementTitles, setEditedRequirementTitles, editedRequirementBodies,
       setEditedRequirementBodies, editingRequirementId, setEditingRequirementId,
@@ -19,8 +21,8 @@ export function renderPlanningDialogs(
       handleDeleteRequirement, handleResetRequirement, handleCreateDecompositionResult, handleStartRequirementAutoLoop,
       handleUpdateRequirement, closeClarificationDialog, handleSaveClarificationAnswer
     },
-    settings: { executorOptions }
-  }: Pick<Workbench, "navigation" | "planning" | "requirementActions" | "settings">
+    settings: { executionSettings, executorOptions }
+  }: Pick<Workbench, "navigation" | "projects" | "planning" | "requirementActions" | "settings">
 ) {
   const activeDecompositionRequirement = decompositionDialog
     ? requirements.find(
@@ -40,10 +42,19 @@ export function renderPlanningDialogs(
   const activeClarificationPrompt = activeClarificationRequirement
     ? getRequirementClarificationPrompt(activeClarificationRequirement)
     : null;
+  const effectiveDecompositionExecutorValue = executorOptions.some(
+    (option) => option.value === selectedDecompositionExecutorValue
+  )
+    ? selectedDecompositionExecutorValue
+    : resolveDefaultExecutorOptionValue(
+        executorOptions,
+        selectedProject,
+        executionSettings
+      );
   const selectedDecompositionExecutorLabel =
     executorOptions.find(
-      (option) => option.value === selectedDecompositionExecutorValue
-    )?.label ?? t.workspace.modelApiExecutorLabel;
+      (option) => option.value === effectiveDecompositionExecutorValue
+    )?.label ?? t.settings.modelMissing;
 
   function renderDecompositionDialog() {
     if (!decompositionDialog || !activeDecompositionRequirement) {
@@ -61,9 +72,9 @@ export function renderPlanningDialogs(
         description={requirement.title}
         footer={!running && <>
           <ForgeButton onClick={close}>{t.workspace.cancelRequirementEdit}</ForgeButton>
-          <ForgeButton variant="ember" onClick={() => {
+          <ForgeButton variant="ember" disabled={preview && !effectiveDecompositionExecutorValue} onClick={() => {
             close();
-            if (preview) void handleCreateDecompositionResult(requirement.id, selectedDecompositionExecutorValue);
+            if (preview) void handleCreateDecompositionResult(requirement.id, effectiveDecompositionExecutorValue);
             else void handleStartRequirementAutoLoop(requirement.id);
           }}>{preview ? t.workbench.plan : executeLabel}</ForgeButton>
         </>}>
@@ -92,8 +103,9 @@ export function renderPlanningDialogs(
             {preview && <label>
               {t.workspace.executorLabel}
               <ExecutorSelect options={executorOptions}
+                emptyLabel={t.settings.modelMissing}
                 onChange={event => setSelectedDecompositionExecutorValue(event.target.value)}
-                value={selectedDecompositionExecutorValue}
+                value={effectiveDecompositionExecutorValue}
               />
             </label>}
           </div>

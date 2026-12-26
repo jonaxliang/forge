@@ -23,7 +23,7 @@ import {
 } from "../features/tasks/board";
 import {
   readExecutorOptionValue,
-  getProjectDefaultExecutorValue,
+  resolveDefaultExecutorOptionValue,
   createWorkflowRunExecutorAssignments
 } from "../features/settings/executors";
 import type { WorkbenchState } from "./useWorkbenchState";
@@ -44,8 +44,9 @@ export function workflowActions(
       projectTasks, visibleTaskBoardTasks
     },
     planning: { projectRequirements, setSelectedRequirementWorkflowId, setRequirementAcceptanceDialogRequirementId },
-    projects: { selectedProject }
-  }: Pick<WorkbenchState, "templates" | "navigation" | "board" | "planning" | "projects">,
+    projects: { selectedProject },
+    settings: { executionSettings, executorOptions }
+  }: Pick<WorkbenchState, "templates" | "navigation" | "board" | "planning" | "projects" | "settings">,
   refreshAttentionInbox: () => Promise<void>
 ) {
   async function handleReviewWorkflowNodeRun(
@@ -221,7 +222,11 @@ export function workflowActions(
     setWorkflowRunExecutorDialog({
       assignments: createWorkflowRunExecutorAssignments(
         workflow,
-        getProjectDefaultExecutorValue(selectedProject)
+        resolveDefaultExecutorOptionValue(
+          executorOptions,
+          selectedProject,
+          executionSettings
+        )
       ),
       taskId,
       workflowFileId: workflowFile.id
@@ -242,7 +247,7 @@ export function workflowActions(
       const nodeExecutorAssignments = Object.entries(
         workflowRunExecutorDialog.assignments
       ).map(([nodeId, value]) => ({
-        ...readExecutorOptionValue(value),
+        ...readExecutorOptionValue(value, executorOptions),
         nodeId
       }));
       const workflowRun = await startTaskWorkflowRun(
@@ -324,10 +329,14 @@ export function workflowActions(
         const nodeExecutorAssignments = Object.entries(
           createWorkflowRunExecutorAssignments(
             workflow,
-            getProjectDefaultExecutorValue(selectedProject)
+            resolveDefaultExecutorOptionValue(
+              executorOptions,
+              selectedProject,
+              executionSettings
+            )
           )
         ).map(([nodeId, value]) => ({
-          ...readExecutorOptionValue(value),
+          ...readExecutorOptionValue(value, executorOptions),
           nodeId
         }));
         const startedRun = await startTaskWorkflowRun(

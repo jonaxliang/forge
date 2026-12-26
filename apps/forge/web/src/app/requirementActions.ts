@@ -17,7 +17,10 @@ import { defaultWorkflowTemplates } from "../features/workflows/default-workflow
 import { errorStatus } from "../shared/components/Feedback";
 import { userError } from "../shared/user-error";
 import { createEditableDecompositionItems } from "../features/requirements/planning";
-import { getProjectDefaultExecutorValue, readExecutorOptionValue } from "../features/settings/executors";
+import {
+  readExecutorOptionValue,
+  resolveDefaultExecutorOptionValue
+} from "../features/settings/executors";
 import type { WorkbenchState } from "./useWorkbenchState";
 
 export function requirementActions(
@@ -37,7 +40,8 @@ export function requirementActions(
       setSelectedDecompositionExecutorValue, setAutoLoopBusyRequirementIds,
       activeClarificationRequirement
     },
-    board: { setTaskBoardStatus, dispatchTasks, setFocusedRequirementId, setWorkflowView }
+    board: { setTaskBoardStatus, dispatchTasks, setFocusedRequirementId, setWorkflowView },
+    settings: { executionSettings, executorOptions }
   }: Pick<WorkbenchState, "navigation" | "projects" | "templates" | "planning" | "board" | "settings">,
   refreshWorkspaceAfterIntegration: () => Promise<void>
 ) {
@@ -232,7 +236,13 @@ export function requirementActions(
     }
 
     const project = projects.find(item => item.id === requirement.projectId);
-    setSelectedDecompositionExecutorValue(getProjectDefaultExecutorValue(project ?? null));
+    setSelectedDecompositionExecutorValue(
+      resolveDefaultExecutorOptionValue(
+        executorOptions,
+        project ?? null,
+        executionSettings
+      )
+    );
     setDecompositionDialog({
       estimatedSeconds: 0,
       executorLabel: "",
@@ -255,7 +265,7 @@ export function requirementActions(
     try {
       const result = await createRequirementDecompositionResult(
         requirementId,
-        executorValue ? readExecutorOptionValue(executorValue) : {}
+        executorValue ? readExecutorOptionValue(executorValue, executorOptions) : {}
       );
       setRequirements((currentRequirements) =>
         currentRequirements.map((requirement) =>

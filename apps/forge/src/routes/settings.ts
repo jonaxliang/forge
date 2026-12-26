@@ -112,23 +112,22 @@ function serializeModelConfig(config: ModelConfig) {
 }
 
 function serializeExecutionSettings(settings: ExecutionSettings) {
+  const hasModelConfigs = settings.modelConfigs.length > 0;
   return {
     defaultExecutorType: settings.defaultExecutorType,
     defaultLocalCliPreset: settings.defaultLocalCliPreset,
     defaultModelConfigId: settings.defaultModelConfigId,
     localCliCommandOverride: settings.localCliCommandOverride,
-    localCliConfigured: Boolean(
-      settings.defaultLocalCliPreset ||
-        settings.localCliCommandOverride ||
-        settings.modelConfigs.some((item) => item.kind === "local-cli")
-    ),
+    localCliConfigured: settings.modelConfigs.some((item) => item.kind === "local-cli"),
     localCliExtraArgs: settings.localCliExtraArgs,
     localCliModel: settings.localCliModel,
     localCliPermissionMode: settings.localCliPermissionMode,
     maxWorkflowDurationSeconds: settings.maxWorkflowDurationSeconds,
     modelBaseUrl: settings.modelBaseUrl,
     modelConfigs: settings.modelConfigs.map(serializeModelConfig),
-    modelConfigured: isModelConfigured(settings),
+    modelConfigured: hasModelConfigs
+      ? settings.modelConfigs.some((item) => item.kind === "model-api" && isModelConfigReady(item))
+      : false,
     modelName: settings.modelName,
     modelProvider: settings.modelProvider,
     nodeTimeoutSeconds: settings.nodeTimeoutSeconds,

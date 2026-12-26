@@ -581,18 +581,22 @@ test("decomposition shows executor icons in the picker and current selection", a
     await page.setViewportSize({ width, height: 850 });
     await picker.locator("select").click();
     const menu = picker.getByRole("listbox");
-    await menu.locator("svg").waitFor();
+    await menu.locator("img").first().waitFor();
     assert.equal(await menu.locator("img").count(), 5);
+    assert.equal(await menu.locator("svg").count(), 0);
     await menu.locator(`img[src="/brand/models/${brand}.svg"]`).click();
     await picker.locator(`:scope > img[src="/brand/models/${brand}.svg"]`).waitFor();
-    assert.equal(await picker.locator("select").inputValue(), "local-cli:" + brand);
+    assert.match(await picker.locator("select").inputValue(), /^model-config:/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
   await page.route("**/requirements/*/decomposition-result", route => route.fulfill({ status: 409, json: { error: "Test" } }));
   const request = page.waitForRequest("**/requirements/*/decomposition-result");
   await dialog.getByRole("button", { name: "Generate plan" }).click();
   assert.equal((await request).method(), "POST");
-  assert.deepEqual((await request).postDataJSON(), { executorType: "local-cli", localCliPreset: "claude" });
+  const payload = (await request).postDataJSON();
+  assert.equal(payload.executorType, "local-cli");
+  assert.equal(payload.localCliPreset, "claude");
+  assert.match(payload.modelConfigId, /^mc_/);
   assert.deepEqual(errors, []);
 });
 

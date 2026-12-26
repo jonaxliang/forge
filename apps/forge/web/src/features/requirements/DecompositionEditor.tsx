@@ -1,7 +1,7 @@
 import { ExecutorSelect } from "../../shared/components/ExecutorSelect";
 import { ForgeButton, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea } from "@forge/ui";
 import type { getMessages } from "../../i18n";
-import { getExecutorOptionValue, readExecutorOptionValue } from "../settings";
+import { readExecutorOptionValue, type ExecutorOption } from "../settings";
 import type { EditableDecompositionItem } from "./planning";
 
 export function DecompositionEditor({
@@ -11,7 +11,7 @@ export function DecompositionEditor({
   t: ReturnType<typeof getMessages>;
   busy: boolean;
   defaultLocalCliPreset: string;
-  executorOptions: { label: string; value: string }[];
+  executorOptions: ExecutorOption[];
   summary: string;
   items: EditableDecompositionItem[];
   onChangeSummary: (value: string) => void;
@@ -98,18 +98,27 @@ export function DecompositionEditor({
             <label className="decomposition-item-executor-field">
               {t.workspace.executorLabel}
               <ExecutorSelect options={executorOptions}
+                emptyLabel={t.settings.modelMissing}
                 onChange={(event) => {
                   const value = event.target.value;
                   const selected = executorOptions.find((option) => option.value === value);
                   updateItem(index, {
                     executorLabel: selected?.label ?? t.workspace.modelApiExecutorLabel,
-                    executorType: readExecutorOptionValue(value).executorType
+                    executorType: readExecutorOptionValue(value, executorOptions).executorType
                   });
                 }}
-                value={executorOptions.find(option => option.label === item.executorLabel)?.value ?? getExecutorOptionValue(
-                  item.executorType,
-                  item.executorType === "local-cli" ? defaultLocalCliPreset : null
-                )}
+                value={
+                  executorOptions.find(option => option.label === item.executorLabel)?.value ??
+                  executorOptions.find(
+                    option =>
+                      option.executorType === item.executorType &&
+                      (item.executorType !== "local-cli" ||
+                        !defaultLocalCliPreset ||
+                        option.localCliPreset === defaultLocalCliPreset)
+                  )?.value ??
+                  executorOptions.find(option => option.executorType === item.executorType)?.value ??
+                  ""
+                }
               />
             </label>
           </fieldset>

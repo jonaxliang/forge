@@ -100,6 +100,7 @@ export type UpdateDecompositionResultRequest = {
 export type CreateDecompositionResultRequest = {
   executorType?: ExecutorType;
   localCliPreset?: string | null;
+  modelConfigId?: string | null;
 };
 
 export type CreateRequirementResponse = {

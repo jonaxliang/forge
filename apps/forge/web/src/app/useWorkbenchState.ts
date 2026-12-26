@@ -32,7 +32,10 @@ import { useViewTransition } from "../shared/components/Motion";
 import { type StatusMessage, isIdleStatus } from "../shared/components/Feedback";
 import { getVisibleTaskBoardTasks, canStartTaskWorkflow } from "../features/tasks/board";
 import { type ArtifactPreviewDialogState, getProjectArtifacts } from "../features/artifacts/artifacts";
-import { getExecutorOptionValue } from "../features/settings/executors";
+import {
+  buildConfiguredExecutorOptions,
+  resolveDefaultExecutorOptionValue
+} from "../features/settings/executors";
 
 type ActiveWorkbenchAction = "project" | "projects" | "requirement" | null;
 
@@ -223,10 +226,11 @@ export function useWorkbenchState({
     useState(false);
   const [workflowRunExecutorError, setWorkflowRunExecutorError] = useState("");
   const [selectedDecompositionExecutorValue, setSelectedDecompositionExecutorValue] =
-    useState(
-      getExecutorOptionValue(
-        initialSelectedProject?.defaultExecutorType ?? "model-api",
-        initialSelectedProject?.defaultLocalCliPreset ?? null
+    useState(() =>
+      resolveDefaultExecutorOptionValue(
+        buildConfiguredExecutorOptions(initialExecutionSettings, []),
+        initialSelectedProject ?? null,
+        initialExecutionSettings
       )
     );
   const [localClis, setLocalClis] = useState<DetectedLocalCli[]>([]);
@@ -346,13 +350,18 @@ export function useWorkbenchState({
     projectTasks.length > 0 ||
     workflowRunCount > 0;
   const showControlRoomPanels = hasProjects && hasGeneratedWork;
-  const isModelConfigured = executionSettings?.modelConfigured ?? false;
-  const isLocalCliConfigured =
-    defaultExecutorType === "local-cli" ||
-    selectedProject?.defaultExecutorType === "local-cli" ||
-    Boolean(executionSettings?.localCliConfigured);
+  const configuredModels = executionSettings?.modelConfigs ?? [];
+  const hasConfiguredModel = Array.isArray(executionSettings?.modelConfigs)
+    ? configuredModels.some(
+        (item) => item.kind === "local-cli" || item.configured
+      )
+    : Boolean(
+        executionSettings?.modelConfigured ||
+          executionSettings?.localCliConfigured
+      );
+  const isModelConfigured = hasConfiguredModel;
   const showModelConfigurationStatus = shouldShowModelConfigurationStatus({
-    modelConfigured: isModelConfigured || isLocalCliConfigured,
+    modelConfigured: executionSettings ? hasConfiguredModel : null,
     requirementCount: projectRequirements.length
   });
   const workbenchTitle = hasProjects
@@ -362,36 +371,10 @@ export function useWorkbenchState({
     ? t.workbench.readyBody
     : t.workbench.firstProjectBody;
 
-  const installedLocalCliOptions = localClis
-    .filter((cli) => cli.id !== "custom" && cli.installed)
-    .map((cli) => ({
-      label:
-        locale === "zh"
-          ? `本机 CLI · ${cli.name}`
-          : `Local CLI · ${cli.name}`,
-      value: `local-cli:${cli.id}`
-    }));
-  const executorOptions = [
-    ...installedLocalCliOptions,
-    ...(defaultLocalCliPreset &&
-    !installedLocalCliOptions.some(
-      (option) => option.value === `local-cli:${defaultLocalCliPreset}`
-    )
-      ? [
-          {
-            label:
-              locale === "zh"
-                ? `本机 CLI · ${defaultLocalCliPreset}`
-                : `Local CLI · ${defaultLocalCliPreset}`,
-            value: `local-cli:${defaultLocalCliPreset}`
-          }
-        ]
-      : []),
-    {
-      label: t.workspace.modelApiExecutorLabel,
-      value: "model-api"
-    }
-  ];
+  const executorOptions = buildConfiguredExecutorOptions(
+    executionSettings,
+    localClis
+  );
 
   return {
     settings: {

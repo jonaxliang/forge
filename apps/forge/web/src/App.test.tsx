@@ -449,6 +449,102 @@ describe("App workbench layout", () => {
     });
   });
 
+  it("treats empty modelConfigs as unconfigured even when project defaults to local-cli and honors manual CLI path overrides in top nav", () => {
+    const timestamp = "2026-12-26T00:00:00.000Z";
+    const unconfiguredMarkup = renderToStaticMarkup(
+      <App
+        initialExecutionSettings={{
+          defaultExecutorType: "local-cli",
+          defaultLocalCliPreset: "codex",
+          defaultModelConfigId: "",
+          localCliConfigured: true,
+          modelBaseUrl: "https://api.openai.com/v1",
+          modelConfigs: [],
+          modelConfigured: false,
+          modelName: "gpt-4.1-mini",
+          modelProvider: "openai-compatible",
+          updatedAt: timestamp
+        }}
+        initialPage="requirements"
+        initialProjects={[
+          {
+            artifactStorageMode: "local-only",
+            createdAt: timestamp,
+            dbStrategy: "sqlite",
+            defaultExecutorType: "local-cli",
+            defaultLocalCliPreset: "codex",
+            id: "proj_unconfigured",
+            name: "Demo",
+            updatedAt: timestamp
+          }
+        ]}
+        initialRequirements={[
+          {
+            body: "Test goal",
+            createdAt: timestamp,
+            deletedAt: null,
+            errorMessage: null,
+            id: "req_1",
+            projectId: "proj_unconfigured",
+            status: "init",
+            title: "Demo requirement",
+            updatedAt: timestamp,
+            workflowFileId: "wf_1"
+          }
+        ]}
+      />
+    );
+
+    expect(unconfiguredMarkup).toContain("Model not configured");
+    expect(unconfiguredMarkup).not.toContain("status-chip is-ready");
+
+    const manualOverrideMarkup = renderToStaticMarkup(
+      <App
+        initialExecutionSettings={{
+          defaultExecutorType: "local-cli",
+          defaultLocalCliPreset: "trae",
+          defaultModelConfigId: "mc_trae",
+          localCliCommandOverride: "/opt/traecli",
+          localCliConfigured: true,
+          modelBaseUrl: "https://api.openai.com/v1",
+          modelConfigs: [
+            {
+              apiKeyConfigured: false,
+              configured: true,
+              createdAt: timestamp,
+              id: "mc_trae",
+              kind: "local-cli",
+              localCliCommandOverride: "/opt/traecli",
+              localCliPreset: "trae",
+              name: "Manual TRAE",
+              updatedAt: timestamp
+            }
+          ],
+          modelConfigured: false,
+          modelName: "gpt-4.1-mini",
+          modelProvider: "openai-compatible",
+          updatedAt: timestamp
+        }}
+        initialPage="control-room"
+        initialProjects={[
+          {
+            artifactStorageMode: "local-only",
+            createdAt: timestamp,
+            dbStrategy: "sqlite",
+            defaultExecutorType: "local-cli",
+            defaultLocalCliPreset: "trae",
+            id: "proj_manual",
+            name: "Demo",
+            updatedAt: timestamp
+          }
+        ]}
+      />
+    );
+
+    expect(manualOverrideMarkup).toContain("Manual TRAE");
+    expect(manualOverrideMarkup).toContain("forge-beacon--success");
+  });
+
   it("reads the stored Task Board Requirement filter from local storage", () => {
     const storage = {
       getItem: (key: string) =>

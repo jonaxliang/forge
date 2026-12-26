@@ -10,7 +10,7 @@ import { buildDynamicWorkflow } from "./dynamic-workflow.js";
 import { parseRunnableWorkflowDefinition } from "./workflow-definition.js";
 import { getErrorMessage } from "../shared/errors.js";
 import { readExecutorAssignments, type ExecutorAssignment } from "./task-workflow-runner.js";
-import { isModelConfigured } from "../execution/providers.js";
+import { isModelConfigured, resolveSettingsForExecutor } from "../execution/providers.js";
 import {
   type PlannedRequirementTasks,
   type PlannedRequirementClarification,
@@ -342,7 +342,10 @@ export function createRequirementLoop({
         projectDefaults
       );
 
-      if (executor.executorType === "model-api" && !isModelConfigured(settings)) {
+      if (
+        executor.executorType === "model-api" &&
+        !isModelConfigured(resolveSettingsForExecutor(settings, executor))
+      ) {
         throw new Error(
           "Configure a Local CLI or Model API key before starting Auto-Loop"
         );

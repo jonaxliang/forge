@@ -141,7 +141,13 @@ export function Automations({ project, locale, models, templates, version }: Pro
                     executorType: model?.executorType, localCliPreset: model?.localCliPreset });
                 }}>
                   <option value="">{zh ? "项目默认" : "Project default"}</option>
-                  {models.filter(m => m.executorType === "model-api" || Boolean(getLocalCliPreset(m.localCliPreset)?.readOnlyArgs))
+                  {models
+                    .filter(
+                      (m) =>
+                        (m.ready || m.id === selectedModel?.id) &&
+                        (m.executorType === "model-api" ||
+                          Boolean(getLocalCliPreset(m.localCliPreset)?.readOnlyArgs))
+                    )
                     .map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </ForgeSelect>
               </label>

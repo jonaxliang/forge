@@ -276,4 +276,115 @@ describe("Execution settings API", () => {
       defaultLocalCliPreset: "codex"
     });
   });
+
+  it("clears legacy configured flags when deleting the last custom CLI or keyless Model API config", async () => {
+    const app = createApp();
+
+    const createOllama = await app.request("/api/execution-settings/models", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "model-api",
+        modelName: "qwen2.5-coder",
+        modelProvider: "ollama",
+        name: "Local Ollama",
+        setAsDefault: true
+      })
+    });
+    expect(createOllama.status).toBe(201);
+    const ollamaBody = (await createOllama.json()) as {
+      modelConfig: { id: string };
+      executionSettings: { modelConfigured: boolean; localCliConfigured: boolean };
+    };
+    expect(ollamaBody.executionSettings.modelConfigured).toBe(true);
+
+    const createCustomCli = await app.request("/api/execution-settings/models", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "local-cli",
+        localCliCommandOverride: "/usr/local/bin/custom-agent",
+        localCliPreset: "custom",
+        name: "Custom Agent",
+        setAsDefault: true
+      })
+    });
+    expect(createCustomCli.status).toBe(201);
+    const cliBody = (await createCustomCli.json()) as {
+      modelConfig: { id: string };
+      executionSettings: { modelConfigured: boolean; localCliConfigured: boolean };
+    };
+    expect(cliBody.executionSettings.localCliConfigured).toBe(true);
+    expect(cliBody.executionSettings.modelConfigured).toBe(true);
+
+    const deleteOllama = await app.request(`/api/execution-settings/models/${ollamaBody.modelConfig.id}`, {
+      method: "DELETE"
+    });
+    expect(deleteOllama.status).toBe(200);
+    await expect(deleteOllama.json()).resolves.toMatchObject({
+      executionSettings: {
+        localCliConfigured: true,
+        modelConfigured: false
+      }
+    });
+
+    const deleteCli = await app.request(`/api/execution-settings/models/${cliBody.modelConfig.id}`, {
+      method: "DELETE"
+    });
+    expect(deleteCli.status).toBe(200);
+    await expect(deleteCli.json()).resolves.toMatchObject({
+      executionSettings: {
+        defaultModelConfigId: "",
+        localCliCommandOverride: "",
+        localCliConfigured: false,
+        modelConfigs: [],
+        modelConfigured: false
+      }
+    });
+  });
+
+  it("does not silently fall back to an unconfigured installed local CLI when resolving a local-cli task", async () => {
+    const app = createApp({
+      localCliDetector: async () => [
+        {
+          binary: "codex",
+          description: "Codex CLI",
+          docsHint: "codex exec",
+          id: "codex",
+          installed: true,
+          name: "Codex CLI",
+          resolvedPath: "/mock/codex",
+          supportsAutoApprove: true,
+          supportsModelFlag: true,
+          version: "1.0"
+        }
+      ]
+    });
+
+    const projectRes = await app.request("/api/projects", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        defaultExecutorType: "local-cli",
+        name: "TEST-NoConfiguredCli"
+      })
+    });
+    expect(projectRes.status).toBe(201);
+    const project = (await projectRes.json()) as { id: string };
+
+    const taskRes = await app.request("/api/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        body: "Run something",
+        executorType: "local-cli",
+        projectId: project.id,
+        title: "Unconfigured CLI task"
+      })
+    });
+    expect(taskRes.status).toBe(400);
+    await expect(taskRes.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/No Local CLI preset is configured/i)
+    });
+  });
 });

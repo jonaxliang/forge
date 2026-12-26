@@ -15,7 +15,10 @@ import { saveStoredLocale, type Locale } from "../i18n";
 import { type ActivePage, type SettingsSection, getPathForPage, saveStoredPreferredMode, readActivePageFromLocation, readSettingsSection } from "./routes";
 import { getBrowserStorage, readStoredProjectId, saveStoredProjectId } from "./preferences";
 import { isTaskWorkflowTemplate } from "../features/workflows/templates";
-import { getExecutorOptionValue } from "../features/settings/executors";
+import {
+  buildConfiguredExecutorOptions,
+  resolveDefaultExecutorOptionValue
+} from "../features/settings/executors";
 import type { WorkbenchState, WorkflowTemplateDialog } from "./useWorkbenchState";
 
 export function useWorkbenchSync(
@@ -29,7 +32,7 @@ export function useWorkbenchSync(
     settings: {
       setSkills, executionSettings, setExecutionSettings, setDefaultExecutorType, localClis, setLocalClis,
       setIsDetectingLocalClis, setLocalCliQuotas, setRefreshingLocalCliQuotas,
-      setDefaultLocalCliPreset, setSettingsStatus
+      setDefaultLocalCliPreset, setSettingsStatus, executorOptions
     },
     planning: {
       requirements, refreshPlanning, setSelectedRequirementWorkflowId,
@@ -222,12 +225,10 @@ export function useWorkbenchSync(
               nextExecutionSettings.defaultExecutorType
           );
           setSelectedDecompositionExecutorValue(
-            getExecutorOptionValue(
-              nextSelectedProject?.defaultExecutorType ??
-                nextExecutionSettings.defaultExecutorType,
-              nextSelectedProject?.defaultLocalCliPreset ??
-                nextExecutionSettings.defaultLocalCliPreset ??
-                null
+            resolveDefaultExecutorOptionValue(
+              buildConfiguredExecutorOptions(nextExecutionSettings, localClis),
+              nextSelectedProject ?? null,
+              nextExecutionSettings
             )
           );
           if (nextExecutionSettings.defaultLocalCliPreset) {
@@ -266,12 +267,13 @@ export function useWorkbenchSync(
     const project = projects.find((item) => item.id === selectedProjectId);
     setDefaultExecutorType(project?.defaultExecutorType ?? "model-api");
     setSelectedDecompositionExecutorValue(
-      getExecutorOptionValue(
-        project?.defaultExecutorType ?? "model-api",
-        project?.defaultLocalCliPreset ?? null
+      resolveDefaultExecutorOptionValue(
+        executorOptions,
+        project ?? null,
+        executionSettings
       )
     );
-  }, [projects, selectedProjectId]);
+  }, [projects, selectedProjectId, executorOptions, executionSettings]);
 
   const selectedProjectWorkspacePath =
     projects.find((project) => project.id === selectedProjectId)?.workspacePath ?? "";

@@ -24,7 +24,7 @@ function shortExecutorLabel(executor: ExecutorAssignment) {
   return executor.executorLabel.replace(/^Model API\s*·\s*/, "") || "Model API";
 }
 
-export function createExecutorResolver({ projects, detectLocalClis }: Services) {
+export function createExecutorResolver({ projects }: Services) {
   async function getExecutorAssignment(
     settings: ExecutionSettings,
     requested?: ExecutorSelection,
@@ -75,15 +75,25 @@ export function createExecutorResolver({ projects, detectLocalClis }: Services) 
         throw new Error("Unknown Local CLI preset. Select another agent.");
       }
       if (!resolvedPresetId) {
-        const installed = (await detectLocalClis({ includeVersion: false })).find(
-          (cli) => cli.id !== "custom" && cli.installed
-        );
-        resolvedPresetId = installed?.id ?? (settings.localCliCommandOverride ? "custom" : null);
+        const configuredCli =
+          settings.modelConfigs.find(
+            (item) => item.id === settings.defaultModelConfigId && item.kind === "local-cli"
+          ) ?? settings.modelConfigs.find((item) => item.kind === "local-cli");
+        if (configuredCli) {
+          const presetId = configuredCli.localCliPreset?.trim() || "custom";
+          return {
+            executorLabel: `Local CLI · ${configuredCli.name}`,
+            executorType: "local-cli" as const,
+            localCliPreset: presetId,
+            modelConfigId: configuredCli.id
+          };
+        }
+        resolvedPresetId = settings.localCliCommandOverride ? "custom" : null;
       }
 
       if (!resolvedPresetId) {
         throw new Error(
-          "No Local CLI preset is configured or detected. Choose a Local CLI in Settings or switch to Model API."
+          "No Local CLI preset is configured. Choose a Local CLI in Settings or switch to Model API."
         );
       }
 

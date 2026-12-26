@@ -3,7 +3,7 @@ import { executorTypes, type Task } from "@forge/db";
 import { z } from "zod";
 import { isTaskWorkflowDefinition, parseRunnableWorkflowDefinition } from "./workflow-definition.js";
 import { serializeExecutorAssignments, type ExecutorAssignment } from "./task-workflow-runner.js";
-import { isModelConfigured } from "../execution/providers.js";
+import { isModelConfigured, resolveSettingsForExecutor } from "../execution/providers.js";
 import { checkedDirectory, checkWorkspace, createTaskWorkspace } from "../workspace/task-workspace.js";
 import { type ExecutorSelection, type ExecutorResolver } from "./executors.js";
 import { type Services } from "../server/services.js";
@@ -11,6 +11,7 @@ import { type Services } from "../server/services.js";
 export const nodeExecutorAssignmentSchema = z.object({
   executorType: z.enum(executorTypes),
   localCliPreset: z.string().trim().nullable().optional(),
+  modelConfigId: z.string().trim().min(1).nullable().optional(),
   nodeId: z.string().trim().min(1)
 }).strict();
 
@@ -132,11 +133,13 @@ export function createWorkflowStarter({
       );
     }
 
-    const hasModelApiExecutors = [...executorAssignments.values()].some(
-      (executor) => executor.executorType === "model-api"
+    const unconfiguredModelApi = [...executorAssignments.values()].some(
+      (executor) =>
+        executor.executorType === "model-api" &&
+        !isModelConfigured(resolveSettingsForExecutor(settings, executor))
     );
 
-    if (hasModelApiExecutors && !isModelConfigured(settings)) {
+    if (unconfiguredModelApi) {
       throw new Error("Model configuration is required before starting Task Workflows");
     }
 

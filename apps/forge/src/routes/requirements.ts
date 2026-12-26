@@ -6,7 +6,7 @@ import { getErrorMessage } from "../shared/errors.js";
 import { isTaskWorkflowDefinition, parseRunnableWorkflowDefinition } from "../orchestration/workflow-definition.js";
 import { buildDynamicWorkflow } from "../orchestration/dynamic-workflow.js";
 import { plannedTasksSchema } from "../execution/planning.js";
-import { isModelConfigured } from "../execution/providers.js";
+import { isModelConfigured, resolveSettingsForExecutor } from "../execution/providers.js";
 import { runVerifyCommands } from "../execution/verify-runner.js";
 import {
   checkedDirectory,
@@ -42,7 +42,8 @@ const updateRequirementSchema = z.object({
 
 const startRequirementDecompositionSchema = z.object({
   executorType: z.enum(executorTypes).optional(),
-  localCliPreset: z.string().trim().nullable().optional()
+  localCliPreset: z.string().trim().nullable().optional(),
+  modelConfigId: z.string().trim().min(1).nullable().optional()
 });
 
 function isTaskExecutionFinished(task: Task) {
@@ -633,7 +634,10 @@ export function registerRequirementRoutes(api: Hono, {
         projectDefaults
       );
 
-      if (executor.executorType === "model-api" && !isModelConfigured(settings)) {
+      if (
+        executor.executorType === "model-api" &&
+        !isModelConfigured(resolveSettingsForExecutor(settings, executor))
+      ) {
         throw new Error("Model configuration is required before decomposing requirements");
       }
 

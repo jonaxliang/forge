@@ -115,6 +115,7 @@ export type UpdateWorkflowFileRequest = {
 export type NodeExecutorAssignmentRequest = {
   executorType: ExecutorType;
   localCliPreset?: string | null;
+  modelConfigId?: string | null;
   nodeId: string;
 };
 

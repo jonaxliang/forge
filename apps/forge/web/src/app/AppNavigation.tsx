@@ -68,15 +68,17 @@ export function AppNavigation({
   ] as const;
 
   const configuredModels = executionSettings?.modelConfigs ?? [];
+  const hasExplicitModelConfigs = Array.isArray(executionSettings?.modelConfigs);
   const activeDefaultModelConfig =
     configuredModels.find(
       (config) => config.id === executionSettings?.defaultModelConfigId
     ) ?? configuredModels[0];
-  const hasConfiguredExecutor = Boolean(
-    activeDefaultModelConfig ||
-      executionSettings?.modelConfigured ||
-      executionSettings?.localCliConfigured
-  );
+  const hasConfiguredExecutor = hasExplicitModelConfigs
+    ? configuredModels.length > 0
+    : Boolean(
+        executionSettings?.modelConfigured ||
+          executionSettings?.localCliConfigured
+      );
   const activeExecutorChipLabel = activeDefaultModelConfig
     ? activeDefaultModelConfig.name
     : !hasConfiguredExecutor
@@ -105,12 +107,14 @@ export function AppNavigation({
     ? false
     : activeDefaultModelConfig
       ? activeDefaultModelConfig.kind === "local-cli"
-        ? activeDefaultModelConfig.localCliPreset === "custom"
-          ? Boolean(activeDefaultModelConfig.localCliCommandOverride)
-          : localClis.some(
-              (cli) =>
-                cli.id === activeDefaultModelConfig.localCliPreset && cli.installed
-            )
+        ? Boolean(
+            activeDefaultModelConfig.localCliCommandOverride?.trim() ||
+              (activeDefaultModelConfig.localCliPreset !== "custom" &&
+                localClis.some(
+                  (cli) =>
+                    cli.id === activeDefaultModelConfig.localCliPreset && cli.installed
+                ))
+          )
         : activeDefaultModelConfig.configured
       : defaultExecutorType === "local-cli"
         ? localClis.some(
