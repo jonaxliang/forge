@@ -40,13 +40,6 @@
 
 /* Preserve active/selected state when hovered */
 
-.mode-segment-btn.is-active,
-.mode-segment-btn.is-active:hover:not(:disabled) {
-  border-color: var(--forge-accent-border);
-  background: var(--forge-accent-soft);
-  color: var(--forge-accent-hover);
-}
-
 .page-nav .nav-button[aria-current="page"],
 .page-nav .nav-button[aria-current="page"]:hover:not(:disabled) {
   border-color: var(--forge-border-strong);

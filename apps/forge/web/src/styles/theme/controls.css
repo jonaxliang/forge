@@ -422,12 +422,6 @@ label {
   transform: none;
 }
 
-.mode-segment-btn.is-active {
-  border-color: var(--forge-accent-border);
-  background: var(--forge-accent-soft);
-  color: var(--forge-accent-hover);
-}
-
 /* Secondary Page Nav Pills */
 
 .studio-nav .page-nav {

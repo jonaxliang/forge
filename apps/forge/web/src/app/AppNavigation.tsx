@@ -197,7 +197,7 @@ export function AppNavigation({
           options={[
             {
               icon: <WorkspaceIcon name="tasks" />,
-              label: locale === "zh" ? "任务模式" : "Task Mode",
+              label: <span className="task-mode-label">{locale === "zh" ? "任务模式" : "Task Mode"}</span>,
               value: "tasks" as const
             },
             {
@@ -207,7 +207,6 @@ export function AppNavigation({
             }
           ]}
           selectionAttr="aria-current"
-          tone="ember"
           value={mode === "workflow" ? "control-room" : mode}
         />
         {attentionCount > 0 && activePage !== "control-room" && (

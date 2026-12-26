@@ -1746,8 +1746,13 @@ test("workspace picker validates paths and remembers saved folders", async t => 
   await dialog.getByTestId("workspace-dir-example").waitFor();
   await save.click();
   await dialog.waitFor({ state: "hidden" });
+  await trigger.locator(".codex-workspace-path-parent").waitFor();
+  assert.equal(await trigger.getAttribute("aria-label"), folder);
   await page.reload();
   await page.setViewportSize({ width: 320, height: 850 });
+  await trigger.getByText(folder.split("/").at(-1), { exact: true }).waitFor();
+  assert.equal(await trigger.locator(".codex-workspace-path-parent").isVisible(), false);
+  assert.ok(await page.getByTestId("task-workspace-bar").evaluate(el => el.scrollWidth <= el.clientWidth));
   await trigger.click();
   assert.equal(await input.inputValue(), folder);
   await dialog.getByRole("button", { name: folder, exact: true }).waitFor();

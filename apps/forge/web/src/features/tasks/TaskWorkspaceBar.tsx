@@ -26,6 +26,10 @@ export function TaskWorkspaceBar({
   isGitPanelOpen, setIsGitPanelOpen, refreshGitStatus, onProjectUpdated, setNotice
 }: TaskWorkspaceBarProps) {
   const isZh = locale === "zh";
+  const workspacePath = project.workspacePath;
+  const pathParts = workspacePath?.match(/^(.*[/\\])([^/\\]+)[/\\]*$/);
+  const parentPath = pathParts?.[1];
+  const directoryName = pathParts?.[2] ?? workspacePath;
   useEffect(() => {
     setIsEditingWorkspacePath(false);
   }, [project.id, project.workspacePath]);
@@ -69,11 +73,12 @@ export function TaskWorkspaceBar({
             <WorkspaceIcon name="sidebar" />
           </IconButton>
         ) : null}
-        <ForgeButton variant="custom"
+        <ForgeButton variant="secondary" size="sm"
           className={`codex-workspace-path-btn${
             project.workspacePath ? "" : " is-unset"
           }`}
           data-testid="workspace-path-trigger" aria-haspopup="dialog"
+          aria-label={workspacePath || undefined}
           onClick={() => setIsEditingWorkspacePath(true)}
           data-forge-hint={
             project.workspacePath
@@ -86,13 +91,15 @@ export function TaskWorkspaceBar({
         >
           <WorkspaceIcon name="folder" />
           <span className="codex-workspace-path-text">
-            {project.workspacePath ||
-              (isZh ? "选择工作目录" : "Choose workspace")}
+            {parentPath && <span className="codex-workspace-path-parent" aria-hidden="true">{parentPath}</span>}
+            <span className="codex-workspace-path-name">{directoryName ||
+              (isZh ? "选择工作目录" : "Choose workspace")}</span>
           </span>
+          <span className="codex-workspace-path-chevron"><WorkspaceIcon name="arrow" /></span>
         </ForgeButton>
         {gitStatus?.isGitRepo && gitStatus.branch ? (
-          <ForgeButton variant="custom"
-            className="git-branch-pill is-interactive"
+          <ForgeButton variant="secondary" size="sm"
+            className="codex-workspace-branch"
             data-testid="workspace-git-branch"
             onClick={() => {
               setIsGitPanelOpen(true);
@@ -101,11 +108,12 @@ export function TaskWorkspaceBar({
             data-forge-hint={
               gitStatus.headSha
                 ? `HEAD ${gitStatus.headSha} — ${isZh ? "点击打开分支与变更管理" : "Open branch & changes"}`
-                : undefined
+                : gitStatus.branch
             }
             type="button"
           >
-            {gitStatus.branch}
+            <WorkspaceIcon name="fork" />
+            <span>{gitStatus.branch}</span>
           </ForgeButton>
         ) : null}
       </div>

@@ -107,7 +107,19 @@
   color: #fff;
   border-radius: 9px;
 }
-.studio-nav .mode-segment-btn.is-active { color: #ff904e; }
+.studio-nav .mode-segmented-control .mode-segment-btn:has(.task-mode-label) {
+  border-color: var(--forge-accent-border);
+  background: var(--forge-accent-soft);
+  color: #ffb07d;
+  font-weight: 700;
+}
+
+.studio-nav .mode-segmented-control .mode-segment-btn:has(.task-mode-label):is(.is-active, :hover:enabled) {
+  border-color: var(--forge-accent-hover);
+  background: linear-gradient(var(--forge-accent-soft), transparent), var(--forge-accent-soft);
+  color: var(--forge-ink-primary);
+  box-shadow: var(--forge-specular-top);
+}
 .studio-hero:has(> :is(.settings-page, .requirements-page, .artifacts-page, .workflow-templates-page, .codex-empty-shell)) {
   flex: 1;
   display: flex;
@@ -209,7 +221,6 @@
   box-shadow: var(--edge);
 }
 .codex-stage .codex-workspace-bar { background: #ffffff03; min-height: 50px; padding: 8px 18px; }
-.codex-workspace-bar .codex-workspace-path-btn { font-family: inherit; font-size: 13px; }
 .codex-stage .codex-composer-stage {
   --composer-inset: 20px;
   padding: 28px clamp(18px, 2.5vw, 48px);
