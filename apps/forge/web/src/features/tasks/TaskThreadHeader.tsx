@@ -2,11 +2,13 @@ import { getMessages } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { Task } from "@forge/sdk";
 import { ExecutorBadge, ForgeButton, IconButton, MoreHorizontalIcon, StatusBadge } from "@forge/ui";
+import { getMergeButtonLabel, type MergeProgressPhase } from "../../shared/components/MergeProgressBanner";
 import { getStatusTone, getTaskProtocolKind, renderTaskModelSummary } from "./task-presentation";
 
 type TaskThreadHeaderProps = {
   selectedTask: Task;
   busy: boolean;
+  mergePhase?: MergeProgressPhase;
   isZh: boolean;
   openTaskModelDialog: (task: Task) => void;
   handleAcceptTask: (task: Task) => Promise<void>;
@@ -16,7 +18,7 @@ type TaskThreadHeaderProps = {
 };
 
 export function TaskThreadHeader({
-  selectedTask, busy, isZh, openTaskModelDialog, handleAcceptTask, onApplyChanges, handleRunTask, handleDeleteTask
+  selectedTask, busy, mergePhase, isZh, openTaskModelDialog, handleAcceptTask, onApplyChanges, handleRunTask, handleDeleteTask
 }: TaskThreadHeaderProps) {
   const { taskHints, taskStatus, taskViews } = getMessages(isZh ? "zh" : "en");
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
@@ -96,19 +98,25 @@ export function TaskThreadHeader({
       </div>
 
       <div className="codex-thread-controls">
-        {unapplied && (
+        {(unapplied || Boolean(mergePhase)) && (
           <ForgeButton
-            className="codex-header-primary-btn"
+            className={`codex-header-primary-btn forge-merge-btn${mergePhase ? " is-merging" : ""}`}
             disabled={busy}
+            aria-busy={Boolean(mergePhase) || undefined}
+            leadingIcon={mergePhase ? <span className="forge-merge-btn-spinner" aria-hidden="true" /> : undefined}
             data-forge-hint={canComplete ? taskHints.applyAndComplete : taskHints.apply}
             onClick={() => void onApplyChanges(selectedTask)}
             size="sm"
             variant="ember"
           >
-            {canComplete ? taskViews.applyAndComplete : taskViews.applyToProject}
+            {mergePhase
+              ? getMergeButtonLabel(mergePhase, isZh)
+              : canComplete
+                ? taskViews.applyAndComplete
+                : taskViews.applyToProject}
           </ForgeButton>
         )}
-        {canComplete && !unapplied ? (
+        {canComplete && !unapplied && !mergePhase ? (
           <ForgeButton
             className="codex-header-primary-btn"
             disabled={busy}

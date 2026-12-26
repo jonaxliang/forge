@@ -26,6 +26,11 @@ import { userError } from "../../shared/user-error";
 import { getMessages } from "../../i18n";
 import { formatNodeRoleLabel, traceTitle } from "./TaskExecutionTrace";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
+import {
+  getMergeButtonLabel,
+  MergeProgressBanner,
+  type MergeProgressState
+} from "../../shared/components/MergeProgressBanner";
 
 type Props = {
   projectShortId?: string;
@@ -132,6 +137,7 @@ export function TaskReview({
 }: Props) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [patch, setPatch] = useState<TaskWorkspaceResult>();
+  const [mergeProgress, setMergeProgress] = useState<MergeProgressState | null>(null);
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<{
     action: "fork" | "restore" | "discard" | "resume";
@@ -204,14 +210,21 @@ export function TaskReview({
     }
   }
 
-  async function syncAndResolveWithAi(applyAfterCleanRebase = false) {
+  async function syncAndResolveWithAi(applyAfterCleanRebase = false, startedAt = Date.now()) {
     setBusy(true);
+    setMergeProgress({ phase: "rebasing", startedAt, completeAfter: false });
     setError("");
     try {
       const result = await taskWorkspaceAction(task.id, "rebase");
       onUpdate(result.task);
       if (result.conflicts?.length) {
         const files = result.conflicts.join(", ");
+        setMergeProgress({
+          phase: "resolving",
+          startedAt,
+          completeAfter: false,
+          conflictFiles: result.conflicts
+        });
         setPatch(undefined);
         onContinue(
           zh(
@@ -235,6 +248,7 @@ export function TaskReview({
         return;
       }
       if (applyAfterCleanRebase) {
+        setMergeProgress({ phase: "reapplying", startedAt, completeAfter: false });
         const applied = await taskWorkspaceAction(task.id, "apply", result.revision);
         setPatch(undefined);
         onUpdate(applied.task);
@@ -244,12 +258,15 @@ export function TaskReview({
     } catch (e) {
       setError(userError(e, isZh ? "zh" : "en"));
     } finally {
+      setMergeProgress(null);
       setBusy(false);
     }
   }
 
   async function applyDirectly() {
+    const startedAt = Date.now();
     setBusy(true);
+    setMergeProgress({ phase: "applying", startedAt, completeAfter: false });
     setError("");
     try {
       const result = await taskWorkspaceAction(task.id, "apply");
@@ -259,11 +276,12 @@ export function TaskReview({
       const rawMessage = e instanceof Error ? e.message : typeof e === "string" ? e : "";
       const text = userError(e, isZh ? "zh" : "en");
       if (/冲突|conflict/i.test(rawMessage) || /冲突|conflict/i.test(text)) {
-        await syncAndResolveWithAi(true);
+        await syncAndResolveWithAi(true, startedAt);
         return;
       }
       setError(text);
     } finally {
+      setMergeProgress(null);
       setBusy(false);
     }
   }
@@ -488,13 +506,18 @@ export function TaskReview({
             !ws?.applied &&
             canApply ? (
               <ForgeButton
+                className={mergeProgress ? "forge-merge-btn is-merging" : undefined}
                 disabled={busy}
+                aria-busy={Boolean(mergeProgress) || undefined}
+                leadingIcon={mergeProgress ? <span className="forge-merge-btn-spinner" aria-hidden="true" /> : undefined}
                 data-forge-hint={taskHints.apply}
                 onClick={() => void applyDirectly()}
                 size="sm"
                 variant={task.status === "pending_acceptance" ? "secondary" : "ember"}
               >
-                {zh("应用到项目", "Apply to project")}
+                {mergeProgress
+                  ? getMergeButtonLabel(mergeProgress.phase, isZh)
+                  : zh("应用到项目", "Apply to project")}
               </ForgeButton>
             ) : null}
             {showVerifyAgain ? (
@@ -785,6 +808,10 @@ export function TaskReview({
                 </pre>
               ) : null}
             </>
+          ) : null}
+
+          {mergeProgress ? (
+            <MergeProgressBanner isZh={isZh} state={mergeProgress} />
           ) : null}
 
           {error ? (

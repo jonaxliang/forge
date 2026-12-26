@@ -129,6 +129,387 @@
   font-weight: 600;
 }
 
+.forge-merge-btn.is-merging {
+  position: relative;
+  overflow: hidden;
+  opacity: 1 !important;
+  cursor: progress !important;
+  border-color: rgba(255, 107, 26, 0.72) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 0 18px rgba(255, 107, 26, 0.34);
+}
+
+.forge-merge-btn.is-merging::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.26) 48%,
+    transparent 82%
+  );
+  transform: translateX(-120%);
+  animation: forgeMergeButtonSheen 1.25s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+.forge-merge-btn-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #ffffff;
+  border-right-color: rgba(255, 214, 10, 0.9);
+  flex-shrink: 0;
+  animation: forgeMergeSpin 0.72s linear infinite;
+}
+
+.forge-merge-progress {
+  position: relative;
+  margin: 10px 20px 2px;
+  border-radius: var(--forge-radius-panel);
+  border: 1px solid rgba(255, 107, 26, 0.36);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255, 107, 26, 0.16), transparent 55%),
+    radial-gradient(100% 120% at 100% 100%, rgba(255, 157, 66, 0.08), transparent 60%),
+    rgba(20, 21, 28, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 12px 32px rgba(0, 0, 0, 0.38),
+    0 0 28px rgba(255, 107, 26, 0.12);
+  overflow: hidden;
+  animation: forgeMergeCardIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.forge-merge-progress.is-conflict-path {
+  border-color: rgba(255, 214, 10, 0.38);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255, 214, 10, 0.14), transparent 55%),
+    radial-gradient(100% 120% at 100% 100%, rgba(255, 107, 26, 0.12), transparent 60%),
+    rgba(20, 21, 28, 0.94);
+}
+
+.requirement-workspace-panel .forge-merge-progress,
+.task-review .forge-merge-progress {
+  margin: 10px 0 4px;
+}
+
+.forge-merge-progress__rail {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.forge-merge-progress__beam {
+  position: absolute;
+  top: 0;
+  left: -42%;
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 107, 26, 0.65) 35%,
+    #ffd60a 58%,
+    #ffffff 74%,
+    transparent
+  );
+  box-shadow: 0 0 12px rgba(255, 107, 26, 0.85);
+  animation: forgeMergeBeam 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.forge-merge-progress__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 13px 16px 14px;
+  min-width: 0;
+}
+
+.forge-merge-orbit {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 107, 26, 0.18) 0%, rgba(16, 17, 22, 0.92) 72%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.forge-merge-orbit__aura {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 107, 26, 0.34), transparent 70%);
+  animation: forgeMergeAura 1.8s ease-in-out infinite;
+}
+
+.forge-merge-orbit__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  border-top-color: var(--forge-accent);
+  border-right-color: rgba(255, 180, 70, 0.88);
+  filter: drop-shadow(0 0 6px rgba(255, 107, 26, 0.65));
+  animation: forgeMergeSpin 1.05s linear infinite;
+}
+
+.forge-merge-orbit__ring-inner {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(255, 255, 255, 0.24);
+  border-bottom-color: rgba(255, 107, 26, 0.72);
+  animation: forgeMergeSpinReverse 1.9s linear infinite;
+}
+
+.forge-merge-orbit__mark {
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  animation: forgeMergeMarkPulse 1.1s ease-in-out infinite;
+}
+
+.forge-merge-progress__content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.forge-merge-progress__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.forge-merge-progress__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 179, 132, 0.95);
+}
+
+.forge-merge-progress.is-conflict-path .forge-merge-progress__eyebrow {
+  color: #ffe26a;
+}
+
+.forge-merge-progress__timer {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--forge-ink-secondary);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 11, 15, 0.65);
+  flex-shrink: 0;
+}
+
+.forge-merge-progress__title {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--forge-ink-primary);
+  line-height: 1.35;
+}
+
+.forge-merge-progress__detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--forge-ink-muted);
+}
+
+.forge-merge-progress__files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.forge-merge-progress__files code {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 214, 10, 0.28);
+  background: rgba(255, 214, 10, 0.1);
+  color: #ffe680;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.forge-merge-progress__files span {
+  font-size: 11px;
+  color: var(--forge-ink-muted);
+}
+
+.forge-merge-steps {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.forge-merge-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.forge-merge-step__connector {
+  width: 16px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.forge-merge-step.is-active .forge-merge-step__connector,
+.forge-merge-step.is-done .forge-merge-step__connector {
+  background: linear-gradient(90deg, rgba(255, 107, 26, 0.35), rgba(255, 107, 26, 0.9));
+}
+
+.forge-merge-step__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 550;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(12, 13, 18, 0.65);
+  color: var(--forge-ink-muted);
+}
+
+.forge-merge-step.is-active .forge-merge-step__pill {
+  border-color: rgba(255, 107, 26, 0.55);
+  background: rgba(255, 107, 26, 0.16);
+  color: #ffd7c2;
+  box-shadow: 0 0 12px rgba(255, 107, 26, 0.22);
+}
+
+.forge-merge-step.is-done .forge-merge-step__pill {
+  border-color: rgba(48, 209, 88, 0.38);
+  background: rgba(48, 209, 88, 0.12);
+  color: #9bf0b0;
+}
+
+.forge-merge-step.is-warning .forge-merge-step__pill {
+  border-color: rgba(255, 214, 10, 0.42);
+  background: rgba(255, 214, 10, 0.12);
+  color: #ffe680;
+}
+
+.forge-merge-step__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.forge-merge-step.is-active .forge-merge-step__dot {
+  background: var(--forge-accent);
+  box-shadow: 0 0 8px rgba(255, 107, 26, 0.85);
+  animation: forgeChatPulse 1.1s ease-in-out infinite;
+}
+
+.forge-merge-step.is-done .forge-merge-step__dot {
+  background: rgba(48, 209, 88, 0.28);
+  color: #30d158;
+}
+
+.forge-merge-step.is-warning .forge-merge-step__dot {
+  background: rgba(255, 214, 10, 0.25);
+  color: #ffd60a;
+}
+
+@keyframes forgeMergeSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes forgeMergeSpinReverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes forgeMergeBeam {
+  0% {
+    left: -42%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+@keyframes forgeMergeAura {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes forgeMergeMarkPulse {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-1.5px) rotate(6deg);
+  }
+}
+
+@keyframes forgeMergeButtonSheen {
+  to {
+    transform: translateX(130%);
+  }
+}
+
+@keyframes forgeMergeCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .codex-more-menu-wrap {
   position: relative;
 }
@@ -1048,6 +1429,24 @@
     padding-inline: 12px;
   }
 
+  .forge-merge-progress {
+    margin-inline: 12px;
+  }
+
+  .forge-merge-progress__body {
+    padding: 11px 12px 12px;
+    gap: 10px;
+  }
+
+  .forge-merge-orbit {
+    width: 38px;
+    height: 38px;
+  }
+
+  .forge-merge-step__connector {
+    display: none;
+  }
+
   .codex-thread-header-left {
     flex-direction: column;
     align-items: stretch;
@@ -1071,7 +1470,16 @@
   .codex-more-popover,
   .codex-inline-model-editor,
   .codex-thinking-wave i,
-  .codex-thinking-dots i {
+  .codex-thinking-dots i,
+  .forge-merge-btn.is-merging::after,
+  .forge-merge-btn-spinner,
+  .forge-merge-progress,
+  .forge-merge-progress__beam,
+  .forge-merge-orbit__aura,
+  .forge-merge-orbit__ring,
+  .forge-merge-orbit__ring-inner,
+  .forge-merge-orbit__mark,
+  .forge-merge-step.is-active .forge-merge-step__dot {
     animation: none !important;
     transition: none !important;
   }

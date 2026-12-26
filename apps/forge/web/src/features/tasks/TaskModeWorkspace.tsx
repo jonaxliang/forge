@@ -1,4 +1,8 @@
 import { userError } from "../../shared/user-error";
+import {
+  MergeProgressBanner,
+  type MergeProgressState
+} from "../../shared/components/MergeProgressBanner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getMessages } from "../../i18n";
@@ -147,6 +151,7 @@ export function TaskModeWorkspace({
   >({});
 
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
+  const [mergeProgressByTaskId, setMergeProgressByTaskId] = useState<Record<string, MergeProgressState>>({});
   const [notice, setNotice] = useState<TaskNotice>(null);
   const [review, setReview] = useState<(AcceptanceReview & { id: string; refreshed: boolean }) | null>(null);
   const labels = getMessages(locale).taskViews;
@@ -514,21 +519,39 @@ export function TaskModeWorkspace({
     }
   }
 
-  async function finishAppliedTask(appliedTask: Task, complete: boolean) {
+  function setMergeProgress(taskId: string, next: MergeProgressState | null) {
+    setMergeProgressByTaskId((current) => {
+      if (!next) {
+        if (!(taskId in current)) return current;
+        const copy = { ...current };
+        delete copy[taskId];
+        return copy;
+      }
+      return { ...current, [taskId]: next };
+    });
+  }
+
+  async function finishAppliedTask(appliedTask: Task, complete: boolean, startedAt: number) {
     onTaskUpdated(appliedTask);
     if (project) refreshGitStatus(project.id);
     if (!appliedTask.execution?.workspace?.applied) return;
-    if (complete) await handleAcceptTask(appliedTask);
-    else setNotice({ tone: "success", text: labels.applied });
+    if (complete) {
+      setMergeProgress(appliedTask.id, { phase: "completing", startedAt, completeAfter: true });
+      await handleAcceptTask(appliedTask);
+    } else {
+      setNotice({ tone: "success", text: labels.applied });
+    }
   }
 
   async function applyTaskChanges(task: Task) {
     const complete = task.status === "pending_acceptance";
+    const startedAt = Date.now();
     setTaskBusy(task.id, true);
+    setMergeProgress(task.id, { phase: "applying", startedAt, completeAfter: complete });
     setNotice(null);
     try {
       const result = await taskWorkspaceAction(task.id, "apply");
-      await finishAppliedTask(result.task, complete);
+      await finishAppliedTask(result.task, complete, startedAt);
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : typeof error === "string" ? error : "";
       const text = userError(error, locale);
@@ -538,10 +561,17 @@ export function TaskModeWorkspace({
       }
       if (/冲突|conflict/i.test(rawMessage) || /冲突|conflict/i.test(text)) {
         try {
+          setMergeProgress(task.id, { phase: "rebasing", startedAt, completeAfter: complete });
           const rebased = await taskWorkspaceAction(task.id, "rebase");
           onTaskUpdated(rebased.task);
           if (rebased.conflicts?.length) {
             const files = rebased.conflicts.join(", ");
+            setMergeProgress(task.id, {
+              phase: "resolving",
+              startedAt,
+              completeAfter: complete,
+              conflictFiles: rebased.conflicts
+            });
             await handleRunTask(
               rebased.task,
               isZh
@@ -554,8 +584,9 @@ export function TaskModeWorkspace({
             setNotice({ tone: "danger", text: labels.failedChecks });
             return;
           }
+          setMergeProgress(task.id, { phase: "reapplying", startedAt, completeAfter: complete });
           const applied = await taskWorkspaceAction(task.id, "apply", rebased.revision);
-          await finishAppliedTask(applied.task, complete);
+          await finishAppliedTask(applied.task, complete, startedAt);
         } catch (rebaseError) {
           setNotice({ tone: "danger", text: userError(rebaseError, locale) });
         }
@@ -563,6 +594,7 @@ export function TaskModeWorkspace({
       }
       setNotice({ tone: "danger", text });
     } finally {
+      setMergeProgress(task.id, null);
       setTaskBusy(task.id, false);
     }
   }
@@ -735,7 +767,7 @@ export function TaskModeWorkspace({
               /* Active Task Chat Window */
               <div
                 className={`codex-thread-view${
-                  selectedTask.status === "running" ? " is-running" : ""
+                  selectedTask.status === "running" || Boolean(mergeProgressByTaskId[selectedTask.id]) ? " is-running" : ""
                 }`}
               >
                 <div className="codex-thread-ambient" aria-hidden="true" />
@@ -743,6 +775,7 @@ export function TaskModeWorkspace({
                   key={selectedTask.id}
                   selectedTask={selectedTask}
                   busy={busyTaskIds.has(selectedTask.id)}
+                  mergePhase={mergeProgressByTaskId[selectedTask.id]?.phase}
                   isZh={isZh}
                   openTaskModelDialog={editor.openTaskModelDialog}
                   handleAcceptTask={handleAcceptTask}
@@ -756,6 +789,13 @@ export function TaskModeWorkspace({
                   busy={busyTaskIds.has(selectedTask.id)}
                   onOpenSettings={onOpenSettings}
                 />
+
+                {mergeProgressByTaskId[selectedTask.id] ? (
+                  <MergeProgressBanner
+                    isZh={isZh}
+                    state={mergeProgressByTaskId[selectedTask.id]!}
+                  />
+                ) : null}
 
                 {notice ? (
                   <ForgeAlert

@@ -68,8 +68,9 @@ test("isolated task completion auto-applies in one click, handles large diffs, c
     workspace: { root: "/tmp/project", path: "/tmp/isolated", base: "abcdef123" } };
   const calls = [];
   let applyAttempt = 0;
+  const rebaseGate = Promise.withResolvers();
   await context.route("**/api/tasks", route => route.fulfill({ json: { tasks: [task] } }));
-  await context.route("**/api/tasks/*/workspace", route => {
+  await context.route("**/api/tasks/*/workspace", async route => {
     const { action, revision } = route.request().postDataJSON();
     calls.push([action, revision]);
     if (action === "apply") {
@@ -80,6 +81,7 @@ test("isolated task completion auto-applies in one click, handles large diffs, c
       task.updatedAt = new Date().toISOString();
     }
     if (action === "rebase") {
+      await rebaseGate.promise;
       return route.fulfill({ json: { task, revision: "rebased-rev", diff: "+rebased", truncated: true, conflicts: [] } });
     }
     return route.fulfill({ json: { task, revision: "reviewed", diff: "+change", truncated: true } });
@@ -107,11 +109,18 @@ test("isolated task completion auto-applies in one click, handles large diffs, c
   assert.equal(await page.getByRole("dialog").count(), 0);
   assert.deepEqual(calls, [["apply", undefined]]);
 
-  // Second click at 320px: conflict auto-rebases and retries apply (even with truncated: true), then shows partial success if completion fails.
+  // Second click at 320px: conflict shows live merge progress banner & button loader while rebasing, then retries apply and shows partial success if completion fails.
   await page.setViewportSize({ width: 320, height: 850 });
   const box = await primary.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= 320);
   await primary.click();
+  const banner = page.getByTestId("merge-progress-banner");
+  await banner.waitFor();
+  await page.locator('[data-testid="merge-progress-banner"][data-phase="rebasing"]').waitFor();
+  assert.equal(await primary.innerText(), "Syncing…");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  rebaseGate.resolve();
+  await banner.waitFor({ state: "detached" });
   await page.getByText("Applied to project", { exact: true }).waitFor();
   await page.getByText("Completion failed").waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);

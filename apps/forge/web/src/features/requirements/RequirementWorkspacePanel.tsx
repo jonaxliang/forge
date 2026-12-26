@@ -8,6 +8,11 @@ import {
 import { ForgeAlert, ForgeButton, ForgeDialog, StatusBadge } from "@forge/ui";
 import type { getMessages } from "../../i18n";
 import { userError } from "../../shared/user-error";
+import {
+  getMergeButtonLabel,
+  MergeProgressBanner,
+  type MergeProgressState
+} from "../../shared/components/MergeProgressBanner";
 import { renderColorizedDiff } from "../workspace";
 
 type RequirementWorkspacePanelProps = {
@@ -24,6 +29,7 @@ export function RequirementWorkspacePanel({
   onUpdated
 }: RequirementWorkspacePanelProps) {
   const [busy, setBusy] = useState(false);
+  const [mergeProgress, setMergeProgress] = useState<MergeProgressState | null>(null);
   const [patch, setPatch] = useState<RequirementWorkspaceResult | null>(null);
   const [dialogMode, setDialogMode] = useState<"diff" | "discard" | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "success" | "danger"; text: string } | null>(null);
@@ -43,7 +49,13 @@ export function RequirementWorkspacePanel({
     linkedTasks.every((task) => task.status === "pending_acceptance" || task.status === "completed");
 
   async function runAction(action: "diff" | "apply" | "discard" | "verify" | "rebase", nextDialog?: "diff" | "discard") {
+    const startedAt = Date.now();
     setBusy(true);
+    if (action === "apply") {
+      setMergeProgress({ phase: "applying", startedAt, completeAfter: false });
+    } else if (action === "rebase") {
+      setMergeProgress({ phase: "rebasing", startedAt, completeAfter: false });
+    }
     setNotice(null);
     try {
       const result = await requirementWorkspaceAction(
@@ -86,6 +98,7 @@ export function RequirementWorkspacePanel({
       const text = userError(error, t.locale);
       if (action === "apply" && (/冲突|conflict/i.test(rawMessage) || /冲突|conflict/i.test(text))) {
         try {
+          setMergeProgress({ phase: "rebasing", startedAt, completeAfter: false });
           const rebased = await requirementWorkspaceAction(requirement.id, "rebase");
           onUpdated(rebased.requirement);
           setPatch(rebased.diff !== undefined ? rebased : null);
@@ -100,6 +113,7 @@ export function RequirementWorkspacePanel({
             setNotice({ tone: "danger", text: t.taskViews.failedChecks });
             return;
           }
+          setMergeProgress({ phase: "reapplying", startedAt, completeAfter: false });
           const applied = await requirementWorkspaceAction(requirement.id, "apply", rebased.revision);
           onUpdated(applied.requirement);
           setDialogMode(null);
@@ -112,6 +126,7 @@ export function RequirementWorkspacePanel({
       }
       setNotice({ tone: "danger", text });
     } finally {
+      setMergeProgress(null);
       setBusy(false);
     }
   }
@@ -162,13 +177,16 @@ export function RequirementWorkspacePanel({
           ) : null}
           {!ws.applied && allTasksFinished && ws.verifiedTree ? (
             <ForgeButton
+              className={mergeProgress ? "forge-merge-btn is-merging" : undefined}
               disabled={busy}
+              aria-busy={Boolean(mergeProgress) || undefined}
+              leadingIcon={mergeProgress ? <span className="forge-merge-btn-spinner" aria-hidden="true" /> : undefined}
               onClick={() => void runAction("apply")}
               size="sm"
               type="button"
               variant="ember"
             >
-              {t.taskViews.applyToProject}
+              {mergeProgress ? getMergeButtonLabel(mergeProgress.phase, isZh) : t.taskViews.applyToProject}
             </ForgeButton>
           ) : null}
           <ForgeButton
@@ -181,6 +199,10 @@ export function RequirementWorkspacePanel({
             {zh("删除独立目录", "Delete isolated directory")}
           </ForgeButton>
         </div>
+      ) : null}
+
+      {mergeProgress ? (
+        <MergeProgressBanner isZh={isZh} state={mergeProgress} />
       ) : null}
 
       {notice ? (
