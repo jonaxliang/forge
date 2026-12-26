@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TaskQuotaDock } from "./TaskQuotaDock";
+import { resolveQuickSelectStrategy } from "./TaskModeWorkspace";
 import type { ModelChoice } from "./task-models";
 
 const codexChoice: ModelChoice = {
@@ -74,5 +75,61 @@ describe("TaskQuotaDock", () => {
     expect(html).toContain("Gemini");
     expect(html).toContain("Claude/GPT");
     expect(html).toContain('aria-pressed="true"');
+  });
+
+  it("reconciles incompatible read-only or pair strategies when quick-selecting a CLI", () => {
+    expect(
+      resolveQuickSelectStrategy({
+        currentStrategy: "analysis",
+        defaultStrategy: "quick",
+        choice: agyChoice,
+        promptText: ""
+      })
+    ).toBe("quick");
+
+    expect(
+      resolveQuickSelectStrategy({
+        currentStrategy: "plan",
+        defaultStrategy: "analysis",
+        choice: agyChoice,
+        promptText: ""
+      })
+    ).toBe("quick");
+
+    expect(
+      resolveQuickSelectStrategy({
+        currentStrategy: "analysis",
+        defaultStrategy: "loop",
+        choice: agyChoice,
+        promptText: "修复登录按钮点击无响应"
+      })
+    ).toBe("loop");
+
+    expect(
+      resolveQuickSelectStrategy({
+        currentStrategy: "analysis",
+        defaultStrategy: "quick",
+        choice: agyChoice,
+        promptText: "只读审查当前 Git 工作区未提交的改动"
+      })
+    ).toBe("analysis");
+
+    expect(
+      resolveQuickSelectStrategy({
+        currentStrategy: "analysis",
+        defaultStrategy: "quick",
+        choice: codexChoice,
+        promptText: ""
+      })
+    ).toBe("analysis");
+
+    expect(
+      resolveQuickSelectStrategy({
+        currentStrategy: "pair",
+        defaultStrategy: "quick",
+        choice: codexChoice,
+        promptText: ""
+      })
+    ).toBe("quick");
   });
 });

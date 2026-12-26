@@ -349,6 +349,7 @@ export function TaskComposer({
       id: "inspect",
       icon: "analysis" as const,
       label: workspaceCopy.inspectProject,
+      hint: workspaceCopy.inspectProjectHint,
       goal: workspaceCopy.inspectionGoal,
       strategy: "analysis" as const
     },
@@ -357,6 +358,7 @@ export function TaskComposer({
           id: "review-changes",
           icon: "bug" as const,
           label: `${workspaceCopy.reviewChanges} (${changedCount})`,
+          hint: workspaceCopy.reviewChangesHint(changedCount),
           goal: workspaceCopy.reviewChangesGoal,
           strategy: "analysis" as const
         }
@@ -364,6 +366,7 @@ export function TaskComposer({
           id: "review-code",
           icon: "bug" as const,
           label: workspaceCopy.reviewCode,
+          hint: workspaceCopy.reviewCodeHint,
           goal: workspaceCopy.reviewCodeGoal,
           strategy: "analysis" as const
         },
@@ -371,6 +374,7 @@ export function TaskComposer({
       id: "plan-feature",
       icon: "plan" as const,
       label: workspaceCopy.planFeature,
+      hint: workspaceCopy.planFeatureHint,
       goal: workspaceCopy.planFeatureGoal,
       strategy: "plan" as const
     },
@@ -378,6 +382,7 @@ export function TaskComposer({
       id: "explore-architecture",
       icon: "layers" as const,
       label: workspaceCopy.exploreArchitecture,
+      hint: workspaceCopy.exploreArchitectureHint,
       goal: workspaceCopy.exploreArchitectureGoal,
       strategy: "analysis" as const
     }
@@ -397,6 +402,7 @@ export function TaskComposer({
                 type="button"
                 variant="custom"
                 className="composer-quick-chip"
+                data-forge-hint={starter.hint}
                 disabled={isSubmitting}
                 onClick={() => {
                   setPrompt(starter.goal);
@@ -598,7 +604,7 @@ export function TaskComposer({
           {fixed && !verifyCommandInput.trim() && <small>{taskHints.noChecks}</small>}
           {automatic && strategy === "quick" && isCheckedAdjustment(prompt || customTitle, verifyCommandInput) &&
             <small>{getMessages(locale).workspace.conditionalReviewHint}</small>}
-          {readOnly && <small>{isZh ? "只读模式不运行验证命令。请选择支持只读的本地工具或模型 API。" : "Checks are disabled. Choose a local tool with read-only support or a model API."}</small>}
+          {readOnly && !teamError && <small>{isZh ? "只读模式不运行验证命令。" : "Checks are disabled in read-only mode."}</small>}
           {strategy === "pair" && <small>{isZh ? "第一位实现，第二位评审" : "First implements, second reviews"}</small>}
           {needsDirectory && !readOnly && gitStatus?.isGitRepo && !isolated && collaborationMode !== "development" && <small>{isZh ? "直接修改当前目录" : "Edit current directory"}</small>}
           {useWorktree && setupCommand && <small>{isZh ? "初始化" : "Setup"} · {setupCommand}</small>}

@@ -42,6 +42,11 @@ describe("i18n configuration", () => {
       expect(messages.workspace.artifactPreviewEmptyTitle).toBeTruthy();
       expect(messages.workspace.artifactPreviewUnsupportedTitle).toBeTruthy();
       expect(messages.workspace.projectArtifactsFilterEmpty).toBeTruthy();
+      expect(messages.workspace.inspectProjectHint).toBeTruthy();
+      expect(messages.workspace.reviewChangesHint(36)).toContain("36");
+      expect(messages.workspace.reviewCodeHint).toBeTruthy();
+      expect(messages.workspace.planFeatureHint).toBeTruthy();
+      expect(messages.workspace.exploreArchitectureHint).toBeTruthy();
     }
   });
 

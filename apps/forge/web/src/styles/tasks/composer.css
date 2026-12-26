@@ -266,7 +266,15 @@
   flex-wrap: wrap;
   font-size: 13px;
 }
-.agent-warning { color: var(--forge-ink-primary); }
+.agent-warning {
+  padding: 8px 12px;
+  border-radius: var(--forge-radius-control);
+  border: 1px solid var(--forge-warning-border);
+  background: var(--forge-warning-bg);
+  color: var(--forge-warning-fg);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
 .agent-summary, .agent-team, .agent-progress {
   color: var(--forge-ink-muted);
   font-size: 13px;

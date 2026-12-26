@@ -3,12 +3,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getMessages } from "../../i18n";
 import {
-  AcceptanceReviewRequired, taskWorkspaceAction, type AcceptanceReview,
+  AcceptanceReviewRequired, goalStrategy, taskWorkspaceAction, type AcceptanceReview,
   acceptTask, cancelTaskWorkflowRun, deleteDirectTask, getProjectGitStatus,
   listTaskWorkflowRuns, retryTaskWorkflowNodeRun, runDirectTask, submitTaskFeedback, updateDirectTask, type RunDirectTaskRequest,
   type DetectedLocalCli, type ExecutionSettings, type LocalCliQuotaMap, type Project, type ProjectGitStatus,
-  type Task, type WorkflowRunWithNodes
+  type Task, type TaskStrategy, type WorkflowRunWithNodes
 } from "@forge/sdk";
+import { getLocalCliPreset } from "@forge/core";
 import { ForgeAlert, ForgeButton, ForgeDialog } from "@forge/ui";
 import { MascotCue } from "../../shared/components/Feedback";
 import { useViewTransition } from "../../shared/components/Motion";
@@ -20,12 +21,42 @@ import { TaskModelSwitcher, useTaskModelSwitcher } from "./TaskModelSwitcher";
 import { TaskWorkspaceBar } from "./TaskWorkspaceBar";
 import { useTaskImages } from "./TaskImages";
 import { TaskFollowUp } from "./TaskFollowUp";
-import { useTaskModels } from "./task-models";
+import { useTaskModels, type ModelChoice } from "./task-models";
 import { Automations } from "./Automations";
 import { TaskList, useTaskList } from "./TaskList";
 import { readLocal, saveLocal, useDraft } from "./task-drafts";
 import { TaskConversation } from "./TaskConversation";
 import { TaskComposer, useTaskComposerDraft, type TaskNotice } from "./TaskComposer";
+
+export function resolveQuickSelectStrategy({
+  currentStrategy,
+  defaultStrategy,
+  choice,
+  promptText
+}: {
+  currentStrategy: TaskStrategy;
+  defaultStrategy: TaskStrategy;
+  choice: Pick<ModelChoice, "executorType" | "localCliPreset"> | undefined;
+  promptText: string;
+}): TaskStrategy {
+  const supportsReadOnly =
+    !choice ||
+    choice.executorType !== "local-cli" ||
+    Boolean(getLocalCliPreset(choice.localCliPreset)?.readOnlyArgs);
+  const isReadOnlyStrategy = currentStrategy === "analysis" || currentStrategy === "plan";
+  const inferred = promptText ? goalStrategy(promptText, "") : null;
+  const promptDemandsReadOnly = inferred === "analysis" || inferred === "plan";
+  const needsFallback =
+    currentStrategy === "pair" ||
+    (isReadOnlyStrategy && !supportsReadOnly && !promptDemandsReadOnly);
+  if (!needsFallback) {
+    return currentStrategy;
+  }
+  const defaultCompatible =
+    defaultStrategy !== "pair" &&
+    (supportsReadOnly || (defaultStrategy !== "analysis" && defaultStrategy !== "plan"));
+  return defaultCompatible ? defaultStrategy : "quick";
+}
 
 type TaskModeWorkspaceProps = {
   automationVersion?: number;
@@ -569,10 +600,20 @@ export function TaskModeWorkspace({
   }
 
   function handleQuickSelectModel(nextChoiceId: string) {
+    const nextChoice = modelChoices.find((choice) => choice.id === nextChoiceId);
+    const nextStrategy = resolveQuickSelectStrategy({
+      currentStrategy: draft.strategy,
+      defaultStrategy: draft.defaults.strategy,
+      choice: nextChoice,
+      promptText: (draft.prompt || draft.customTitle).trim()
+    });
     draft.setMembers(undefined);
     draft.setSelectedModelIds([nextChoiceId]);
     if (draft.collaborationMode !== "single" && draft.collaborationMode !== "smart") {
       draft.setCollaborationMode("single");
+    }
+    if (nextStrategy !== draft.strategy) {
+      draft.setStrategy(nextStrategy);
     }
     if (!isComposingNew) {
       setIsComposingNew(true);

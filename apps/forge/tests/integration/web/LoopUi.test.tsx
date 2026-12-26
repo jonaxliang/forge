@@ -430,6 +430,10 @@ describe("P0 & P2 Web UI components", () => {
 
     expect(emptyHtml).toContain("新建任务");
     expect(emptyHtml).toContain("这次想完成什么？");
+    expect(emptyHtml).toContain('data-forge-hint="只读巡检项目的功能、代码质量、体验与测试缺口，不修改文件"');
+    expect(emptyHtml).toContain('data-forge-hint="只读审查核心模块代码，排查高影响 Bug、可维护性隐患与性能瓶颈"');
+    expect(emptyHtml).toContain('data-forge-hint="先阅读代码并拆解实现方案、涉及文件与验证步骤，不修改文件"');
+    expect(emptyHtml).toContain('data-forge-hint="只读梳理项目目录结构、核心数据流、入口文件与常用开发测试命令"');
     expect(emptyHtml).toContain("forge-cat-companion");
     expect(emptyHtml).toContain("执行策略，快速执行");
     expect(emptyHtml).toContain("Claude Code");
@@ -511,6 +515,7 @@ describe("P0 & P2 Web UI components", () => {
       />
     );
     expect(readOnlyWithInstalledHtml).toContain("请选择支持只读的执行器（当前可用：Claude Code、TRAE CLI）。实施前可切换模型。");
+    expect(readOnlyWithInstalledHtml).not.toContain("只读模式不运行验证命令");
     expect(readOnlyWithInstalledHtml).not.toContain("Codex");
 
     const readOnlyWithoutInstalledHtml = renderToStaticMarkup(
