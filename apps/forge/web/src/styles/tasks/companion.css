@@ -93,21 +93,18 @@
 }
 
 .forge-cat-stage {
-  --cat-size: 86px;
   position: relative;
+  width: var(--cat-size, 86px);
+  aspect-ratio: 10 / 9;
   user-select: none;
 }
 
 .codex-composer-dock .forge-cat-stage {
-  --cat-size: clamp(60px, 12cqw, 86px);
+  --cat-size: clamp(64px, 12cqw, 92px);
   position: absolute;
   right: var(--composer-inset);
-  bottom: calc(100% - 4px);
+  bottom: 100%;
   z-index: 2;
-}
-
-.forge-cat-defs {
-  position: absolute;
 }
 
 .forge-cat-bubble {
@@ -134,8 +131,8 @@
 .forge-cat-avatar-btn {
   position: relative;
   display: block;
-  width: var(--cat-size);
-  height: var(--cat-size);
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   border-radius: var(--forge-radius-panel);
@@ -159,26 +156,38 @@
   outline-offset: 2px;
 }
 
-.forge-cat-svg,
-.forge-mini-cat {
-  display: block;
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 4px 9px rgb(0 0 0 / 32%));
-  transform-origin: 50% 88%;
-}
-
+/* The paws sit 90% down each square. Keep the transparent margin outside the hit area. */
+.forge-cat-portrait,
 .forge-mini-cat {
   position: absolute;
-  width: 54%;
-  height: 54%;
-  bottom: 5%;
-  right: 90%;
+  bottom: 0;
+  translate: 0 10%;
+  width: 100%;
+  aspect-ratio: 1;
+  background: url("/brand/forge-companion.webp") 0 0 / 300% 300% no-repeat;
+  filter: drop-shadow(0 3px 4px rgb(0 0 0 / 38%));
+  transform-origin: 50% 90%;
+  transition: none;
   pointer-events: none;
+}
+
+.forge-cat-portrait { left: 0; }
+.forge-cat-stage[data-mood="listen"] .forge-cat-portrait { background-position: 50% 0; }
+.forge-cat-stage[data-mood="idea"] .forge-cat-portrait { background-position: 100% 0; }
+.forge-cat-stage[data-mood="forging"] .forge-cat-portrait { background-position: 0 50%; }
+.forge-cat-stage[data-mood="purr"] .forge-cat-portrait { background-position: 50% 50%; }
+.forge-cat-stage[data-mood="wink"] .forge-cat-portrait { background-position: 100% 50%; }
+.forge-cat-stage[data-mood="love"] .forge-cat-portrait { background-position: 0 100%; }
+
+.forge-mini-cat {
+  width: 52%;
+  right: 86%;
+  background-position: 50% 0;
 }
 
 .forge-mini-cat.is-back {
   right: 132%;
+  background-position: 50% 100%;
 }
 
 @container (width < 520px) {
@@ -196,23 +205,19 @@
     animation: forgeSurfaceIn var(--forge-duration-base) var(--forge-ease);
   }
 
-  .forge-cat-svg {
+  .forge-cat-portrait {
     transition: transform var(--forge-duration-base) var(--forge-ease);
   }
 
-  .forge-cat-avatar-btn:is(:hover, :focus-visible):enabled .forge-cat-svg {
-    transform: rotate(-5deg);
+  .forge-cat-avatar-btn:is(:hover, :focus-visible):enabled .forge-cat-portrait {
+    transform: translateY(-2px) rotate(-3deg);
   }
 
-  .forge-cat-stage[data-mood="listen"] .forge-cat-svg {
-    transform: rotate(5deg);
-  }
-
-  .forge-cat-stage[data-mood="forging"] .forge-cat-svg {
+  .forge-cat-stage[data-mood="forging"] .forge-cat-portrait {
     animation: forgeCatSwing 680ms ease-in-out infinite;
   }
 
-  .forge-cat-stage:has(.forge-cat-bubble:not(:empty)) .forge-cat-svg {
+  .forge-cat-stage:has(.forge-cat-bubble:not(:empty)) .forge-cat-portrait {
     animation: forgeCatNod 430ms var(--forge-ease);
   }
 }

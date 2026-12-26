@@ -22,11 +22,10 @@ export function getNodeRunTone(status: string): StatusTone {
   return "neutral";
 }
 
-export type CatSticker =
+type MascotVariant =
   | "ready" | "listen" | "idea" | "forging" | "review" | "celebrate"
-  | "sleep" | "search" | "wink" | "purr" | "love";
-
-type MascotVariant = CatSticker | "info" | "success" | "warning" | "blocked" | "thinking" | "guide";
+  | "sleep" | "search" | "wink" | "purr" | "love"
+  | "info" | "success" | "warning" | "blocked" | "thinking" | "guide";
 
 export type StatusMessage =
   | { kind: "status"; key: keyof Messages["status"] }
@@ -69,10 +68,6 @@ export function isIdleStatus(status: StatusMessage) {
 
 export const FORGE_BRAND_MARK_SRC = "/brand/forge.svg";
 
-export function mascotSrc(variant: MascotVariant) {
-  return `/brand/forge-${variant}.svg`;
-}
-
 export function MascotCue({
   className = "",
   variant
@@ -86,7 +81,7 @@ export function MascotCue({
       aria-hidden="true"
       className={`mascot-cue mascot-cue-${variant} ${className}`.trim()}
       height="96"
-      src={mascotSrc(variant)}
+      src={`/brand/forge-${variant}.svg`}
       width="96"
     />
   );

@@ -46,9 +46,10 @@ describe("Forge black cat brand variants", () => {
     }
   });
 
-  it.each(["ready", "listen", "idea", "forging"] as const)("uses the %s sticker and disables greetings during submission", variant => {
+  it.each(["ready", "listen", "idea", "forging"] as const)("shows the %s expression and disables greetings during submission", variant => {
     const html = renderToStaticMarkup(<ForgeCatCompanion locale="en" mood={variant} />);
-    expect(html).toContain(`href="/brand/forge-${variant}.svg#cat"`);
+    expect(html).toContain(`data-mood="${variant}"`);
+    expect(html).toContain('aria-hidden="true" class="forge-cat-portrait"');
     expect(html.includes('disabled=""')).toBe(variant === "forging");
     expect(html).not.toContain("forge-mini-cat");
   });

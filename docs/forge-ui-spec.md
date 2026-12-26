@@ -165,7 +165,9 @@ Forge enforces a **4-Tier Feedback Hierarchy** so alerts never overlap or repeat
 
 ### 4.7 Forge Cat
 
-Use the [black cat and hammer](../apps/forge/web/public/brand/forge.svg) for identity. Keep the original mark at rest in the navigation bar. The following variants share its silhouette. Each SVG can be displayed as a square icon through `MascotCue`. Its `#cat` group supplies the transparent sticker for `ForgeCatCompanion`.
+Use the [black cat and hammer](../apps/forge/web/public/brand/forge.svg) for identity. Keep the original mark at rest in the navigation bar. `MascotCue` uses the square SVG icons below for status and guidance.
+
+`ForgeCatCompanion` uses a [transparent sprite sheet](../apps/forge/web/public/brand/forge-companion.webp) for the task composer and first Requirement. Keep the paws aligned with the top edge of the composer and the greeting button clear of the input. Each expression occupies one square in the same 3 × 3 grid so changing expressions keeps the illustration in place.
 
 | Ready | Listening | Idea | Forging |
 | --- | --- | --- | --- |
