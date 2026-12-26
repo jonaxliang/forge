@@ -1,5 +1,6 @@
 {
   "name": "forge",
+  "description": "Self-hosted AI work orchestration control plane for Claude Code, Codex CLI & 10+ coding agents — give Forge a goal and come back to review verified results.",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
