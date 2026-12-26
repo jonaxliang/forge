@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./apps/forge/web/public/brand/forge.svg" alt="Forge ロゴ" width="92" />
+  <img src="../../apps/forge/web/public/brand/forge.svg" alt="Forge ロゴ" width="92" />
   <h1>Forge</h1>
   <p><strong>目標を Forge に渡して、あとは結果をレビューするだけ。</strong></p>
   <p>
@@ -10,14 +10,14 @@
   <p>
     <a href="https://github.com/jonaxliang/forge/stargazers"><img src="https://img.shields.io/github/stars/jonaxliang/forge?style=flat-square&logo=github&color=ff7b29" alt="GitHub Stars" /></a>
     <a href="https://github.com/jonaxliang/forge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jonaxliang/forge/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI" /></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3b82f6?style=flat-square" alt="Apache-2.0 License" /></a>
+    <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3b82f6?style=flat-square" alt="Apache-2.0 License" /></a>
     <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22+" />
-    <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/TypeScript-5.7%2B-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Self--Hosted-SQLite-0f172a?style=flat-square&logo=sqlite&logoColor=white" alt="Self-Hosted SQLite" />
   </p>
 
   <p>
-    <a href="./README.md">English</a> ·
+    <a href="../../README.md">English</a> ·
     <a href="./README.zh-CN.md">简体中文</a> ·
     <strong>日本語</strong> ·
     <a href="./README.fr.md">Français</a> ·
@@ -30,7 +30,7 @@
 ---
 
 <p align="center">
-  <img src="./docs/assets/forge-task-mode-en.png" alt="Forge タスクモード：独立した Git worktree での検証結果とローカル CLI クォータ表示" width="100%" />
+  <img src="../assets/forge-task-mode-en.webp" alt="Forge タスクモード：独立した Git worktree での検証結果とローカル CLI クォータ表示" width="100%" />
 </p>
 
 ## なぜ Forge なのか？
@@ -51,14 +51,14 @@
 - **ワークフローモード（Workflow Mode）** — 規模の大きな目標向けの構造化デリバリー（`Requirement → Decomposition Result → Tasks → Workflow Runs → Node Runs → Artifacts`）。**スマートワークフロー**による自動計画と再利用可能な**定義済みテンプレート**の両方に対応し、必要に応じて **Auto-Loop** で無人実行できます。
 
 <p align="center">
-  <img src="./docs/assets/forge-control-room-en.png" alt="Forge ワークフロー概要画面：要件と紐づくタスク一覧" width="100%" />
+  <img src="../assets/forge-control-room-en.webp" alt="Forge ワークフロー概要画面：要件と紐づくタスク一覧" width="100%" />
 </p>
 
 ### 2. 宣言的な `.wf` DAG ワークフロー
 Git でバージョン管理できる YAML/JSON 形式で、直列・並列（`∥`）分岐、Skill バインディング、Agent ロール、型付き成果物、完了条件、リトライ指示、モデル／人間レビューゲートを記述できます。ソフトウェア変更・バグ修正・調査と執筆・クリエイティブライティング・案の比較・リリースノートを網羅する **6 つの組み込みテンプレート**とビジュアル DAG プレビューを同梱しています。
 
 <p align="center">
-  <img src="./docs/assets/forge-workflows-en.png" alt="Forge ビジュアル DAG ワークフロープレビュー（Software change テンプレート）" width="100%" />
+  <img src="../assets/forge-workflows-en.webp" alt="Forge ビジュアル DAG ワークフロープレビュー（Software change テンプレート）" width="100%" />
 </p>
 
 <details>
@@ -174,7 +174,7 @@ pnpm install
 ./forge.sh stop main           # アイドル時に安全に停止
 ```
 
-複数インスタンス構成（`main` + macOS `launchd` / Linux `systemd` 管理の `dev`）、共有 SQLite ワークスペース移行、診断ログ出力、`forgecli` の詳細は **[運用・インスタンス管理ガイド](./docs/operations.md)** をご覧ください。
+複数インスタンス構成（`main` + macOS `launchd` / Linux `systemd` 管理の `dev`）、共有 SQLite ワークスペース移行、診断ログ出力、`forgecli` の詳細は **[運用・インスタンス管理ガイド](../operations.md)** をご覧ください。
 
 ## アーキテクチャ
 
@@ -204,7 +204,7 @@ flowchart LR
 | `packages/db` | SQLite スキーマ、マイグレーション、Drizzle リポジトリ |
 | `packages/sdk` | 型安全な TypeScript API クライアント |
 | `packages/ui` | 共通 React デザインシステムコンポーネント |
-| `docs` | [アーキテクチャ](./ARCHITECTURE.md) · [運用ガイド](./docs/operations.md) · [効率ベンチマーク](./docs/efficiency.md) · [ADR](./docs/adr/README.md) |
+| `docs` | [アーキテクチャ](../../ARCHITECTURE.md) · [運用ガイド](../operations.md) · [効率ベンチマーク](../efficiency.md) · [ADR](../adr/README.md) |
 
 ## 設定とセキュリティ
 
@@ -217,7 +217,7 @@ flowchart LR
 | `FORGE_WORKFLOWS_ROOT` | グローバル `.wf` テンプレート保存先の上書き | `~/.forge/workflows` |
 | `FORGE_WEB_ASSETS_ROOT` | ビルド済み Web アセットディレクトリの上書き | バンドル済みアセット |
 
-> **現在のステータスとセキュリティ境界**：Forge は信頼されたシングルユーザー環境向けのセルフホスト型プラットフォームとして活発に開発中であり、現在はローカル SQLite のみをサポートしています（クラウド成果物ストレージや他 SQL バックエンドは未実装で、API やスキーマは今後変更される可能性があります）。非ループバック環境で公開する場合は必ずリバースプロキシで TLS とアクセス制御を設定し、SQLite ファイルとホストアカウントを保護してください。詳細は [SECURITY.md](./SECURITY.md) を参照してください。
+> **現在のステータスとセキュリティ境界**：Forge は信頼されたシングルユーザー環境向けのセルフホスト型プラットフォームとして活発に開発中であり、現在はローカル SQLite のみをサポートしています（クラウド成果物ストレージや他 SQL バックエンドは未実装で、API やスキーマは今後変更される可能性があります）。非ループバック環境で公開する場合は必ずリバースプロキシで TLS とアクセス制御を設定し、SQLite ファイルとホストアカウントを保護してください。詳細は [SECURITY.md](../../SECURITY.md) を参照してください。
 
 ## 開発とテスト
 
@@ -236,7 +236,7 @@ pnpm --filter @forge/forge... build
 pnpm --filter @forge/forge test:e2e
 ```
 
-コントリビューションの手順は [CONTRIBUTING.md](./CONTRIBUTING.md) と [ARCHITECTURE.md](./ARCHITECTURE.md) をご覧ください。
+コントリビューションの手順は [CONTRIBUTING.md](../../CONTRIBUTING.md) と [ARCHITECTURE.md](../../ARCHITECTURE.md) をご覧ください。
 
 ## Star とコミュニティ
 
@@ -246,4 +246,4 @@ Issue の報告、`.wf` ワークフローテンプレートや Skill の共有�
 
 ## ライセンス
 
-Forge は [Apache License 2.0](./LICENSE) のもとで公開されているオープンソースソフトウェアです。
+Forge は [Apache License 2.0](../../LICENSE) のもとで公開されているオープンソースソフトウェアです。

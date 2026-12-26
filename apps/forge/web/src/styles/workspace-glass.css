@@ -587,7 +587,7 @@
   .codex-sidebar.is-empty :is(.codex-sidebar-filters, .codex-thread-list) { display: none; }
   .rail-heading, .codex-composer-actions kbd { display: none; }
   .codex-stage .codex-composer-stage { --composer-inset: 12px; gap: 14px; }
-  .codex-stage .codex-composer-intro { margin-top: 0; padding-inline-end: 72px; }
+  .codex-stage .codex-composer-intro { margin-top: 0; }
   .composer-code-wave { display: none; }
   .codex-composer-dock .codex-composer-card { padding: var(--composer-inset); gap: 12px; }
   .task-strategy, .preview-compare { grid-template-columns: minmax(0,1fr); }

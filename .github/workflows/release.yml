@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Package (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64
+          - os: macos-latest
+            platform: macos-arm64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm release
+      - name: Smoke-test release launcher
+        run: ./release/forgecli-${{ matrix.platform }}/forgecli --help
+      - name: Archive release bundles
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+        run: |
+          mkdir -p dist-release
+          tar -czf "dist-release/forge-${VERSION}-${PLATFORM}.tar.gz" -C release "forge-${PLATFORM}"
+          tar -czf "dist-release/forgecli-${VERSION}-${PLATFORM}.tar.gz" -C release "forgecli-${PLATFORM}"
+          (
+            cd dist-release
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum *.tar.gz > "SHA256SUMS-${PLATFORM}.txt"
+            else
+              shasum -a 256 *.tar.gz > "SHA256SUMS-${PLATFORM}.txt"
+            fi
+          )
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.platform }}
+          path: dist-release/*
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          path: dist-release
+          merge-multiple: true
+      - name: Combine checksums and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat dist-release/SHA256SUMS-*.txt | sort > dist-release/SHA256SUMS.txt
+          rm -f dist-release/SHA256SUMS-*.txt
+          gh release create "$TAG" dist-release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$TAG" \
+            --generate-notes

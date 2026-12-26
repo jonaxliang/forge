@@ -48,6 +48,24 @@ jobs:
       - run: pnpm build
       - run: pnpm test
 
+  macos-test:
+    name: macOS Build & Test
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+
   e2e:
     name: Browser E2E
     runs-on: ubuntu-latest
@@ -65,7 +83,10 @@ jobs:
       - run: pnpm --filter @forge/forge... build
       - run: pnpm --filter @forge/forge exec playwright install --with-deps chromium
       - name: Run E2E tests
-        run: pnpm --filter @forge/forge test:e2e 2>&1 | tee e2e.log
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm --filter @forge/forge test:e2e 2>&1 | tee e2e.log
       - name: Upload E2E log on failure
         if: failure()
         uses: actions/upload-artifact@v7

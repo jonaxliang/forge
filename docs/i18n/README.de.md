@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./apps/forge/web/public/brand/forge.svg" alt="Forge Logo" width="92" />
+  <img src="../../apps/forge/web/public/brand/forge.svg" alt="Forge Logo" width="92" />
   <h1>Forge</h1>
   <p><strong>Gib Forge ein Ziel. Komm zurück, um die Ergebnisse abzunehmen.</strong></p>
   <p>
@@ -10,14 +10,14 @@
   <p>
     <a href="https://github.com/jonaxliang/forge/stargazers"><img src="https://img.shields.io/github/stars/jonaxliang/forge?style=flat-square&logo=github&color=ff7b29" alt="GitHub Stars" /></a>
     <a href="https://github.com/jonaxliang/forge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jonaxliang/forge/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI" /></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3b82f6?style=flat-square" alt="Apache-2.0 Lizenz" /></a>
+    <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3b82f6?style=flat-square" alt="Apache-2.0 Lizenz" /></a>
     <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22+" />
-    <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/TypeScript-5.7%2B-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Self--Hosted-SQLite-0f172a?style=flat-square&logo=sqlite&logoColor=white" alt="Self-Hosted SQLite" />
   </p>
 
   <p>
-    <a href="./README.md">English</a> ·
+    <a href="../../README.md">English</a> ·
     <a href="./README.zh-CN.md">简体中文</a> ·
     <a href="./README.ja.md">日本語</a> ·
     <a href="./README.fr.md">Français</a> ·
@@ -30,7 +30,7 @@
 ---
 
 <p align="center">
-  <img src="./docs/assets/forge-task-mode-en.png" alt="Forge Task-Modus mit isolierter Git-Worktree-Verifikation und Live-CLI-Kontingenten" width="100%" />
+  <img src="../assets/forge-task-mode-en.webp" alt="Forge Task-Modus mit isolierter Git-Worktree-Verifikation und Live-CLI-Kontingenten" width="100%" />
 </p>
 
 ## Warum Forge?
@@ -51,14 +51,14 @@ Coding-Agents in verstreuten Terminal-Tabs auszuführen funktioniert für einzel
 - **Workflow Mode** — Strukturierte Lieferung für größere Ziele (`Requirement → Decomposition Result → Tasks → Workflow Runs → Node Runs → Artifacts`). Nutze **Smart workflow** für dynamische Planung oder pinne ein wiederverwendbares **Predefined workflow**-Template; aktiviere bei Bedarf **Auto-Loop** für unbeaufsichtigte Ende-zu-Ende-Ausführung.
 
 <p align="center">
-  <img src="./docs/assets/forge-control-room-en.png" alt="Forge Workflow-Übersicht mit Anforderungen und verknüpften Tasks" width="100%" />
+  <img src="../assets/forge-control-room-en.webp" alt="Forge Workflow-Übersicht mit Anforderungen und verknüpften Tasks" width="100%" />
 </p>
 
 ### 2. Deklarative `.wf`-DAG-Workflows
 Definiere sequenzielle oder parallele (`∥`) Pipelines als Git-versionierbare YAML/JSON-Dateien mit Skill-Bindungen, Agent-Rollen, typisierten Artefakten, Abnahmekriterien, Retry-Anweisungen sowie Modell- oder Review-Gates. Forge bringt **6 fertige System-Templates** mit (Software-Änderung, Bugfix, Recherche & Schreiben, Kreatives Schreiben, Variantenvergleich und Release Notes) samt visueller DAG-Vorschau.
 
 <p align="center">
-  <img src="./docs/assets/forge-workflows-en.png" alt="Visuelle DAG-Workflow-Vorschau in Forge für das Template Software change" width="100%" />
+  <img src="../assets/forge-workflows-en.webp" alt="Visuelle DAG-Workflow-Vorschau in Forge für das Template Software change" width="100%" />
 </p>
 
 <details>
@@ -174,7 +174,7 @@ Nächste Schritte:
 ./forge.sh stop main           # sicher stoppen, sobald keine Tasks laufen
 ```
 
-Details zu Multi-Instanz-Setups (`main` + über `launchd`/`systemd` verwaltete `dev`-Instanz), geteilter SQLite-Migration, anonymisiertem Diagnose-Log-Export und `forgecli` findest du im **[Betriebs- und Instanzhandbuch](./docs/operations.md)**.
+Details zu Multi-Instanz-Setups (`main` + über `launchd`/`systemd` verwaltete `dev`-Instanz), geteilter SQLite-Migration, anonymisiertem Diagnose-Log-Export und `forgecli` findest du im **[Betriebs- und Instanzhandbuch](../operations.md)**.
 
 ## Architektur
 
@@ -204,7 +204,7 @@ flowchart LR
 | `packages/db` | SQLite-Schema, Migrationen und Drizzle-Repositories |
 | `packages/sdk` | Typisierter TypeScript-API-Client |
 | `packages/ui` | Gemeinsame React-Komponenten des Designsystems |
-| `docs` | [Architektur](./ARCHITECTURE.md) · [Betrieb](./docs/operations.md) · [Effizienz-Benchmark](./docs/efficiency.md) · [ADRs](./docs/adr/README.md) |
+| `docs` | [Architektur](../../ARCHITECTURE.md) · [Betrieb](../operations.md) · [Effizienz-Benchmark](../efficiency.md) · [ADRs](../adr/README.md) |
 
 ## Konfiguration & Sicherheit
 
@@ -217,7 +217,7 @@ flowchart LR
 | `FORGE_WORKFLOWS_ROOT` | Globales Verzeichnis für `.wf`-Templates | `~/.forge/workflows` |
 | `FORGE_WEB_ASSETS_ROOT` | Verzeichnis für gebaute Web-Assets | integrierte App-Assets |
 
-> **Aktueller Stand & Sicherheitsgrenze**: Forge ist eine aktiv weiterentwickelte Self-Hosted-Plattform für vertrauenswürdige Einzelbenutzer-Umgebungen auf Basis von lokalem SQLite (Cloud-Artefaktspeicher und weitere SQL-Backends sind noch nicht implementiert; APIs und Schemata können sich weiterentwickeln). Schalte vor jedem Nicht-Loopback-Deployment zwingend TLS sowie Zugriffskontrollen vor und schütze deine SQLite-Datei sowie den Host-Account. Siehe [SECURITY.md](./SECURITY.md) für Details und private Schwachstellenmeldungen.
+> **Aktueller Stand & Sicherheitsgrenze**: Forge ist eine aktiv weiterentwickelte Self-Hosted-Plattform für vertrauenswürdige Einzelbenutzer-Umgebungen auf Basis von lokalem SQLite (Cloud-Artefaktspeicher und weitere SQL-Backends sind noch nicht implementiert; APIs und Schemata können sich weiterentwickeln). Schalte vor jedem Nicht-Loopback-Deployment zwingend TLS sowie Zugriffskontrollen vor und schütze deine SQLite-Datei sowie den Host-Account. Siehe [SECURITY.md](../../SECURITY.md) für Details und private Schwachstellenmeldungen.
 
 ## Entwicklung
 
@@ -236,7 +236,7 @@ pnpm --filter @forge/forge... build
 pnpm --filter @forge/forge test:e2e
 ```
 
-Hinweise zum Mitwirken findest du in [CONTRIBUTING.md](./CONTRIBUTING.md) und [ARCHITECTURE.md](./ARCHITECTURE.md).
+Hinweise zum Mitwirken findest du in [CONTRIBUTING.md](../../CONTRIBUTING.md) und [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## Star & Community
 
@@ -246,4 +246,4 @@ Issues, `.wf`-Workflow-Templates, Skill-Integrationen und Pull Requests sind jed
 
 ## Lizenz
 
-Forge ist Open-Source-Software unter der [Apache License 2.0](./LICENSE).
+Forge ist Open-Source-Software unter der [Apache License 2.0](../../LICENSE).

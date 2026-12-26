@@ -12,25 +12,25 @@
     <a href="https://github.com/jonaxliang/forge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jonaxliang/forge/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3b82f6?style=flat-square" alt="Apache-2.0 License" /></a>
     <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22+" />
-    <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/TypeScript-5.7%2B-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Self--Hosted-SQLite-0f172a?style=flat-square&logo=sqlite&logoColor=white" alt="Self-Hosted SQLite" />
   </p>
 
   <p>
     <strong>English</strong> ·
-    <a href="./README.zh-CN.md">简体中文</a> ·
-    <a href="./README.ja.md">日本語</a> ·
-    <a href="./README.fr.md">Français</a> ·
-    <a href="./README.ko.md">한국어</a> ·
-    <a href="./README.es.md">Español</a> ·
-    <a href="./README.de.md">Deutsch</a>
+    <a href="./docs/i18n/README.zh-CN.md">简体中文</a> ·
+    <a href="./docs/i18n/README.ja.md">日本語</a> ·
+    <a href="./docs/i18n/README.fr.md">Français</a> ·
+    <a href="./docs/i18n/README.ko.md">한국어</a> ·
+    <a href="./docs/i18n/README.es.md">Español</a> ·
+    <a href="./docs/i18n/README.de.md">Deutsch</a>
   </p>
 </div>
 
 ---
 
 <p align="center">
-  <img src="./docs/assets/forge-task-mode-en.png" alt="Forge Task Mode with isolated worktree verification and live Local CLI quota bars" width="100%" />
+  <img src="./docs/assets/forge-task-mode-en.webp" alt="Forge Task Mode with isolated worktree verification and live Local CLI quota bars" width="100%" />
 </p>
 
 ## Why Forge?
@@ -51,14 +51,14 @@ Running coding agents in scattered terminal tabs works for one-off prompts, but 
 - **Workflow Mode** — Structured delivery for larger goals (`Requirement → Decomposition Result → Tasks → Workflow Runs → Node Runs → Artifacts`). Start with **Smart workflow** planning or pin a reusable **Predefined workflow** template, and opt into **Auto-Loop** when you want unattended end-to-end execution.
 
 <p align="center">
-  <img src="./docs/assets/forge-control-room-en.png" alt="Forge Workflow Mode overview showing Requirements and Linked Tasks" width="100%" />
+  <img src="./docs/assets/forge-control-room-en.webp" alt="Forge Workflow Mode overview showing Requirements and Linked Tasks" width="100%" />
 </p>
 
 ### 2. Declarative `.wf` DAG Workflows
 Define multi-step pipelines with sequential or parallel (`∥`) branches, Skill bindings, Agent roles, typed Artifacts, Exit Criteria, retry instructions, and model or human review gates. Forge ships with **6 built-in system templates** covering software changes, bug fixes, research & writing, creative writing, option comparisons, and release notes — plus a visual DAG previewer.
 
 <p align="center">
-  <img src="./docs/assets/forge-workflows-en.png" alt="Forge visual DAG Workflow Preview for the Software Change template" width="100%" />
+  <img src="./docs/assets/forge-workflows-en.webp" alt="Forge visual DAG Workflow Preview for the Software Change template" width="100%" />
 </p>
 
 <details>
@@ -174,7 +174,7 @@ Next:
 ./forge.sh stop main        # safely stop when idle
 ```
 
-For multi-instance setup (`main` + managed `launchd`/`systemd` `dev` instance), shared SQLite workspace migration, diagnostic log exports, and `forgecli` usage, read the **[Operations & Instance Management Guide](./docs/operations.md)**.
+For multi-instance setup (`main` + managed `launchd`/`systemd` `dev` instance), shared SQLite workspace migration, diagnostic log exports, and `forgecli` usage, read the **[Operations & Instance Management Guide](./docs/operations.md)** (Chinese).
 
 ## Architecture
 
@@ -204,7 +204,9 @@ flowchart LR
 | `packages/db` | SQLite schema, migrations, and Drizzle repositories |
 | `packages/sdk` | Typed TypeScript API client |
 | `packages/ui` | Shared React design system components |
-| `docs` | [Architecture](./ARCHITECTURE.md), [Operations](./docs/operations.md), [Efficiency Benchmark](./docs/efficiency.md), [ADRs](./docs/adr/README.md) |
+| `skills` | Built-in Forge Skills (`forge-workflow`, `loop-development`) |
+| `examples` | Minimal sample workspaces (e.g. `dogfood-calculator`) for smoke-testing tasks |
+| `docs` | [Architecture](./ARCHITECTURE.md), [Operations](./docs/operations.md) (Chinese), [Efficiency Benchmark](./docs/efficiency.md) (Chinese), [ADRs](./docs/adr/README.md) (Chinese) |
 
 ## Configuration & Security
 
@@ -236,7 +238,7 @@ pnpm --filter @forge/forge... build
 pnpm --filter @forge/forge test:e2e
 ```
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md) and [ARCHITECTURE.md](./ARCHITECTURE.md) to get started with contributions.
+See [CONTRIBUTING.md](./CONTRIBUTING.md), [ARCHITECTURE.md](./ARCHITECTURE.md), and [CHANGELOG.md](./CHANGELOG.md) to get started with contributions.
 
 ## Star & Community
 

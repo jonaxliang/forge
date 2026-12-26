@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./apps/forge/web/public/brand/forge.svg" alt="Forge 标志" width="92" />
+  <img src="../../apps/forge/web/public/brand/forge.svg" alt="Forge 标志" width="92" />
   <h1>Forge</h1>
   <p><strong>给 Forge 一个目标，回来验收结果。</strong></p>
   <p>
@@ -10,14 +10,14 @@
   <p>
     <a href="https://github.com/jonaxliang/forge/stargazers"><img src="https://img.shields.io/github/stars/jonaxliang/forge?style=flat-square&logo=github&color=ff7b29" alt="GitHub Stars" /></a>
     <a href="https://github.com/jonaxliang/forge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jonaxliang/forge/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI" /></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3b82f6?style=flat-square" alt="Apache-2.0 License" /></a>
+    <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3b82f6?style=flat-square" alt="Apache-2.0 License" /></a>
     <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22+" />
-    <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/TypeScript-5.7%2B-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Self--Hosted-SQLite-0f172a?style=flat-square&logo=sqlite&logoColor=white" alt="Self-Hosted SQLite" />
   </p>
 
   <p>
-    <a href="./README.md">English</a> ·
+    <a href="../../README.md">English</a> ·
     <strong>简体中文</strong> ·
     <a href="./README.ja.md">日本語</a> ·
     <a href="./README.fr.md">Français</a> ·
@@ -30,7 +30,7 @@
 ---
 
 <p align="center">
-  <img src="./docs/assets/forge-task-mode-zh-CN.png" alt="Forge 任务模式界面：独立 Git worktree 验证证据与侧边栏本地 CLI 额度监控" width="100%" />
+  <img src="../assets/forge-task-mode-zh-CN.webp" alt="Forge 任务模式界面：独立 Git worktree 验证证据与侧边栏本地 CLI 额度监控" width="100%" />
 </p>
 
 ## 为什么选择 Forge？
@@ -51,14 +51,14 @@
 - **工作流模式** — 面向完整目标的结构化交付链路（`需求 → 拆解结果 → 任务 → 任务工作流 → 产物`）。默认支持**智能工作流**动态规划，也支持固定**预定义工作流模板**；如需无人值守端到端交付，可显式开启 **Auto-Loop**。
 
 <p align="center">
-  <img src="./docs/assets/forge-control-room-zh-CN.png" alt="Forge 工作流模式概览页：需求列表、进度与关联任务" width="100%" />
+  <img src="../assets/forge-control-room-zh-CN.webp" alt="Forge 工作流模式概览页：需求列表、进度与关联任务" width="100%" />
 </p>
 
 ### 2. 声明式 `.wf` DAG 工作流模板
 使用可纳入 Git 版本控制的 YAML/JSON 定义串行或并行（`∥`）节点流程，绑定 Skill、Agent 角色、结构化产物、验收条件、重试指令以及模型/人工评审关卡。内置 **6 套开箱即用的系统模板**（代码编写、缺陷修复、调研写作、创意写作、方案对比、发布说明），并提供可视化 DAG 预览。
 
 <p align="center">
-  <img src="./docs/assets/forge-workflows-zh-CN.png" alt="Forge 可视化 DAG 工作流预览：代码编写模板" width="100%" />
+  <img src="../assets/forge-workflows-zh-CN.webp" alt="Forge 可视化 DAG 工作流预览：代码编写模板" width="100%" />
 </p>
 
 <details>
@@ -174,7 +174,7 @@ pnpm install
 ./forge.sh stop main           # 安全停止（若存在运行中任务会保护不中断）
 ```
 
-如需了解多实例管理（`main` + 由 macOS `launchd` / Linux `systemd` 托管的 `dev` 实例）、共享 SQLite 工作区迁移、脱敏诊断日志导出及 `forgecli` 工具，请查阅 **[运维与实例管理指南](./docs/operations.md)**。
+如需了解多实例管理（`main` + 由 macOS `launchd` / Linux `systemd` 托管的 `dev` 实例）、共享 SQLite 工作区迁移、脱敏诊断日志导出及 `forgecli` 工具，请查阅 **[运维与实例管理指南](../operations.md)**。
 
 ## 系统架构
 
@@ -204,7 +204,9 @@ flowchart LR
 | `packages/db` | SQLite 数据表定义、迁移与 Drizzle 数据访问层 |
 | `packages/sdk` | 强类型 TypeScript API 客户端 |
 | `packages/ui` | 共享 React 设计系统组件库 |
-| `docs` | [系统架构](./ARCHITECTURE.md)、[运维指南](./docs/operations.md)、[效率基准](./docs/efficiency.md)、[文档导航](./docs/README.md) |
+| `skills` | 内置 Forge Skills（`forge-workflow`、`loop-development`） |
+| `examples` | 最小示例工作区（如 `dogfood-calculator`），用于任务冒烟验证 |
+| `docs` | [系统架构](../../ARCHITECTURE.md)、[运维指南](../operations.md)、[效率基准](../efficiency.md)、[文档导航](../README.md) |
 
 ## 配置与安全边界
 
@@ -217,7 +219,7 @@ flowchart LR
 | `FORGE_WORKFLOWS_ROOT` | 自定义全局 `.wf` 工作流模板目录 | `~/.forge/workflows` |
 | `FORGE_WEB_ASSETS_ROOT` | 自定义已构建 Web 静态资源目录 | 应用内置静态资源 |
 
-> **当前状态与安全提示**：Forge 正处于快速演进阶段，定位为可信单用户自托管环境，当前仅实现本地 SQLite 存储（云端产物存储与其他 SQL 数据库暂未实现，API 与数据结构仍可能调整）。如需非本机访问，请务必在反向代理层配置 TLS 与访问控制，并妥善保护 SQLite 文件及宿主机账号。安全披露方式请见 [SECURITY.md](./SECURITY.md)。
+> **当前状态与安全提示**：Forge 正处于快速演进阶段，定位为可信单用户自托管环境，当前仅实现本地 SQLite 存储（云端产物存储与其他 SQL 数据库暂未实现，API 与数据结构仍可能调整）。如需非本机访问，请务必在反向代理层配置 TLS 与访问控制，并妥善保护 SQLite 文件及宿主机账号。安全披露方式请见 [SECURITY.md](../../SECURITY.md)。
 
 ## 本地开发与测试
 
@@ -236,7 +238,7 @@ pnpm --filter @forge/forge... build
 pnpm --filter @forge/forge test:e2e
 ```
 
-欢迎阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [ARCHITECTURE.md](./ARCHITECTURE.md) 参与贡献。
+欢迎阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md) 与 [ARCHITECTURE.md](../../ARCHITECTURE.md) 参与贡献。
 
 ## Star 与社区
 
@@ -246,4 +248,4 @@ pnpm --filter @forge/forge test:e2e
 
 ## 开源协议
 
-Forge 基于 [Apache License 2.0](./LICENSE) 开源。
+Forge 基于 [Apache License 2.0](../../LICENSE) 开源。
