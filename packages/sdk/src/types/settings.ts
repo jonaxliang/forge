@@ -31,6 +31,7 @@ export type DetectedLocalCli = {
 };
 
 export type LocalCliQuotaWindow = {
+  group?: string | null;
   windowDurationMins: number | null;
   usedPercent: number;
   remainingPercent: number;
@@ -45,7 +46,7 @@ export type LocalCliQuotaCredits = {
 
 export type LocalCliQuota = {
   presetId: LocalCliPresetId;
-  planType: string;
+  planType: string | null;
   windows: LocalCliQuotaWindow[];
   credits: LocalCliQuotaCredits | null;
   fetchedAt: string;

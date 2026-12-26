@@ -20,6 +20,8 @@ export { deriveModelConfigsFromSettings };
 
 type ModelConfigFilter = "all" | "local-cli" | "model-api";
 
+const QUOTA_CAPABLE_PRESETS: readonly LocalCliPresetId[] = ["codex", "agy"];
+
 export function ModelConfigSettingsPanel({
   locale,
   executionSettings,
@@ -48,7 +50,9 @@ export function ModelConfigSettingsPanel({
   const [localCliQuotas, setLocalCliQuotas] = useState<LocalCliQuotaMap>(
     initialLocalCliQuotas ?? {}
   );
-  const [refreshingQuotas, setRefreshingQuotas] = useState(false);
+  const [refreshingQuotasByPreset, setRefreshingQuotasByPreset] = useState<
+    Partial<Record<LocalCliPresetId, boolean>>
+  >({});
 
   const t = getMessages(locale);
   const [pendingDelete, setPendingDelete] = useState<ModelConfig | null>(null);
@@ -73,54 +77,86 @@ export function ModelConfigSettingsPanel({
     [effectiveLocalClis]
   );
 
-  const shouldLoadCodexQuota = useMemo(() => {
-    const hasConfiguredCodex = modelConfigs.some(
-      (item) => item.kind === "local-cli" && item.localCliPreset === "codex"
-    );
-    if (!hasConfiguredCodex) return false;
-    return localClis.length === 0 || Boolean(cliById.get("codex")?.installed);
+  const quotaPresets = useMemo(() => {
+    const active = new Set<LocalCliPresetId>();
+    for (const item of modelConfigs) {
+      if (item.kind !== "local-cli" || !item.localCliPreset) continue;
+      const presetId = item.localCliPreset as LocalCliPresetId;
+      if (!QUOTA_CAPABLE_PRESETS.includes(presetId)) continue;
+      if (localClis.length === 0 || cliById.get(presetId)?.installed) {
+        active.add(presetId);
+      }
+    }
+    return [...active].sort();
   }, [modelConfigs, localClis.length, cliById]);
 
-  const loadLocalCliQuotas = useCallback(async (refresh = false) => {
-    setRefreshingQuotas(true);
-    try {
-      const next = await listLocalCliQuotas("", { presetId: "codex", refresh });
-      setLocalCliQuotas((current) => {
-        const updated = { ...current };
-        if (next.codex) {
-          updated.codex = next.codex;
-        } else {
-          delete updated.codex;
+  const quotaPresetsKey = quotaPresets.join(",");
+
+  const loadLocalCliQuotas = useCallback(async (presets: LocalCliPresetId[], refresh = false) => {
+    if (!presets.length) return;
+    setRefreshingQuotasByPreset((current) => {
+      const next = { ...current };
+      for (const presetId of presets) next[presetId] = true;
+      return next;
+    });
+    await Promise.all(
+      presets.map(async (presetId) => {
+        try {
+          const next = await listLocalCliQuotas("", { presetId, refresh });
+          setLocalCliQuotas((current) => {
+            const updated = { ...current };
+            if (next[presetId]) {
+              updated[presetId] = next[presetId];
+            } else {
+              delete updated[presetId];
+            }
+            return updated;
+          });
+        } catch {
+          // Quota lookup is optional; hide silently when unavailable.
+        } finally {
+          setRefreshingQuotasByPreset((current) => ({ ...current, [presetId]: false }));
         }
-        return updated;
-      });
-    } catch {
-      // Quota lookup is optional; hide silently when unavailable.
-    } finally {
-      setRefreshingQuotas(false);
-    }
+      })
+    );
   }, []);
 
   useEffect(() => {
-    if (!shouldLoadCodexQuota || initialLocalCliQuotas) return;
+    if (!quotaPresetsKey || initialLocalCliQuotas) return;
+    const presets = quotaPresetsKey.split(",") as LocalCliPresetId[];
     let cancelled = false;
-    setRefreshingQuotas(true);
-    void listLocalCliQuotas("", { presetId: "codex" })
-      .then((next) => {
-        if (!cancelled) {
-          setLocalCliQuotas(next);
+    setRefreshingQuotasByPreset((current) => {
+      const next = { ...current };
+      for (const presetId of presets) next[presetId] = true;
+      return next;
+    });
+    void Promise.all(
+      presets.map(async (presetId) => {
+        try {
+          const next = await listLocalCliQuotas("", { presetId });
+          if (cancelled) return;
+          setLocalCliQuotas((current) => {
+            const updated = { ...current };
+            if (next[presetId]) {
+              updated[presetId] = next[presetId];
+            } else {
+              delete updated[presetId];
+            }
+            return updated;
+          });
+        } catch {
+          // Ignore unavailable quota lookups.
+        } finally {
+          if (!cancelled) {
+            setRefreshingQuotasByPreset((current) => ({ ...current, [presetId]: false }));
+          }
         }
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) {
-          setRefreshingQuotas(false);
-        }
-      });
+    );
     return () => {
       cancelled = true;
     };
-  }, [shouldLoadCodexQuota, initialLocalCliQuotas]);
+  }, [quotaPresetsKey, initialLocalCliQuotas]);
 
   // Determine which config is active default for display
   const activeDefaultId = useMemo(() => {
@@ -375,8 +411,8 @@ export function ModelConfigSettingsPanel({
               disabled={detectingLocalClis}
               onClick={() => {
                 void onRefreshLocalClis();
-                if (shouldLoadCodexQuota) {
-                  void loadLocalCliQuotas(true);
+                if (quotaPresets.length) {
+                  void loadLocalCliQuotas(quotaPresets, true);
                 }
               }}
               type="button"
@@ -442,8 +478,8 @@ export function ModelConfigSettingsPanel({
                   effectiveLocalClis={effectiveLocalClis}
                   cliInfo={presetId ? cliById.get(presetId) : undefined}
                   quota={quota}
-                  refreshingQuota={refreshingQuotas}
-                  onRefreshQuota={quota ? () => loadLocalCliQuotas(true) : undefined}
+                  refreshingQuota={presetId ? Boolean(refreshingQuotasByPreset[presetId]) : false}
+                  onRefreshQuota={quota && presetId ? () => loadLocalCliQuotas([presetId], true) : undefined}
                   isDefault={config.id === activeDefaultId}
                   isZh={isZh}
                   busyAction={busyCardIds[config.id]}
@@ -472,7 +508,7 @@ export function ModelConfigSettingsPanel({
               {modelConfigs.length === 0
                 ? isZh
                   ? "可以直接添加已安装的本机 CLI，或使用 API Key 连接模型服务。"
-                  : "Add a Local CLI (no API key required) or a Model API endpoint to start running tasks and workflows."
+                  : "Add a Local CLI or a Model API endpoint to start running tasks and workflows."
                 : isZh
                   ? "切换筛选条件或新增对应类型的模型配置。"
                   : "Switch the filter or add a new configuration."}
@@ -489,7 +525,7 @@ export function ModelConfigSettingsPanel({
             <div className="model-config-detected-copy">
               <strong>
                 {isZh
-                  ? "本机已检测到以下免 Key CLI"
+                  ? "本机已检测到以下本地 CLI"
                   : "Detected installed Local CLIs"}
               </strong>
               <span>

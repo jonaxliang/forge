@@ -288,6 +288,24 @@ strong > .model-logo { margin-inline-end: 6px; }
   letter-spacing: 0.01em;
 }
 
+.model-config-quota-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.model-config-quota-group-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--forge-ink-secondary);
+  white-space: nowrap;
+}
+
 .model-config-quota-window {
   display: inline-flex;
   align-items: center;

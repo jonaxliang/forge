@@ -322,7 +322,7 @@ export const zh: Messages = {
     saveExtension: "保存",
     localBridgeSectionTitle: "本地桥接",
     modelSectionTitle: "模型配置",
-    modelSectionDescription: "统一管理已配置的模型，支持新增本机 CLI（免 Key）或模型 API（API Key）配置。",
+    modelSectionDescription: "统一管理已配置的模型，支持新增本地 CLI 或模型 API 配置。",
     modelApiPlaneLabel: "模型配置",
     modelApiScopeLabel: "拆解需求",
     modelApiBlockTitle: "模型 API",

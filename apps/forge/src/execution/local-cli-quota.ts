@@ -1,9 +1,10 @@
 import { getLocalCliPreset, type LocalCliPresetId } from "@forge/core";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { z } from "zod";
 import { cliEnvironment, resolveExecutablePath } from "./local-cli-runner.js";
 
 export type LocalCliQuotaWindow = {
+  group?: string | null;
   windowDurationMins: number | null;
   usedPercent: number;
   remainingPercent: number;
@@ -18,7 +19,7 @@ export type LocalCliQuotaCredits = {
 
 export type LocalCliQuota = {
   presetId: LocalCliPresetId;
-  planType: string;
+  planType: string | null;
   windows: LocalCliQuotaWindow[];
   credits: LocalCliQuotaCredits | null;
   fetchedAt: string;
@@ -32,7 +33,7 @@ export type LocalCliQuotaReadOptions = {
   timeoutMs?: number;
 };
 
-const QUOTA_SUPPORTED_PRESETS: readonly LocalCliPresetId[] = ["codex"];
+const QUOTA_SUPPORTED_PRESETS: readonly LocalCliPresetId[] = ["codex", "agy"];
 const POSITIVE_CACHE_TTL_MS = 60_000;
 const NEGATIVE_CACHE_TTL_MS = 30_000;
 const DEFAULT_PROBE_TIMEOUT_MS = 6_000;
@@ -71,7 +72,41 @@ const codexRateLimitsResultSchema = z.object({
     .optional()
 });
 
-function normalizeWindow(raw: z.infer<typeof codexWindowSchema>): LocalCliQuotaWindow {
+const agyBucketSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  window: z.string().optional(),
+  remaining_fraction: z.number().finite(),
+  reset_time: z.string().nullable().optional()
+});
+
+const agyUsageResultSchema = z.object({
+  status: z.string().optional(),
+  command: z
+    .object({
+      data: z
+        .object({
+          plan: z.string().nullable().optional(),
+          plan_type: z.string().nullable().optional(),
+          planType: z.string().nullable().optional(),
+          tier: z.string().nullable().optional(),
+          groups: z
+            .array(
+              z.object({
+                name: z.string().optional(),
+                buckets: z.array(agyBucketSchema).optional()
+              })
+            )
+            .optional()
+        })
+        .nullable()
+        .optional()
+    })
+    .nullable()
+    .optional()
+});
+
+function normalizeCodexWindow(raw: z.infer<typeof codexWindowSchema>): LocalCliQuotaWindow {
   const usedPercent = Math.max(0, Math.min(100, Math.round(raw.usedPercent)));
   return {
     windowDurationMins: raw.windowDurationMins ?? null,
@@ -79,6 +114,101 @@ function normalizeWindow(raw: z.infer<typeof codexWindowSchema>): LocalCliQuotaW
     remainingPercent: Math.max(0, Math.min(100, 100 - usedPercent)),
     resetsAt: raw.resetsAt ?? null
   };
+}
+
+function parseAgyWindowDurationMins(window: string | undefined): number | null {
+  const normalized = (window ?? "").trim().toLowerCase();
+  if (!normalized) return null;
+  if (normalized === "weekly" || normalized === "week" || normalized === "7d") return 10080;
+  if (normalized === "daily" || normalized === "day" || normalized === "1d") return 1440;
+  const hourMatch = /^(\d+)h$/.exec(normalized);
+  if (hourMatch) return Number(hourMatch[1]) * 60;
+  const dayMatch = /^(\d+)d$/.exec(normalized);
+  if (dayMatch) return Number(dayMatch[1]) * 1440;
+  const minMatch = /^(\d+)m$/.exec(normalized);
+  if (minMatch) return Number(minMatch[1]);
+  return null;
+}
+
+function parseIsoTimestampSeconds(value: string | null | undefined): number | null {
+  if (!value?.trim()) return null;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  return Math.floor(ms / 1000);
+}
+
+export function parseAgyUsageQuota(
+  payload: unknown,
+  fetchedAt = new Date().toISOString()
+): LocalCliQuota | null {
+  const parsed = agyUsageResultSchema.safeParse(payload);
+  if (!parsed.success) return null;
+  if (parsed.data.status && parsed.data.status !== "SUCCESS") return null;
+
+  const data = parsed.data.command?.data;
+  const groups = data?.groups ?? [];
+  if (!groups.length) return null;
+
+  const windows: LocalCliQuotaWindow[] = [];
+  for (const group of groups) {
+    const groupName = group.name?.trim() || null;
+    const buckets = (group.buckets ?? []).map((bucket) => {
+      const clampedFraction = Math.max(0, Math.min(1, bucket.remaining_fraction));
+      const remainingPercent = Math.round(clampedFraction * 100);
+      return {
+        group: groupName,
+        windowDurationMins: parseAgyWindowDurationMins(bucket.window),
+        usedPercent: Math.max(0, Math.min(100, 100 - remainingPercent)),
+        remainingPercent,
+        resetsAt: parseIsoTimestampSeconds(bucket.reset_time)
+      };
+    });
+    // Sort shorter windows (e.g. 5h) before longer windows (e.g. weekly) within each group
+    buckets.sort((a, b) => (a.windowDurationMins ?? Infinity) - (b.windowDurationMins ?? Infinity));
+    windows.push(...buckets);
+  }
+
+  if (!windows.length) return null;
+
+  const rawPlan = (data?.planType ?? data?.plan_type ?? data?.plan ?? data?.tier ?? "").trim();
+  const planType = rawPlan && rawPlan.toLowerCase() !== "unknown" ? rawPlan : null;
+
+  return {
+    presetId: "agy",
+    planType,
+    windows,
+    credits: null,
+    fetchedAt
+  };
+}
+
+export async function probeAgyPlanQuota(
+  binaryPath: string,
+  env: NodeJS.ProcessEnv = process.env,
+  timeoutMs = DEFAULT_PROBE_TIMEOUT_MS
+): Promise<LocalCliQuota | null> {
+  return new Promise((resolve) => {
+    execFile(
+      binaryPath,
+      ["usage", "--json"],
+      {
+        env: cliEnvironment(binaryPath, env),
+        timeout: timeoutMs,
+        maxBuffer: 1024 * 1024
+      },
+      (error, stdout) => {
+        if (error || !stdout?.trim()) {
+          resolve(null);
+          return;
+        }
+        try {
+          resolve(parseAgyUsageQuota(JSON.parse(stdout)));
+        } catch {
+          resolve(null);
+        }
+      }
+    );
+  });
 }
 
 export function parseCodexAppServerQuota(
@@ -103,8 +233,8 @@ export function parseCodexAppServerQuota(
   }
 
   const windows: LocalCliQuotaWindow[] = [];
-  if (snapshot.primary) windows.push(normalizeWindow(snapshot.primary));
-  if (snapshot.secondary) windows.push(normalizeWindow(snapshot.secondary));
+  if (snapshot.primary) windows.push(normalizeCodexWindow(snapshot.primary));
+  if (snapshot.secondary) windows.push(normalizeCodexWindow(snapshot.secondary));
 
   const credits: LocalCliQuotaCredits | null = snapshot.credits?.hasCredits
     ? {
@@ -239,6 +369,21 @@ export async function probeCodexPlanQuota(
   });
 }
 
+function probePresetQuota(
+  presetId: LocalCliPresetId,
+  binaryPath: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs?: number
+): Promise<LocalCliQuota | null> {
+  if (presetId === "codex") {
+    return probeCodexPlanQuota(binaryPath, env, timeoutMs);
+  }
+  if (presetId === "agy") {
+    return probeAgyPlanQuota(binaryPath, env, timeoutMs);
+  }
+  return Promise.resolve(null);
+}
+
 type QuotaCacheEntry = {
   path: string;
   expires: number;
@@ -279,7 +424,7 @@ export function createLocalCliQuotaReader(env: NodeJS.ProcessEnv = process.env):
 
         let entry = cache.get(presetId);
         if (options.refresh || entry?.path !== resolvedPath || entry.expires <= Date.now()) {
-          const result = probeCodexPlanQuota(resolvedPath, env, options.timeoutMs);
+          const result = probePresetQuota(presetId, resolvedPath, env, options.timeoutMs);
           entry = {
             path: resolvedPath,
             expires: Date.now() + POSITIVE_CACHE_TTL_MS,

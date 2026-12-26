@@ -183,7 +183,7 @@ describe("P0 & P2 Web UI components", () => {
     expect(html).toContain("当前默认");
     expect(html).toContain("本机 CLI");
     expect(html).toContain("模型 API");
-    expect(html).toContain("本机已检测到以下免 Key CLI");
+    expect(html).toContain("本机已检测到以下本地 CLI");
     expect(html).toContain("+ Codex CLI");
   });
 

@@ -6,10 +6,12 @@ import { getCliPresetLabel, getProviderLabel, type InlineAlert } from "./model-c
 import {
   formatCreditsBalance,
   formatPlanLabel,
+  formatQuotaGroupLabel,
   formatQuotaWindowLabel,
   formatResetCountdown,
   formatResetExactTime,
-  getQuotaTone
+  getQuotaTone,
+  groupQuotaWindows
 } from "./model-quota";
 
 type ModelConfigCardProps = {
@@ -60,6 +62,8 @@ export function ModelConfigCard({
 
   const planLabel = quota ? formatPlanLabel(quota.planType) : "";
   const creditsLabel = quota ? formatCreditsBalance(quota.credits, isZh) : null;
+  const quotaGroups = quota ? groupQuotaWindows(quota.windows) : [];
+  const isGroupedQuota = quotaGroups.some((entry) => Boolean(entry.group));
 
   return (
     <article
@@ -168,43 +172,72 @@ export function ModelConfigCard({
                 className="model-config-quota-row"
                 data-testid={`model-config-quota-${config.id}`}
               >
-                {planLabel ? (
-                  <span className="model-config-quota-plan">
-                    {`${planLabel} Plan`}
-                  </span>
-                ) : null}
+                <span className="model-config-quota-plan">
+                  {planLabel ? `${planLabel} Plan` : "Plan"}
+                </span>
 
-                {quota.windows.map((win, index) => {
-                  const windowLabel = formatQuotaWindowLabel(win.windowDurationMins, isZh);
-                  const resetCountdown = formatResetCountdown(win.resetsAt, isZh);
-                  const resetExact = formatResetExactTime(win.resetsAt, isZh);
-                  const tone = getQuotaTone(win.remainingPercent);
+                {quotaGroups.map((entry, groupIdx) => {
+                  const groupLabel = formatQuotaGroupLabel(entry.group);
+                  const renderWindows = () =>
+                    entry.windows.map((win, index) => {
+                      const windowLabel = formatQuotaWindowLabel(
+                        win.windowDurationMins,
+                        isZh,
+                        isGroupedQuota
+                      );
+                      const resetCountdown = formatResetCountdown(
+                        win.resetsAt,
+                        isZh,
+                        undefined,
+                        isGroupedQuota
+                      );
+                      const resetExact = formatResetExactTime(win.resetsAt, isZh);
+                      const tone = getQuotaTone(win.remainingPercent);
+
+                      return (
+                        <span
+                          key={`${entry.group ?? "default"}-${win.windowDurationMins ?? "window"}-${index}`}
+                          className={`model-config-quota-window tone-${tone}`}
+                          data-forge-hint={
+                            resetExact
+                              ? isZh
+                                ? `${groupLabel ? `${groupLabel} · ` : ""}${windowLabel} · 已用 ${win.usedPercent}% · 重置时间：${resetExact}`
+                                : `${groupLabel ? `${groupLabel} · ` : ""}${windowLabel} · ${win.usedPercent}% used · Resets ${resetExact}`
+                              : undefined
+                          }
+                        >
+                          <span className="model-config-quota-label">{windowLabel}</span>
+                          <span className="model-config-quota-meter" aria-hidden="true">
+                            <span
+                              className="model-config-quota-fill"
+                              style={{ width: `${win.remainingPercent}%` }}
+                            />
+                          </span>
+                          <strong className="model-config-quota-value">
+                            {isGroupedQuota
+                              ? `${win.remainingPercent}%`
+                              : isZh
+                                ? `剩余 ${win.remainingPercent}%`
+                                : `${win.remainingPercent}% left`}
+                          </strong>
+                          {resetCountdown ? (
+                            <span className="model-config-quota-reset">{resetCountdown}</span>
+                          ) : null}
+                        </span>
+                      );
+                    });
+
+                  if (!groupLabel) {
+                    return renderWindows();
+                  }
 
                   return (
                     <span
-                      key={`${win.windowDurationMins ?? "window"}-${index}`}
-                      className={`model-config-quota-window tone-${tone}`}
-                      data-forge-hint={
-                        resetExact
-                          ? isZh
-                            ? `${windowLabel} · 已用 ${win.usedPercent}% · 重置时间：${resetExact}`
-                            : `${windowLabel} · ${win.usedPercent}% used · Resets ${resetExact}`
-                          : undefined
-                      }
+                      key={`${entry.group}-${groupIdx}`}
+                      className="model-config-quota-group"
                     >
-                      <span className="model-config-quota-label">{windowLabel}</span>
-                      <span className="model-config-quota-meter" aria-hidden="true">
-                        <span
-                          className="model-config-quota-fill"
-                          style={{ width: `${win.remainingPercent}%` }}
-                        />
-                      </span>
-                      <strong className="model-config-quota-value">
-                        {isZh ? `剩余 ${win.remainingPercent}%` : `${win.remainingPercent}% left`}
-                      </strong>
-                      {resetCountdown ? (
-                        <span className="model-config-quota-reset">{resetCountdown}</span>
-                      ) : null}
+                      <span className="model-config-quota-group-name">{groupLabel}</span>
+                      {renderWindows()}
                     </span>
                   );
                 })}

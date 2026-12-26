@@ -32,7 +32,7 @@ export function ModelConfigEditor({
       closeLabel={isZh ? "关闭" : "Close"}
       description={
         isZh
-          ? "选择通过本机 CLI（免 Key）或模型 API（API Key）接入模型。"
+          ? "选择通过本地 CLI 或模型 API 接入模型。"
           : "Connect a model via an installed Local CLI or a Model API endpoint."
       }
       eyebrow={isZh ? "模型配置" : "Model configuration"}
@@ -131,7 +131,7 @@ export function ModelConfigEditor({
                 role="radio"
                 type="button"
               >
-                <strong>{isZh ? "本机 CLI（免 API Key）" : "Local CLI (No Key)"}</strong>
+                <strong>{isZh ? "本地 CLI" : "Local CLI"}</strong>
                 <span>
                   {isZh
                     ? "检测本机已安装的 CLI 或填写自定义命令"
@@ -162,7 +162,7 @@ export function ModelConfigEditor({
                 role="radio"
                 type="button"
               >
-                <strong>{isZh ? "模型 API（API Key）" : "Model API (API Key)"}</strong>
+                <strong>{isZh ? "模型 API" : "Model API"}</strong>
                 <span>
                   {isZh
                     ? "配置 DeepSeek、OpenAI、Anthropic、Gemini、Ollama 或自定义兼容接口"
@@ -175,10 +175,10 @@ export function ModelConfigEditor({
               <StatusBadge showBeacon={false}>
                 {editorDraft.kind === "local-cli"
                   ? isZh
-                    ? "本机 CLI（免 Key）"
+                    ? "本地 CLI"
                     : "Local CLI"
                   : isZh
-                    ? "模型 API（API Key）"
+                    ? "模型 API"
                     : "Model API"}
               </StatusBadge>
             </div>

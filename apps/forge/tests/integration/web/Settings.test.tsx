@@ -370,8 +370,8 @@ describe("Settings", () => {
     );
 
     expect(cliMarkup).toContain("settings-local-cli");
-    expect(cliMarkup).toContain("Local CLI (No Key)");
-    expect(cliMarkup).toContain("Model API (API Key)");
+    expect(cliMarkup).toContain(">Local CLI<");
+    expect(cliMarkup).toContain(">Model API<");
     expect(cliMarkup).not.toContain("settings-model-api-panel");
     expect(apiMarkup).toContain("settings-model-api-panel");
     expect(apiMarkup).toContain("Save configuration");
@@ -470,6 +470,18 @@ describe("Settings", () => {
             supportsAutoApprove: true
           },
           {
+            id: "agy",
+            name: "Antigravity CLI",
+            description: "Google Antigravity CLI",
+            binary: "agy",
+            installed: true,
+            resolvedPath: "/usr/local/bin/agy",
+            version: "1.6.4",
+            docsHint: "agy --output-format stream-json -p=<prompt>",
+            supportsModelFlag: true,
+            supportsAutoApprove: true
+          },
+          {
             id: "claude",
             name: "Claude Code",
             description: "Anthropic Claude Code CLI",
@@ -496,6 +508,17 @@ describe("Settings", () => {
               name: "Codex CLI",
               kind: "local-cli",
               localCliPreset: "codex",
+              localCliPermissionMode: "auto-approve",
+              apiKeyConfigured: false,
+              configured: true,
+              createdAt: timestamp,
+              updatedAt: timestamp
+            },
+            {
+              id: "mc_agy",
+              name: "Antigravity CLI",
+              kind: "local-cli",
+              localCliPreset: "agy",
               localCliPermissionMode: "auto-approve",
               apiKeyConfigured: false,
               configured: true,
@@ -536,6 +559,17 @@ describe("Settings", () => {
             ],
             credits: { hasCredits: true, unlimited: false, balance: "25795.84" },
             fetchedAt: timestamp
+          },
+          agy: {
+            presetId: "agy",
+            planType: null,
+            windows: [
+              { group: "Gemini Models", windowDurationMins: 300, usedPercent: 14, remainingPercent: 86, resetsAt: null },
+              { group: "Gemini Models", windowDurationMins: 10080, usedPercent: 9, remainingPercent: 91, resetsAt: null },
+              { group: "Claude and GPT models", windowDurationMins: 300, usedPercent: 0, remainingPercent: 100, resetsAt: null }
+            ],
+            credits: null,
+            fetchedAt: timestamp
           }
         }}
       />
@@ -546,6 +580,10 @@ describe("Settings", () => {
     expect(markup).toContain("周额度");
     expect(markup).toContain("剩余 98%");
     expect(markup).toContain("Credits 25,796");
+    expect(markup).toContain('data-testid="model-config-quota-mc_agy"');
+    expect(markup).toContain("Gemini");
+    expect(markup).toContain("86%");
+    expect(markup).toContain("Claude/GPT");
     expect(markup).not.toContain('data-testid="model-config-quota-mc_claude"');
     expect(markup).not.toContain('data-testid="model-config-quota-mc_api"');
   });
