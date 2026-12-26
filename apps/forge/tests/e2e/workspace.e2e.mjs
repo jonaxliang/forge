@@ -1602,7 +1602,7 @@ test("analytics shows project completion and usage shares at both widths", async
 test("CLI discovery shows missing tools on demand and isolates edits by preset", async t => {
   const { open, context, errors } = await setupWorkspace(t, ["codex", "pi", "trae", "copilot", "gemini"]);
   const scans = [];
-  await context.route("**/api/local-clis*", async route => {
+  await context.route(/\/api\/local-clis(\/test)?(\?.*)?$/, async route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/test")) {
       return route.fulfill({ json: { ok: true, output: "ok", durationMs: 10 } });
