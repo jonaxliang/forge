@@ -76,6 +76,27 @@ export function TaskThreadHeader({
           <StatusBadge tone={getStatusTone(selectedTask.status)}>
             {selectedTask.status === "init" ? taskViews.summary.init : taskStatus[selectedTask.status]}
           </StatusBadge>
+          {workspace && !workspace.applied ? (
+            <StatusBadge
+              showBeacon={false}
+              tone="warning"
+              data-forge-hint={isZh ? `独立工作树：${workspace.path}` : `Isolated worktree: ${workspace.path}`}
+            >
+              Worktree
+            </StatusBadge>
+          ) : selectedTask.execution?.directory || workspace?.applied ? (
+            <StatusBadge
+              showBeacon={false}
+              tone="neutral"
+              data-forge-hint={
+                isZh
+                  ? `项目主目录：${selectedTask.execution?.directory ?? workspace?.root}`
+                  : `Main project directory: ${selectedTask.execution?.directory ?? workspace?.root}`
+              }
+            >
+              {isZh ? "主目录" : "Main dir"}
+            </StatusBadge>
+          ) : null}
           <ExecutorBadge
             appearance="chip"
             disabled={
@@ -201,7 +222,7 @@ export function TaskThreadHeader({
               {selectedTask.mode === "direct" ? (
                 <ForgeButton variant="custom"
                   className="is-danger"
-                  disabled={busy || selectedTask.status === "running" || Boolean(selectedTask.execution?.workspace)}
+                  disabled={busy || selectedTask.status === "running"}
                   onClick={() => {
                     setIsMoreMenuOpen(false);
                     void handleDeleteTask(selectedTask);

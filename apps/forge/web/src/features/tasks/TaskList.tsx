@@ -200,7 +200,7 @@ export function TaskList({
                       </span>
                     }
                   />
-                  {task.mode === "direct" && task.status !== "running" && !task.execution?.workspace && (
+                  {task.mode === "direct" && task.status !== "running" && (
                     <IconButton className="thread-delete" variant="danger" disabled={busyTaskIds.has(task.id)}
                       aria-label={`${labels.remove} · ${task.title}`} data-forge-hint={`${labels.remove} · ${labels.removeHint}`}
                       onClick={() => void onDelete(task)}>

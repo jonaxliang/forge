@@ -22,7 +22,7 @@ import { getMessages } from "../../i18n";
 import { userError } from "../../shared/user-error";
 import { ForgeCatCompanion } from "../../shared/components/ForgeCatCompanion";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
-import { useDraft } from "./task-drafts";
+import { readLocal, saveLocal, useDraft } from "./task-drafts";
 import { choiceId, findModelChoice, type ModelChoice, type useTaskModels } from "./task-models";
 
 function CodeWave({ hasPrompt }: { hasPrompt: boolean }) {
@@ -90,10 +90,25 @@ export function useTaskComposerDraft(
     strategy: "quick" as TaskStrategy, isolated: true, commands: "",
     models: [] as string[], mode: "smart" as TaskCollaborationMode
   });
+  const workspacePrefKey = scope + ":workspace-mode";
+  const savedWorkspacePref = readLocal<{ isolated?: boolean; snapshot?: boolean } | null>(workspacePrefKey, null);
   const [strategy, setStrategy] = useState(defaults.strategy);
   const [members, setMembers] = useState(defaults.collaborators);
-  const [isolated, setIsolated] = useState(defaults.isolated);
-  const [snapshot, setSnapshot] = useState(project?.taskDefaults?.snapshot ?? true);
+  const [isolated, setIsolatedState] = useState(
+    typeof savedWorkspacePref?.isolated === "boolean" ? savedWorkspacePref.isolated : defaults.isolated
+  );
+  const [snapshot, setSnapshotState] = useState(
+    typeof savedWorkspacePref?.snapshot === "boolean"
+      ? savedWorkspacePref.snapshot
+      : (project?.taskDefaults?.snapshot ?? true)
+  );
+  function setWorkspaceMode(nextIsolated: boolean, nextSnapshot: boolean) {
+    setIsolatedState(nextIsolated);
+    setSnapshotState(nextSnapshot);
+    saveLocal(workspacePrefKey, { isolated: nextIsolated, snapshot: nextSnapshot });
+  }
+  const setIsolated = (next: boolean) => setWorkspaceMode(next, snapshot);
+  const setSnapshot = (next: boolean) => setWorkspaceMode(isolated, next);
   const [setupCommand, setSetupCommand] = useState(project?.taskDefaults?.setupCommand ?? "");
   const [previewUrl, setPreviewUrl] = useState(project?.taskDefaults?.previewUrl ?? "");
   const [previewSelector, setPreviewSelector] = useState(project?.taskDefaults?.previewSelector ?? "");
@@ -138,7 +153,7 @@ export function useTaskComposerDraft(
     settingsLoaded: Boolean(executionSettings),
     members, setMembers,
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
-    strategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
+    strategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot, setWorkspaceMode,
     setupCommand, setSetupCommand, previewUrl, setPreviewUrl, previewSelector, setPreviewSelector,
     prompt, setPrompt, customTitle, setCustomTitle, verifyCommandInput, setVerifyCommandInput,
     collaborationMode, setCollaborationMode, selectedModelIds, setSelectedModelIds
@@ -176,7 +191,7 @@ export function TaskComposer({
   const [baselineTaskId, setBaseline] = useState("");
   const {
     defaults, setDefaults, promptInputRef, isSubmitting, setIsSubmitting,
-    strategy: selectedStrategy, setStrategy, isolated, setIsolated, snapshot, setSnapshot,
+    strategy: selectedStrategy, setStrategy, isolated, setIsolated, snapshot, setWorkspaceMode,
     setupCommand, setSetupCommand, previewUrl, setPreviewUrl, previewSelector, setPreviewSelector,
     prompt, setPrompt, customTitle, setCustomTitle, verifyCommandInput, setVerifyCommandInput,
     collaborationMode, setCollaborationMode, selectedModelIds, setSelectedModelIds
@@ -295,8 +310,6 @@ export function TaskComposer({
       setVerifyCommandInput(defaults.commands);
       setAutomatic(undefined);
       setStrategy(defaults.strategy);
-      setIsolated(defaults.isolated);
-      setSnapshot(project.taskDefaults?.snapshot ?? true);
       setSetupCommand(project.taskDefaults?.setupCommand ?? "");
       setPreviewUrl(project.taskDefaults?.previewUrl ?? "");
       setPreviewSelector(project.taskDefaults?.previewSelector ?? "");
@@ -624,8 +637,7 @@ export function TaskComposer({
                 aria-pressed={useWorktree && snapshot}
                 data-forge-hint={taskHints.snapshot}
                 onClick={() => {
-                  setIsolated(true);
-                  setSnapshot(true);
+                  setWorkspaceMode(true, true);
                   setPanel(null);
                   workspaceRef.current?.focus();
                 }}
@@ -639,8 +651,7 @@ export function TaskComposer({
                 aria-pressed={useWorktree && !snapshot}
                 data-forge-hint={taskHints.head}
                 onClick={() => {
-                  setIsolated(true);
-                  setSnapshot(false);
+                  setWorkspaceMode(true, false);
                   setPanel(null);
                   workspaceRef.current?.focus();
                 }}
@@ -659,8 +670,7 @@ export function TaskComposer({
                     : taskHints.current
                 }
                 onClick={() => {
-                  setIsolated(false);
-                  setSnapshot(false);
+                  setWorkspaceMode(false, false);
                   setPanel(null);
                   workspaceRef.current?.focus();
                 }}
@@ -713,8 +723,7 @@ export function TaskComposer({
               setNotice({ tone: "success", text: isZh ? "已保存项目默认配置" : "Project defaults saved" });
             }
             setCustomTitle(customTitle);
-            setIsolated(collaborationMode === "development" || settings.isolated);
-            setSnapshot(settings.snapshot);
+            setWorkspaceMode(collaborationMode === "development" || settings.isolated, settings.snapshot);
             setSetupCommand(settings.setupCommand);
             setPreviewUrl(settings.previewUrl);
             setPreviewSelector(settings.previewSelector);

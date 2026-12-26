@@ -610,6 +610,13 @@ describe("Direct task execution", () => {
         if (action === "verify") {
           expect((await task.action("verify")).results[0].passed).toBe(true);
           expect((await accept()).status).toBe(200);
+        } else {
+          // Explicit force confirmation with the exact reviewed revision allows completing without deadlock.
+          const forced = await app.request(task.path + "/acceptance", {
+            method: "POST",
+            body: JSON.stringify({ reviewedRevision: review.revision, force: true })
+          });
+          expect(forced.status).toBe(200);
         }
       }
     } finally {
@@ -902,15 +909,41 @@ describe("Direct task execution", () => {
         const res = await app.request("/api/tasks");
         const current = (await res.json()).tasks.find((t: { id: string }) => "/api/tasks/" + t.id === task.path);
         expect(current.status).toBe("completed");
-        expect(current.execution.workspace.applied).toBe(true);
+        expect(current.execution.workspace).toBeUndefined();
+        expect(current.execution.isolated).toBe(false);
+        expect(current.execution.directory).toBe(root);
         expect(current.execution.autoApplyAfterRun).toBeUndefined();
       }, { timeout: 20000 });
       expect(await readFile(join(root, "changelog.txt"), "utf8")).toBe("v1\nmain-entry\ntask-entry\n");
+      expect(git("worktree", "list", "--porcelain")).not.toContain("/.forge/worktrees/task-");
 
       expect((await task.run({ feedback: "deploy all" })).status).toBe(201);
       await vi.waitFor(async () => expect((await task.runs()).length).toBe(3), { timeout: 20000 });
       await vi.waitFor(async () => expect((await task.runs()).at(-1)?.workflowRun.status).toBe("succeeded"), { timeout: 20000 });
       expect(observedCwds[2]).toBe(root);
+
+      // Deleting an idle task with an unapplied worktree cleans up its worktree automatically.
+      const projectsList = (await (await app.request("/api/projects")).json()).projects;
+      const disposableCreated = await (await app.request("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          projectId: projectsList[0].id,
+          executorType: "local-cli",
+          localCliPreset: "codex",
+          title: "Disposable",
+          body: "Implement",
+          isolated: true
+        })
+      })).json();
+      const disposablePath = "/api/tasks/" + disposableCreated.task.id;
+      expect((await app.request(disposablePath + "/run", { method: "POST", body: JSON.stringify({}) })).status).toBe(201);
+      await vi.waitFor(async () => {
+        const runs = (await (await app.request(disposablePath + "/workflow-runs")).json()).workflowRuns;
+        expect(runs.at(-1)?.workflowRun.status).toBe("succeeded");
+      }, { timeout: 20000 });
+      expect(git("worktree", "list", "--porcelain")).toContain("/.forge/worktrees/task-");
+      expect((await app.request(disposablePath, { method: "DELETE" })).status).toBe(200);
+      expect(git("worktree", "list", "--porcelain")).not.toContain("/.forge/worktrees/task-");
     } finally {
       for (const line of git("worktree", "list", "--porcelain").split("\n")) {
         if (line.startsWith("worktree ") && line.includes("/.forge/worktrees/task-")) {

@@ -58,7 +58,9 @@ export function registerDirectTaskRoutes(api: Hono, {
       for (const other of await tasks.listTasks()) {
         if (other.status !== "running" || other.execution?.isolated) continue;
         const path = other.execution?.directory ?? (await getProjectDefaults(other))?.workspacePath;
-        if (path && await checkedDirectory(path).catch(() => null) === root) throw new Error(conflict);
+        if (path && await checkedDirectory(path).catch(() => null) === root) {
+          throw new Error(`Project directory in use by "${other.title.slice(0, 60)}". Wait or choose an isolated worktree.`);
+        }
       }
     } catch (error) {
       releaseDirectory(root);

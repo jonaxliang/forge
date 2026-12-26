@@ -497,11 +497,11 @@ export function TaskModeWorkspace({
     }
   }
 
-  async function handleAcceptTask(task: Task, revision?: string) {
+  async function handleAcceptTask(task: Task, revision?: string, force?: boolean) {
     setTaskBusy(task.id, true);
     setNotice(null);
     try {
-      const accepted = await acceptTask(task.id, "", revision);
+      const accepted = await acceptTask(task.id, "", revision, force);
       setReview(null);
       onTaskUpdated(accepted);
       return true;
@@ -835,6 +835,15 @@ export function TaskModeWorkspace({
                     onClose={() => setReview(null)}
                     footer={<>
                       <ForgeButton onClick={() => setReview(null)}>{labels.closeChanges}</ForgeButton>
+                      {review.action !== "manual" && (
+                        <ForgeButton
+                          variant="secondary"
+                          disabled={busyTaskIds.has(selectedTask.id)}
+                          onClick={() => void handleAcceptTask(selectedTask, review.revision, true)}
+                        >
+                          {isZh ? "忽略变化并完成" : "Complete anyway"}
+                        </ForgeButton>
+                      )}
                       <ForgeButton variant="ember"
                         disabled={busyTaskIds.has(selectedTask.id)}
                         onClick={() => void resolveReview(selectedTask, review)}>

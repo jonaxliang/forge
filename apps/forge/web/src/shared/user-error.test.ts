@@ -14,7 +14,10 @@ describe("userError", () => {
     ["Project already exists: TEST-测试项目", "换一个名称", "different Project name"],
     ["Task not found", "刷新任务列表", "Refresh the Task list"],
     ["Code changed since verification. Run again before acceptance.", "重新验证", "Run verification"],
-    ["Project workspace directory is not a Git repository", "仓库根目录", "root of a Git repository"]
+    ["Project workspace directory is not a Git repository", "仓库根目录", "root of a Git repository"],
+    ['Project directory in use by "部署任务". Wait or choose an isolated worktree.', "部署任务", 'in use by "部署任务"'],
+    ["Project directory in use. Wait or choose an isolated worktree.", "另一个任务占用", "another task"],
+    ["Wait for execution to finish.", "等待当前执行完成", "Wait for execution to finish"]
   ])("gives localized next steps for %s", (message, zh, en) => {
     expect(userError(new Error(message), "zh")).toContain(zh);
     expect(userError(message, "en")).toContain(en);

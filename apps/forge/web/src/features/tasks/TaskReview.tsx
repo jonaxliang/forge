@@ -180,10 +180,15 @@ export function TaskReview({
     setBusy(true);
     setError("");
     try {
+      let revision = patch?.revision;
+      if (action === "discard" && !revision) {
+        const latest = await taskWorkspaceAction(task.id, "diff");
+        revision = latest.revision;
+      }
       const result = await taskWorkspaceAction(
         task.id,
         action,
-        patch?.revision,
+        revision,
         "",
         commit,
         title
@@ -568,7 +573,7 @@ export function TaskReview({
                 </ForgeButton>
               </>
             ) : null}
-            {showWorktreeActions && patch ? (
+            {showWorktreeActions ? (
               <ForgeButton
                 disabled={busy}
                 data-forge-hint={taskHints.discard} onClick={() => setConfirmation({ action: "discard" })}

@@ -6,6 +6,7 @@ import { type Hono } from "hono";
 import { z } from "zod";
 import { getErrorMessage } from "../shared/errors.js";
 import { normalizeWorkspacePathInput } from "../workspace/git-workspace.js";
+import { removeWorkspace } from "../workspace/task-workspace.js";
 import { strategySchema, taskCollaboratorSchema, taskEnvironment } from "./task-inputs.js";
 import { type Services } from "../server/services.js";
 
@@ -172,8 +173,8 @@ export function registerProjectRoutes(api: Hono, { automations, decompositionRes
         return c.json({ error: "Automation running" }, 409);
       }
       const projectTasks = await tasks.listTasks(projectId);
-      if (projectTasks.some(task => task.execution?.workspace || task.status === "running")) {
-        return c.json({ error: "Stop running tasks and remove isolated worktrees first." }, 409);
+      if (projectTasks.some(task => task.status === "running")) {
+        return c.json({ error: "Stop running tasks first." }, 409);
       }
       const projectRequirements = await requirements.listRequirements(projectId);
       if (projectRequirements.some(item => item.status === "decomposing" ||
@@ -181,10 +182,16 @@ export function registerProjectRoutes(api: Hono, { automations, decompositionRes
         return c.json({ error: "Stop Auto-Loop and wait for decomposition to finish first." }, 409);
       }
       for (const task of projectTasks) {
+        if (task.execution?.workspace) {
+          await removeWorkspace(task.execution.workspace).catch(() => undefined);
+        }
         await tasks.deleteTask(task.id);
       }
 
       for (const requirement of projectRequirements) {
+        if (requirement.workspace) {
+          await removeWorkspace(requirement.workspace).catch(() => undefined);
+        }
         await decompositionResults.deleteDecompositionResultForRequirement(
           requirement.id
         );

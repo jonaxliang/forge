@@ -48,8 +48,15 @@ export function TaskFollowUp({
       const execution = selectedTask.execution;
       if (execution && ["analysis", "plan"].includes(execution.strategy) && !execution.pending.length &&
           selectedTask.status !== "running" && latestRun?.workflowRun.status === "succeeded" &&
-          suggestsImplementation(followUpFeedback)) {
-        setConfirmRun(latestRun.workflowRun.id);
+          !execution.workspace?.applied && suggestsImplementation(followUpFeedback)) {
+        const hasOpenFindings = Boolean(execution.findings?.some(item => item.status === "open"));
+        if (hasOpenFindings) {
+          setConfirmRun(latestRun.workflowRun.id);
+        } else {
+          void handleRunTask(selectedTask, followUpFeedback, {
+            phase: { action: "implement", runId: latestRun.workflowRun.id }
+          });
+        }
       } else void handleRunTask(selectedTask, followUpFeedback);
     }
   }

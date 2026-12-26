@@ -62,6 +62,19 @@ const guidance: [RegExp, string, string][] = [
     "任务正在运行，请在任务详情中查看进度。", "Task already running. Open the Task to see progress."],
   [/^Stop execution first\.$/,
     "任务仍在运行，请先停止执行。", "Stop the running Task first."],
+  [/^Stop running tasks first\.$/,
+    "请先停止正在运行的任务。", "Stop running Tasks first."],
+  [/^Wait for execution to finish\.$/,
+    "请等待当前执行完成。", "Wait for execution to finish."],
+  [/^Task already starting\.$/,
+    "任务正在启动中，请稍候。", "Task is already starting."],
+  [/^Task has not passed its checks\.$/,
+    "任务尚未通过检查或仍有待处理指令，暂无法合入。", "Task has not passed its checks or still has pending instructions."],
+  [/^Legacy workspace\. Review and remove it first\.$/,
+    "旧版隔离目录未校验，请先在执行摘要中检查并移除。", "Legacy workspace. Review and remove it from the run summary first."],
+  [/^Project directory in use\. Wait or choose an isolated worktree\.$/,
+    "项目目录正被另一个任务占用，请等待其完成或改用独立目录 (Worktree)。",
+    "Project directory is in use by another task. Wait for it to finish or use an isolated worktree."],
   [/^Remove the isolated worktree first\.$/,
     "请先检查并移除任务的隔离工作区。", "Review and remove the isolated worktree first."],
   [/^Stop running tasks and remove isolated worktrees first\.$/,
@@ -90,6 +103,10 @@ export function userError(error: unknown, locale: Locale, fallback?: string) {
   if (conflicts) return locale === "zh"
     ? `项目中的这些文件也有改动，未写入任何文件。请先处理冲突，再重新应用。\n${conflicts[1]}`
     : `No files were applied. Resolve local changes in these files and try again.\n${conflicts[1]}`;
+  const dirInUse = /^Project directory in use by "(.+)"\. Wait or choose an isolated worktree\.$/.exec(message);
+  if (dirInUse) return locale === "zh"
+    ? `项目目录正被任务「${dirInUse[1]}」占用，请等待其完成或改用独立目录 (Worktree)。`
+    : `Project directory is in use by "${dirInUse[1]}". Wait for it to finish or use an isolated worktree.`;
   const timeout = /^(?:Workflow Node|Local CLI) "([^"]+)" timed out after (\d+)s(?: \(exhausted (\d+) retries\))?$/.exec(message);
   if (timeout) {
     const [, name, seconds, retries] = timeout;

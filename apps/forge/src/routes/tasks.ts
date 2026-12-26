@@ -4,7 +4,7 @@ import { type TaskCollaborationMode, type TaskCollaborator } from "@forge/db";
 import { type Hono } from "hono";
 import { getErrorMessage } from "../shared/errors.js";
 import { z } from "zod";
-import { acceptanceChanges, canRecheckTask, checkedDirectory, checkWorkspace, workspaceTree } from "../workspace/task-workspace.js";
+import { acceptanceChanges, canRecheckTask, checkedDirectory, checkWorkspace, removeWorkspace, workspaceTree } from "../workspace/task-workspace.js";
 import { createDirectTaskSchema, updateDirectTaskSchema } from "./task-inputs.js";
 import { type ExecutorResolver } from "../orchestration/executors.js";
 import { type Services } from "../server/services.js";
@@ -238,8 +238,14 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
   api.delete("/tasks/:id", async (c) => {
     const existing = await tasks.getTask(c.req.param("id"));
     if (existing?.status === "running") return c.json({ error: "Stop execution first." }, 409);
-    if (existing?.execution?.workspace) return c.json({ error: "Remove the isolated worktree first." }, 409);
     try {
+      if (existing?.execution?.workspace) {
+        await removeWorkspace(existing.execution.workspace).catch(() => undefined);
+        await tasks.updateTask({
+          id: existing.id,
+          execution: { ...existing.execution, workspace: undefined, checkpoints: [], isolated: false }
+        });
+      }
       await tasks.deleteTask(c.req.param("id"));
       return c.json({ ok: true });
     } catch (error) {
@@ -261,7 +267,10 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
       }
 
       const body = await c.req.text();
-      const input = z.object({ reviewedRevision: z.string().min(1).optional() }).strict()
+      const input = z.object({
+        reviewedRevision: z.string().min(1).optional(),
+        force: z.boolean().optional()
+      }).strict()
         .safeParse(body === "" ? {} : await c.req.json().catch(() => null));
       if (!input.success) return c.json({ error: "Invalid acceptance request" }, 400);
       const execution = task.execution;
@@ -281,7 +290,8 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
           const { manual, ...changes } = await acceptanceChanges(path, verified, current,
             quick && !commands && !ws?.applied ? ws?.base : undefined);
           const revision = [task.updatedAt, verified, current].join("/");
-          if (!manual || input.data.reviewedRevision !== revision) {
+          const confirmed = input.data.reviewedRevision === revision && (manual || Boolean(input.data.force));
+          if (!confirmed) {
             return c.json({
               error: "Code changed since verification. Review changes before acceptance.",
               review: { ...changes, revision, action: manual ? "manual" : quick && commands ? "verify" : "rerun" }
@@ -294,7 +304,7 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
       if (input.data.reviewedRevision && !reviewedTree) {
         return c.json({ error: "Task changed. Refresh before acceptance." }, 409);
       }
-      const acceptedTask = await tasks.updateTaskStatus({
+      let acceptedTask = await tasks.updateTaskStatus({
         id: task.id,
         expectedUpdatedAt: task.updatedAt,
         reviewedTree,
@@ -307,6 +317,19 @@ export function registerTaskRoutes(api: Hono, { executionSettings, tasks, projec
           summary: "Direct Task accepted.", branchSlug: task.id,
           delivery: ws && verified && !execution?.snapshot && !reviewedTree
             ? { tree: verified, base: ws.base, root: ws.root } : undefined
+        });
+      }
+      if (ws?.applied && acceptedTask.execution) {
+        await removeWorkspace(ws).catch(() => undefined);
+        acceptedTask = await tasks.updateTask({
+          id: acceptedTask.id,
+          execution: {
+            ...acceptedTask.execution,
+            workspace: undefined,
+            isolated: false,
+            directory: ws.root,
+            checkpoints: []
+          }
         });
       }
       return c.json({ task: acceptedTask });

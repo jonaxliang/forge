@@ -667,5 +667,11 @@ test("workspace mode picker lets users toggle worktree vs current directory dire
   await page.getByRole("button", { name: "Queue", exact: true }).click();
   await page.getByRole("heading", { name: "Deploy directly on main" }).waitFor();
   assert.equal(createdPayloads.at(-1)?.isolated, false);
+
+  // Workspace mode preference persists across reload.
+  await page.reload();
+  await page.getByRole("button", { name: /New task/i }).click();
+  await picker.waitFor();
+  assert.match(await picker.innerText(), /Current dir \(No Worktree\)/);
   assert.deepEqual(errors, []);
 });
