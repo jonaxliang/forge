@@ -837,6 +837,7 @@ describe("P0 & P2 Web UI components", () => {
     expect(chatHtml).toContain("const sort = (a: number[]) =&gt; a;");
     expect(chatHtml).toContain('data-testid="task-workspace-bar"');
     expect(chatHtml).toContain("/tmp/demo");
+    expect(chatHtml).toContain('data-testid="workspace-files-toggle"');
     expect(chatHtml).toContain('data-testid="git-changes-toggle"');
     expect(chatHtml).toContain('data-testid="node-duration-ndr_2"');
     expect(chatHtml).toContain("4.0s");

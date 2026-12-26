@@ -12,6 +12,18 @@ import {
   readProjectGitDiff,
   revertProjectGitChanges
 } from "../workspace/git-workspace.js";
+import {
+  listProjectWorkspaceFiles,
+  readProjectWorkspaceFile,
+  WorkspaceFileError,
+  writeProjectWorkspaceFile
+} from "../workspace/workspace-files.js";
+
+const saveWorkspaceFileSchema = z.object({
+  path: z.string().trim().min(1),
+  content: z.string(),
+  expectedMtimeMs: z.number().finite().optional()
+});
 
 const newFolderSchema = z.object({
   parent: z.string().refine(isAbsolute),
@@ -138,6 +150,83 @@ export function registerWorkspaceRoutes(api: Hono, projects: ProjectRepository) 
       );
       return c.json(result);
     } catch (error) {
+      return c.json({ error: getErrorMessage(error) }, 400);
+    }
+  });
+
+  api.get("/projects/:id/files", async (c) => {
+    const projectId = c.req.param("id");
+    const project = (await projects.listProjects()).find(
+      (candidate) => candidate.id === projectId
+    );
+
+    if (!project) {
+      return c.json({ error: `Project not found: ${projectId}` }, 404);
+    }
+
+    const dirPath = c.req.query("path") || undefined;
+    const includeHidden = c.req.query("includeHidden") === "true" || c.req.query("includeHidden") === "1";
+
+    try {
+      const listing = listProjectWorkspaceFiles(project.workspacePath, dirPath, {
+        includeHidden
+      });
+      return c.json(listing);
+    } catch (error) {
+      if (error instanceof WorkspaceFileError) {
+        return c.json({ code: error.code, error: error.message }, error.status as 400 | 403 | 404 | 409 | 413);
+      }
+      return c.json({ error: getErrorMessage(error) }, 400);
+    }
+  });
+
+  api.get("/projects/:id/files/content", async (c) => {
+    const projectId = c.req.param("id");
+    const project = (await projects.listProjects()).find(
+      (candidate) => candidate.id === projectId
+    );
+
+    if (!project) {
+      return c.json({ error: `Project not found: ${projectId}` }, 404);
+    }
+
+    const filePath = c.req.query("path") ?? "";
+    try {
+      const file = readProjectWorkspaceFile(project.workspacePath, filePath);
+      return c.json(file);
+    } catch (error) {
+      if (error instanceof WorkspaceFileError) {
+        return c.json({ code: error.code, error: error.message }, error.status as 400 | 403 | 404 | 409 | 413);
+      }
+      return c.json({ error: getErrorMessage(error) }, 400);
+    }
+  });
+
+  api.put("/projects/:id/files/content", async (c) => {
+    const projectId = c.req.param("id");
+    const project = (await projects.listProjects()).find(
+      (candidate) => candidate.id === projectId
+    );
+
+    if (!project) {
+      return c.json({ error: `Project not found: ${projectId}` }, 404);
+    }
+
+    const parsed = saveWorkspaceFileSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "File path and content are required" }, 400);
+    }
+
+    try {
+      const saved = await writeProjectWorkspaceFile(project.workspacePath, parsed.data.path, {
+        content: parsed.data.content,
+        expectedMtimeMs: parsed.data.expectedMtimeMs
+      });
+      return c.json(saved);
+    } catch (error) {
+      if (error instanceof WorkspaceFileError) {
+        return c.json({ code: error.code, error: error.message }, error.status as 400 | 403 | 404 | 409 | 413);
+      }
       return c.json({ error: getErrorMessage(error) }, 400);
     }
   });

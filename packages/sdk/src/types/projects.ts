@@ -122,6 +122,50 @@ export type ProjectGitCommitResult = {
   status: ProjectGitStatus;
 };
 
+export type WorkspaceFileEntry = {
+  name: string;
+  path: string;
+  kind: "directory" | "file";
+  size: number | null;
+  hidden: boolean;
+  ignored: boolean;
+};
+
+export type ProjectWorkspaceFilesListing = {
+  workspacePath: string | null;
+  exists: boolean;
+  path: string;
+  parentPath: string | null;
+  entries: WorkspaceFileEntry[];
+  truncated: boolean;
+};
+
+export type WorkspaceFileReadOnlyReason =
+  | "binary"
+  | "image"
+  | "too_large"
+  | "git_internal";
+
+export type ProjectWorkspaceFileContent = {
+  path: string;
+  name: string;
+  size: number;
+  mtimeMs: number;
+  kind: "text" | "image" | "binary";
+  mimeType: string;
+  content: string | null;
+  encoding: "utf8" | "base64" | null;
+  truncated: boolean;
+  editable: boolean;
+  readOnlyReason?: WorkspaceFileReadOnlyReason;
+};
+
+export type SaveProjectWorkspaceFileRequest = {
+  path: string;
+  content: string;
+  expectedMtimeMs?: number;
+};
+
 export type DiscoveredWorkspaceRepo = {
   name: string;
   path: string;

@@ -6,6 +6,10 @@ import {
   getServerHealth,
   getInstanceStatus,
   listProjects,
+  listProjectWorkspaceFiles,
+  readProjectWorkspaceFile,
+  saveProjectWorkspaceFile,
+  WorkspaceFileConflictError,
   listLocalCliQuotas,
   listLatestTaskWorkflowRuns,
   listSkills,
@@ -298,5 +302,85 @@ describe("Forge SDK API paths", () => {
       { id: "tsk_first", status: "completed" },
       { id: "tsk_final", status: "completed" }
     ]);
+  });
+
+  it("lists, reads, and saves project workspace files through the API namespace", async () => {
+    const listFetch = stubJsonResponse({
+      workspacePath: "/tmp/demo",
+      exists: true,
+      path: "src",
+      parentPath: "",
+      entries: [],
+      truncated: false
+    });
+    await listProjectWorkspaceFiles("proj_1", "src", { includeHidden: true }, "http://localhost:8666");
+    expect(listFetch).toHaveBeenCalledWith(
+      "http://localhost:8666/api/projects/proj_1/files?path=src&includeHidden=true"
+    );
+
+    const readFetch = stubJsonResponse({
+      path: "src/index.ts",
+      name: "index.ts",
+      size: 12,
+      mtimeMs: 1000,
+      kind: "text",
+      mimeType: "text/plain",
+      content: "export {};\n",
+      encoding: "utf8",
+      truncated: false,
+      editable: true
+    });
+    await readProjectWorkspaceFile("proj_1", "src/index.ts", "http://localhost:8666");
+    expect(readFetch).toHaveBeenCalledWith(
+      "http://localhost:8666/api/projects/proj_1/files/content?path=src%2Findex.ts"
+    );
+
+    const saveFetch = stubJsonResponse({
+      path: "src/index.ts",
+      name: "index.ts",
+      size: 16,
+      mtimeMs: 2000,
+      kind: "text",
+      mimeType: "text/plain",
+      content: "export const a=1;",
+      encoding: "utf8",
+      truncated: false,
+      editable: true
+    });
+    await saveProjectWorkspaceFile(
+      "proj_1",
+      { path: "src/index.ts", content: "export const a=1;", expectedMtimeMs: 1000 },
+      "http://localhost:8666"
+    );
+    expect(saveFetch).toHaveBeenCalledWith(
+      "http://localhost:8666/api/projects/proj_1/files/content",
+      {
+        body: JSON.stringify({
+          path: "src/index.ts",
+          content: "export const a=1;",
+          expectedMtimeMs: 1000
+        }),
+        headers: {
+          "content-type": "application/json"
+        },
+        method: "PUT"
+      }
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        json: async () => ({ code: "mtime_conflict", error: "File changed on disk" }),
+        ok: false,
+        status: 409
+      }))
+    );
+    await expect(
+      saveProjectWorkspaceFile(
+        "proj_1",
+        { path: "src/index.ts", content: "stale", expectedMtimeMs: 1000 },
+        "http://localhost:8666"
+      )
+    ).rejects.toBeInstanceOf(WorkspaceFileConflictError);
   });
 });

@@ -6,6 +6,8 @@ import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { rememberDirectory, WorkspaceDirectoryDialog } from "../workspace";
 import type { TaskNotice } from "./TaskComposer";
 
+type TaskRightPanel = "git" | "files" | null;
+
 type TaskWorkspaceBarProps = {
   locale: "zh" | "en";
   project: Project;
@@ -14,8 +16,8 @@ type TaskWorkspaceBarProps = {
   onToggleSidebar?: () => void;
   isEditingWorkspacePath: boolean;
   setIsEditingWorkspacePath: (open: boolean) => void;
-  isGitPanelOpen: boolean;
-  setIsGitPanelOpen: (open: boolean) => void;
+  activeRightPanel: TaskRightPanel;
+  setActiveRightPanel: (panel: TaskRightPanel) => void;
   refreshGitStatus: (projectId: string) => void;
   onProjectUpdated?: (project: Project) => void;
   setNotice: (notice: TaskNotice) => void;
@@ -24,10 +26,12 @@ type TaskWorkspaceBarProps = {
 export function TaskWorkspaceBar({
   locale, project, gitStatus, isSidebarCollapsed = false, onToggleSidebar,
   isEditingWorkspacePath, setIsEditingWorkspacePath,
-  isGitPanelOpen, setIsGitPanelOpen, refreshGitStatus, onProjectUpdated, setNotice
+  activeRightPanel, setActiveRightPanel, refreshGitStatus, onProjectUpdated, setNotice
 }: TaskWorkspaceBarProps) {
   const isZh = locale === "zh";
   const workspacePath = project.workspacePath;
+  const isGitPanelOpen = activeRightPanel === "git";
+  const isFilesPanelOpen = activeRightPanel === "files";
   useEffect(() => {
     setIsEditingWorkspacePath(false);
   }, [project.id, project.workspacePath]);
@@ -97,7 +101,7 @@ export function TaskWorkspaceBar({
             className="codex-workspace-branch"
             data-testid="workspace-git-branch"
             onClick={() => {
-              setIsGitPanelOpen(true);
+              setActiveRightPanel("git");
               refreshGitStatus(project.id);
             }}
             data-forge-hint={
@@ -115,18 +119,37 @@ export function TaskWorkspaceBar({
 
       <div className="codex-workspace-bar-right">
         <ForgeButton
+          active={isFilesPanelOpen}
+          aria-pressed={isFilesPanelOpen}
+          className="git-changes-toggle-btn workspace-files-toggle-btn"
+          data-forge-hint={
+            isZh
+              ? "浏览当前项目文件夹目录、预览或编辑文件"
+              : "Browse project directories, preview or edit files"
+          }
+          data-testid="workspace-files-toggle"
+          onClick={() => setActiveRightPanel(isFilesPanelOpen ? null : "files")}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          <WorkspaceIcon name="file" />
+          <span>{isZh ? "文件" : "Files"}</span>
+        </ForgeButton>
+        <ForgeButton
           active={isGitPanelOpen}
           aria-pressed={isGitPanelOpen}
           className="git-changes-toggle-btn"
           data-testid="git-changes-toggle"
           onClick={() => {
-            const next = !isGitPanelOpen;
-            setIsGitPanelOpen(next);
-            if (next) {
+            const next = isGitPanelOpen ? null : "git";
+            setActiveRightPanel(next);
+            if (next === "git") {
               refreshGitStatus(project.id);
             }
           }}
           size="sm"
+          type="button"
           variant="secondary"
         >
           <span>{isZh ? "变更" : "Changes"}</span>

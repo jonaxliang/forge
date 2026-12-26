@@ -15,7 +15,7 @@ import { MascotCue } from "../../shared/components/Feedback";
 import { useViewTransition } from "../../shared/components/Motion";
 import { TaskReview } from "./TaskReview";
 import { TaskWorklist } from "./TaskWorklist";
-import { GitChangesPanel, renderColorizedDiff } from "../workspace";
+import { GitChangesPanel, renderColorizedDiff, WorkspaceFilesPanel } from "../workspace";
 import { TaskThreadHeader } from "./TaskThreadHeader";
 import { TaskModelSwitcher, useTaskModelSwitcher } from "./TaskModelSwitcher";
 import { TaskWorkspaceBar } from "./TaskWorkspaceBar";
@@ -148,10 +148,10 @@ export function TaskModeWorkspace({
   >(null);
   const labels = getMessages(locale).taskViews;
 
-  // Workspace directory & Git Changes state
+  // Workspace directory, Files & Git Changes state
   const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null);
   const [isLoadingGitStatus, setIsLoadingGitStatus] = useState(false);
-  const [isGitPanelOpen, setIsGitPanelOpen] = useState(false);
+  const [activeRightPanel, setActiveRightPanel] = useState<"git" | "files" | null>(null);
   const [isEditingWorkspacePath, setIsEditingWorkspacePath] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
     readLocal<boolean>("forge:tasks:sidebar-collapsed", false)
@@ -649,7 +649,7 @@ export function TaskModeWorkspace({
 
       {/* Right Main Stage: Workspace & Git Context Bar + Composer / Active Task Thread + Git Diff Panel */}
       <section
-        className={`codex-stage${isGitPanelOpen ? " has-git-panel" : ""}`}
+        className={`codex-stage${activeRightPanel ? " has-git-panel" : ""}`}
         aria-label={
           isComposingNew
             ? isZh
@@ -668,8 +668,8 @@ export function TaskModeWorkspace({
           onToggleSidebar={toggleSidebar}
           isEditingWorkspacePath={isEditingWorkspacePath}
           setIsEditingWorkspacePath={setIsEditingWorkspacePath}
-          isGitPanelOpen={isGitPanelOpen}
-          setIsGitPanelOpen={setIsGitPanelOpen}
+          activeRightPanel={activeRightPanel}
+          setActiveRightPanel={setActiveRightPanel}
           refreshGitStatus={refreshGitStatus}
           onProjectUpdated={onProjectUpdated}
           setNotice={setNotice}
@@ -830,7 +830,7 @@ export function TaskModeWorkspace({
               </div>
             )}
           </div>
-          {isGitPanelOpen ? (
+          {activeRightPanel === "git" ? (
             <GitChangesPanel
               activeTaskTitle={
                 selectedTask?.title ?? (draft.title || null)
@@ -838,11 +838,21 @@ export function TaskModeWorkspace({
               gitStatus={gitStatus}
               isLoading={isLoadingGitStatus}
               locale={locale}
-              onClose={() => setIsGitPanelOpen(false)}
+              onClose={() => setActiveRightPanel(null)}
               onEditWorkspacePath={() => setIsEditingWorkspacePath(true)}
               onRefresh={() => refreshGitStatus(project.id)}
               onStatusUpdated={(nextStatus) => setGitStatus(nextStatus)}
               projectId={project.id}
+            />
+          ) : activeRightPanel === "files" ? (
+            <WorkspaceFilesPanel
+              hasRunningTasks={sortedTasks.some((task) => task.status === "running")}
+              locale={locale}
+              onClose={() => setActiveRightPanel(null)}
+              onEditWorkspacePath={() => setIsEditingWorkspacePath(true)}
+              onFileSaved={() => refreshGitStatus(project.id)}
+              projectId={project.id}
+              workspacePath={project.workspacePath}
             />
           ) : null}
         </div>

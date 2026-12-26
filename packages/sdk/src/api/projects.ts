@@ -6,8 +6,18 @@ import type {
   ProjectGitStatus,
   ProjectGitDiff,
   ProjectGitCommitResult,
+  ProjectWorkspaceFilesListing,
+  ProjectWorkspaceFileContent,
+  SaveProjectWorkspaceFileRequest,
   WorkspaceDiscoveryResult
 } from "../types/index.js";
+
+export class WorkspaceFileConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WorkspaceFileConflictError";
+  }
+}
 
 export async function listProjects(baseUrl = ""): Promise<Project[]> {
   const response = await fetch(apiUrl(baseUrl, "/projects"));
@@ -216,6 +226,88 @@ export async function commitProjectGitChanges(
   }
 
   return response.json() as Promise<ProjectGitCommitResult>;
+}
+
+export async function listProjectWorkspaceFiles(
+  projectId: string,
+  dirPath?: string,
+  options?: { includeHidden?: boolean },
+  baseUrl = ""
+): Promise<ProjectWorkspaceFilesListing> {
+  const params = new URLSearchParams();
+  if (dirPath) params.set("path", dirPath);
+  if (options?.includeHidden) params.set("includeHidden", "true");
+  const query = params.toString() ? `?${params.toString()}` : "";
+  const response = await fetch(
+    apiUrl(baseUrl, `/projects/${encodeURIComponent(projectId)}/files${query}`)
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+
+    throw new Error(
+      body?.error ?? `Workspace file list failed with status ${response.status}`
+    );
+  }
+
+  return response.json() as Promise<ProjectWorkspaceFilesListing>;
+}
+
+export async function readProjectWorkspaceFile(
+  projectId: string,
+  filePath: string,
+  baseUrl = ""
+): Promise<ProjectWorkspaceFileContent> {
+  const query = `?path=${encodeURIComponent(filePath)}`;
+  const response = await fetch(
+    apiUrl(baseUrl, `/projects/${encodeURIComponent(projectId)}/files/content${query}`)
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+
+    throw new Error(
+      body?.error ?? `Workspace file read failed with status ${response.status}`
+    );
+  }
+
+  return response.json() as Promise<ProjectWorkspaceFileContent>;
+}
+
+export async function saveProjectWorkspaceFile(
+  projectId: string,
+  input: SaveProjectWorkspaceFileRequest,
+  baseUrl = ""
+): Promise<ProjectWorkspaceFileContent> {
+  const response = await fetch(
+    apiUrl(baseUrl, `/projects/${encodeURIComponent(projectId)}/files/content`),
+    {
+      body: JSON.stringify(input),
+      headers: {
+        "content-type": "application/json"
+      },
+      method: "PUT"
+    }
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      code?: string;
+      error?: string;
+    } | null;
+    const message =
+      body?.error ?? `Workspace file save failed with status ${response.status}`;
+    if (response.status === 409 || body?.code === "mtime_conflict") {
+      throw new WorkspaceFileConflictError(message);
+    }
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<ProjectWorkspaceFileContent>;
 }
 
 export async function createWorkspaceDirectory(parent: string, name: string, baseUrl = ""): Promise<string> {
