@@ -313,6 +313,12 @@
   font-size: 12.5px;
 }
 
+.codex-thread-empty .mascot-cue {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 10px;
+}
+
 .codex-thread-item {
   padding: 10px 12px;
   border: 1px solid var(--forge-border-subtle);

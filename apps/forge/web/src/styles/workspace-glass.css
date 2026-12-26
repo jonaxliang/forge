@@ -83,6 +83,9 @@
   .workflow-nav a { padding-inline: 0; font-size: 12px; flex: 1 0 auto; }
 }
 .studio-nav .brand-logo { width: 36px; height: 36px; }
+.studio-nav .brand-lockup:is(:hover, :focus-visible) .brand-logo {
+  content: url("/brand/forge-wink.svg");
+}
 .studio-nav .brand-lockup h1 { letter-spacing: -.55px; }
 @media (max-width: 380px) {
   .studio-nav .brand-lockup { margin-right: 0; }
@@ -120,6 +123,22 @@
   padding: clamp(20px, 2.2vw, 32px) var(--page-gutter);
 }
 .studio-shell .workbench-panel { padding: 18px var(--page-gutter); }
+.studio-shell .workbench-panel.first-requirement {
+  --cat-size: 104px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 65svh;
+  padding-block: 52px;
+  text-align: center;
+  background: radial-gradient(ellipse 280px 170px at 50% 38%, var(--forge-accent-soft), transparent);
+}
+.workbench-panel.first-requirement .workbench-copy {
+  gap: 8px;
+  text-wrap: balance;
+}
+.workbench-panel.first-requirement .workbench-copy h2 { font-size: 22px; }
+.workbench-panel.first-requirement .workbench-copy p:not(.studio-label) { font-size: 14px; }
 .studio-shell .workbench-panel.workbench-empty {
   padding: clamp(36px, 6.5vh, 72px) max(var(--page-inset), calc((100% - 980px) / 2));
   gap: 28px;
@@ -201,8 +220,19 @@
 }
 .codex-stage .codex-composer-intro {
   margin-top: max(26px, 50cqh - 165px);
-  padding-inline: calc(var(--composer-inset) + 1px) 96px;
+  padding-inline: calc(var(--composer-inset) + 1px) 112px;
+  min-height: 70px;
+  justify-content: flex-start;
   text-align: left;
+}
+.codex-stage .codex-composer-intro > button { align-self: flex-start; }
+@container (width < 520px) {
+  .codex-stage .codex-composer-intro { min-height: 86px; }
+}
+@container (width >= 520px) {
+  .codex-stage .codex-composer-intro:has(+ .codex-composer-dock .forge-mini-cat) {
+    padding-inline-end: 192px;
+  }
 }
 .codex-stage .codex-composer-intro h2 { margin: 0; font-size: clamp(18px, 3.5cqw, 24px); text-wrap: balance; }
 .codex-stage .codex-composer-dock { container-type: inline-size; }
@@ -255,8 +285,6 @@
   flex: none;
   align-items: stretch;
 }
-.codex-composer-dock .forge-cat-stage { position: absolute; right: 4%; bottom: calc(100% - 5px); width: auto; margin: 0; z-index: 2; }
-.forge-cat-stage .forge-cat-bubble, .forge-cat-stage .forge-ember-field { display: none; }
 .codex-composer-dock .codex-composer-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -454,7 +482,6 @@
   .codex-stage .codex-composer-stage { padding: 22px 14px; container-type: inline-size; }
   .codex-stage .codex-composer-intro { margin-top: 78px; }
   .composer-code-wave { height: 74px; }
-  .codex-composer-dock .forge-cat-stage { transform: scale(.65); transform-origin: bottom right; }
 }
 @media (max-width: 780px) {
   .studio-nav .forge-executor-badge.executor-status-chip .forge-executor-badge__label {

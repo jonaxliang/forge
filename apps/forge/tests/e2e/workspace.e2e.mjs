@@ -130,6 +130,10 @@ test("inbox opens the matching clarification without leaving the workflow overvi
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
     await dialog.getByText("Which currency?").waitFor();
+    await dialog.locator('img[src="/brand/forge-listen.svg"]').waitFor();
+    await dialog.getByRole("textbox").fill("USD");
+    await dialog.locator('img[src="/brand/forge-ready.svg"]').waitFor();
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(new URL(page.url()).pathname, "/main");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await page.keyboard.press("Escape");
@@ -284,8 +288,11 @@ test("task hints explain filters, collaboration and checks on hover and keyboard
       return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
     }));
   }
-  await page.getByRole("group", { name: "Filter tasks" }).getByText("Completed").hover();
-  await checkHint("Only accepted tasks");
+  const completed = page.getByRole("group", { name: "Filter tasks" }).getByText("Completed");
+  await completed.hover();
+  await checkHint("Only completed tasks");
+  await completed.click();
+  await page.locator('.codex-thread-empty img[src="/brand/forge-search.svg"]').waitFor();
   for (const width of [1400, 320]) {
     await page.setViewportSize({ width, height: 850 });
     await page.getByTestId("agent-picker").click();
@@ -301,6 +308,50 @@ test("task hints explain filters, collaboration and checks on hover and keyboard
     await checkHint("A failed command");
     await page.keyboard.press("Escape");
     await tooltip.waitFor({ state: "hidden" });
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("Forge cat greets by pointer and keyboard without changing the task draft", async t => {
+  const { open, errors } = await setupWorkspace(t);
+  for (const width of [1400, 320]) {
+    const page = await open("/tasks", width);
+    const stage = page.getByTestId("forge-cat-companion");
+    const cat = stage.getByRole("button", { name: "Say hi to the Forge cat" });
+    const prompt = page.getByLabel("Task prompt");
+    const checkSticker = async mood => {
+      const sticker = cat.locator(`use[href="/brand/forge-${mood}.svg#cat"]`);
+      await sticker.waitFor({ state: "attached" });
+      await page.waitForFunction(el => el.getBBox().width > 0, await sticker.elementHandle());
+    };
+    await checkSticker("ready");
+    await assertStableHover(cat);
+    const inspect = await page.getByRole("button", { name: "Inspect project" }).boundingBox();
+    assert.ok(inspect.x + inspect.width < (await cat.boundingBox()).x);
+    await prompt.focus();
+    await checkSticker("listen");
+    await prompt.fill("Keep this draft");
+    await checkSticker("idea");
+    const before = await prompt.boundingBox();
+    await cat.click();
+    await checkSticker("purr");
+    await cat.press("Enter");
+    await checkSticker("wink");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await cat.press("Space");
+    await checkSticker("love");
+    const reply = stage.getByRole("status");
+    assert.equal(await reply.innerText(), "For you!");
+    const heading = await page.locator(".codex-composer-intro h2").boundingBox();
+    assert.ok(heading.x + heading.width <= (await reply.boundingBox()).x);
+    assert.equal(await stage.locator(".forge-cat-svg").evaluate(el => getComputedStyle(el).animationName), "none");
+    assert.deepEqual(await prompt.boundingBox(), before);
+    assert.equal(await prompt.inputValue(), "Keep this draft");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await checkSticker("idea");
+    assert.ok(await cat.evaluate(el => el === document.activeElement));
+    await prompt.fill("");
+    await page.close();
   }
   assert.deepEqual(errors, []);
 });
@@ -409,7 +460,9 @@ test("Forge search, tooltips and validation keep focus at the relevant control",
   const page = await open("/tasks", 1400);
   const search = page.getByRole("searchbox", { name: "Search tasks" });
   await search.fill("sample");
+  await page.locator('.codex-thread-empty img[src="/brand/forge-search.svg"]').waitFor();
   await page.getByRole("button", { name: "Clear search" }).click();
+  assert.equal(await page.locator(".codex-thread-empty img").count(), 0);
   assert.equal(await search.inputValue(), "");
   assert.ok(await search.evaluate(el => el.matches(":focus")));
   const manage = page.getByRole("button", { name: "Manage Projects", exact: true });

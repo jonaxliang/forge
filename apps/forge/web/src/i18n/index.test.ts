@@ -22,6 +22,8 @@ describe("i18n configuration", () => {
       const messages = getMessages(code as Locale);
 
       expect(messages.nav.settings).toBeTruthy();
+      expect(messages.companion.greet).toBeTruthy();
+      expect(new Set([messages.companion.purr, messages.companion.wink, messages.companion.love]).size).toBe(3);
       expect(messages.hero.title).toBeTruthy();
       expect(messages.setup.createProject).toBeTruthy();
       expect(messages.settings.title).toBeTruthy();

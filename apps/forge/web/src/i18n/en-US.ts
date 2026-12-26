@@ -2,6 +2,12 @@ import type { Messages } from "./messages";
 
 export const en: Messages = {
   locale: "en",
+  companion: {
+    greet: "Say hi to the Forge cat",
+    purr: "Purrr…",
+    wink: "Hi there!",
+    love: "For you!"
+  },
   taskHints: {
     modelOverride: "Model ID (optional)",
     modelDefault: model => `Leave blank to use ${model}`,

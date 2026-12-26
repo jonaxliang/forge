@@ -1,6 +1,6 @@
 import { ExecutorSelect } from "../shared/components/ExecutorSelect";
 import { ForgeButton, ForgeDialog, ForgeForm, ForgeInput, ForgeSelect, ForgeTextarea, StatusBadge } from "@forge/ui";
-import { StatusMascotMessage } from "../shared/components/Feedback";
+import { MascotCue, StatusMascotMessage } from "../shared/components/Feedback";
 import { getRequirementStatusLabel, getRequirementClarificationPrompt } from "../features/requirements/planning";
 import type { Workbench } from "./useWorkbench";
 
@@ -244,6 +244,7 @@ export function renderPlanningDialogs(
     }
 
     const formId = "clarification-answer-form";
+    const answer = clarificationAnswers[activeClarificationRequirement.id] ?? "";
     return (
       <ForgeDialog
         open
@@ -274,7 +275,10 @@ export function renderPlanningDialogs(
           {activeClarificationPrompt.summary ? (
             <p>{activeClarificationPrompt.summary}</p>
           ) : null}
-          <strong>{t.workspace.clarificationQuestionsLabel}</strong>
+          <strong className="mascot-status-message">
+            <MascotCue className="mascot-cue-status" variant={answer.trim() ? "ready" : "listen"} />
+            {t.workspace.clarificationQuestionsLabel}
+          </strong>
           <ul>
             {activeClarificationPrompt.questions.map((question) => (
               <li key={question}>{question}</li>
@@ -290,7 +294,6 @@ export function renderPlanningDialogs(
             <label className="forge-form-primary-field">
               {t.workspace.clarificationAnswerLabel}
               <ForgeTextarea
-                autoFocus
                 minLength={1}
                 onChange={(event) =>
                   setClarificationAnswers((currentAnswers) => ({
@@ -300,9 +303,7 @@ export function renderPlanningDialogs(
                 }
                 required
                 rows={5}
-                value={
-                  clarificationAnswers[activeClarificationRequirement.id] ?? ""
-                }
+                value={answer}
               />
               <span className="forge-form-primary-help">
                 {t.workspace.clarificationAnswerHelp}

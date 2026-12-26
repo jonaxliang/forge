@@ -199,7 +199,7 @@ export function TaskBoard({
       ) : null}
       <div className="run-history">
         {runs.length === 0 ? (
-          <MascotLaneEmpty variant="thinking">
+          <MascotLaneEmpty variant="sleep">
             {t.workspace.noRunsForTask}
           </MascotLaneEmpty>
         ) : (

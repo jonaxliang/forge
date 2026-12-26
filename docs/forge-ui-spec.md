@@ -163,6 +163,21 @@ Forge enforces a **4-Tier Feedback Hierarchy** so alerts never overlap or repeat
 | **3. Turn Diagnostic** | `DiagnosticCallout` | CLI exit failures, API errors, or review gate failures inside an execution turn. | Left `3px` semantic rail + header + recessed monospace `<pre>` payload + inline `xs` `重试` action. |
 | **4. Workbench Receipt** | `TaskReview` | Latest run in a task thread. | Successful single-node quick runs show a muted disclosure inside the reply. Other successful runs use a separate disclosure row. Expand once for metrics and routing. Omit zero retries. Keep the full `ExecutionReceipt` visible for live runs, failures, queued instructions, checks, previews and workspace actions. Avoid repeating errors from `DiagnosticCallout`. |
 
+### 4.7 Forge Cat
+
+Use the [black cat and hammer](../apps/forge/web/public/brand/forge.svg) for identity. Keep the original mark at rest in the navigation bar. The following variants share its silhouette. Each SVG can be displayed as a square icon through `MascotCue`. Its `#cat` group supplies the transparent sticker for `ForgeCatCompanion`.
+
+| Ready | Listening | Idea | Forging |
+| --- | --- | --- | --- |
+| ![ready](../apps/forge/web/public/brand/forge-ready.svg) | ![listen](../apps/forge/web/public/brand/forge-listen.svg) | ![idea](../apps/forge/web/public/brand/forge-idea.svg) | ![forging](../apps/forge/web/public/brand/forge-forging.svg) |
+| **Review** | **Accepted** | **No matches** | **Idle** |
+| ![review](../apps/forge/web/public/brand/forge-review.svg) | ![celebrate](../apps/forge/web/public/brand/forge-celebrate.svg) | ![search](../apps/forge/web/public/brand/forge-search.svg) | ![sleep](../apps/forge/web/public/brand/forge-sleep.svg) |
+| **Purr** | **Wink** | **Love** | |
+| ![purr](../apps/forge/web/public/brand/forge-purr.svg) | ![wink](../apps/forge/web/public/brand/forge-wink.svg) | ![love](../apps/forge/web/public/brand/forge-love.svg) | |
+
+- Keep the status text visible. Use `success` for a successful run and reserve `celebrate` for accepted work. Use `review` when the decomposition result is ready to inspect.
+- Keep the companion clear of actionable controls. Click, Enter and Space cycle through greetings and return to the current expression after 1.8 seconds. Reduced motion keeps the expressions and removes the movement.
+
 ---
 
 ## 5. Global Interaction Logic & Spatial Anchoring Laws

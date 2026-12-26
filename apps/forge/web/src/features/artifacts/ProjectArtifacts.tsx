@@ -99,7 +99,7 @@ export function ProjectArtifacts({
         ) : visibleProjectArtifacts.length === 0 ? (
           projectArtifacts.length > 0 && artifactFormatFilter !== "all" ? (
             <div className="project-artifact-empty">
-              <MascotLaneEmpty quiet>
+              <MascotLaneEmpty variant="search">
                 {t.workspace.projectArtifactsFilterEmpty}
               </MascotLaneEmpty>
               <ForgeButton
@@ -112,7 +112,7 @@ export function ProjectArtifacts({
               </ForgeButton>
             </div>
           ) : (
-            <MascotLaneEmpty quiet>
+            <MascotLaneEmpty variant="sleep">
               {t.workspace.projectArtifactsEmpty}
             </MascotLaneEmpty>
           )

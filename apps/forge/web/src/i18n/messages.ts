@@ -4,6 +4,12 @@ export type Locale = "en" | "zh";
 
 export type Messages = {
   locale: Locale;
+  companion: {
+    greet: string;
+    purr: string;
+    wink: string;
+    love: string;
+  };
   taskHints: {
     modelOverride: string;
     modelDefault: (model: string) => string;

@@ -22,13 +22,11 @@ export function getNodeRunTone(status: string): StatusTone {
   return "neutral";
 }
 
-type MascotVariant =
-  | "info"
-  | "success"
-  | "warning"
-  | "blocked"
-  | "thinking"
-  | "guide";
+export type CatSticker =
+  | "ready" | "listen" | "idea" | "forging" | "review" | "celebrate"
+  | "sleep" | "search" | "wink" | "purr" | "love";
+
+type MascotVariant = CatSticker | "info" | "success" | "warning" | "blocked" | "thinking" | "guide";
 
 export type StatusMessage =
   | { kind: "status"; key: keyof Messages["status"] }
@@ -71,14 +69,9 @@ export function isIdleStatus(status: StatusMessage) {
 
 export const FORGE_BRAND_MARK_SRC = "/brand/forge.svg";
 
-const MASCOT_VARIANT_SRC: Record<MascotVariant, string> = {
-  guide: "/brand/forge-guide.svg",
-  info: "/brand/forge-info.svg",
-  thinking: "/brand/forge-thinking.svg",
-  success: "/brand/forge-success.svg",
-  warning: "/brand/forge-warning.svg",
-  blocked: "/brand/forge-blocked.svg"
-};
+export function mascotSrc(variant: MascotVariant) {
+  return `/brand/forge-${variant}.svg`;
+}
 
 export function MascotCue({
   className = "",
@@ -93,7 +86,7 @@ export function MascotCue({
       aria-hidden="true"
       className={`mascot-cue mascot-cue-${variant} ${className}`.trim()}
       height="96"
-      src={MASCOT_VARIANT_SRC[variant]}
+      src={mascotSrc(variant)}
       width="96"
     />
   );
@@ -106,28 +99,53 @@ function getMascotVariantForStatus(status: StatusMessage): MascotVariant {
 
   if (status.kind === "named") {
     if (status.key === "workflowRunStatus") {
-      return getNodeRunTone(status.name) === "danger" ? "blocked" : "info";
+      switch (getNodeRunTone(status.name)) {
+        case "danger": return "blocked";
+        case "success": return "success";
+        case "warning": return "review";
+        case "info": return "forging";
+        default: return "info";
+      }
     }
 
     return "success";
   }
 
   switch (status.key) {
+    case "runningRequirementWorkflow":
+    case "generatingTasks":
+    case "startingWorkflowRun":
+    case "runningAllTaskWorkflows":
+    case "retryingWorkflowNode":
+      return "forging";
+    case "decompositionReady":
+    case "acceptingTask":
+    case "acceptingRequirement":
+      return "review";
+    case "taskAccepted":
+    case "requirementAccepted":
+      return "celebrate";
+    case "ready":
+      return "ready";
     case "creatingProject":
     case "deletingRequirement":
+    case "resettingRequirement":
     case "importingWorkflowFile":
-    case "runningRequirementWorkflow":
     case "savingDecompositionResult":
     case "savingRequirement":
     case "savingWorkflow":
     case "savingModelSettings":
     case "savingSettings":
-    case "startingWorkflowRun":
-    case "retryingWorkflowNode":
+    case "savingAgentProxySettings":
+    case "savingSkill":
+    case "updatingSkill":
+    case "deletingSkill":
     case "testingModelApi":
     case "savingExtension":
     case "deletingExtension":
       return "thinking";
+    case "createdRequirement":
+    case "resetRequirement":
     case "deletedRequirement":
     case "decompositionResultSaved":
     case "clarificationAnswerSaved":
@@ -135,7 +153,11 @@ function getMascotVariantForStatus(status: StatusMessage): MascotVariant {
     case "modelSettingsSaved":
     case "renamedRequirement":
     case "renamedWorkflow":
-    case "ready":
+    case "ranAllTaskWorkflows":
+    case "agentProxySettingsSaved":
+    case "skillSaved":
+    case "skillUpdated":
+    case "skillDeleted":
     case "settingsSaved":
     case "extensionSaved":
     case "extensionDeleted":
@@ -145,6 +167,19 @@ function getMascotVariantForStatus(status: StatusMessage): MascotVariant {
       return "warning";
     case "projectCreationFailed":
     case "projectListUnavailable":
+    case "autoLoopStartFailed":
+    case "autoLoopStopFailed":
+    case "decompositionFailed":
+    case "taskGenerationFailed":
+    case "nodeReviewFailed":
+    case "cancelRunFailed":
+    case "runAllTaskWorkflowsFailed":
+    case "taskAcceptanceFailed":
+    case "requirementAcceptanceFailed":
+    case "requirementResetFailed":
+    case "skillListUnavailable":
+    case "skillUpdateFailed":
+    case "skillDeletionFailed":
     case "requirementCreationFailed":
     case "requirementDeletionFailed":
     case "requirementUpdateFailed":

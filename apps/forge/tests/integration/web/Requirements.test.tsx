@@ -403,6 +403,7 @@ describe("Requirements", () => {
     expect(readOnlyMarkup).toContain("Answer clarification for LLM Wiki material");
     expect(readOnlyMarkup).toContain("Need target reader details.");
     expect(dialogMarkup).toContain("clarification-dialog");
+    expect(dialogMarkup).toContain("/brand/forge-listen.svg");
     expect(dialogMarkup).toContain("Who is the target reader?");
     expect(dialogMarkup).toContain("Which output format is expected?");
     expect(dialogMarkup).toContain("Your answers");

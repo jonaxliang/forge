@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ForgeButton, ForgeButtonLink, StatusBadge, ForgeForm, ForgeInput, SegmentedControl } from "@forge/ui";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
+import { MascotCue, MascotLaneEmpty } from "../shared/components/Feedback";
 import { defaultWorkflowTemplates } from "../features/workflows/default-workflow-templates";
 import { getWorkflowTemplateDisplayName, parseWorkflowDefinition, templateScope, templateScopeLabels } from "../features/workflows/templates";
 import { workflowStepSummary } from "../features/workflows/workflow-dag-layout";
@@ -118,6 +119,7 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
           {!templates.length && (
             filter === "project" && !selectedProject ? (
               <div className="settings-empty-state">
+                <MascotCue className="mascot-cue-empty" variant="guide" />
                 <p className="form-helper">
                   {hasProjects ? t.workbench.selectProjectTemplates : t.workbench.emptyProjectTemplates}
                 </p>
@@ -130,7 +132,7 @@ export function WorkflowTemplatesPage({ workbench }: { workbench: Workbench }) {
                 </ForgeButton>
               </div>
             ) : (
-              <p className="form-helper">{t.workbench.emptyScope}</p>
+              <MascotLaneEmpty variant="search">{t.workbench.emptyScope}</MascotLaneEmpty>
             )
           )}
           {templates.map(({ id, icon, name, scope, example, workflow, steps, source, nodeCount, file }) => (

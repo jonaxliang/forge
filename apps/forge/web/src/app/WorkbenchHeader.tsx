@@ -2,6 +2,7 @@ import { ForgeButton } from "@forge/ui";
 import { getRequirementClarificationPrompt } from "../features/requirements/planning";
 import { AttentionInboxPanel } from "../features/workflows/AttentionInboxPanel";
 import { WorkspaceIcon } from "../shared/components/WorkspaceIcon";
+import { ForgeCatCompanion } from "../shared/components/ForgeCatCompanion";
 import { isIdleStatus, MascotCue, StatusMascotMessage } from "../shared/components/Feedback";
 import type { Workbench } from "./useWorkbench";
 import { renderProjectForm } from "./renderProjectForm";
@@ -20,6 +21,8 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
   const projectForm = renderProjectForm(workbench, { onboarding: !hasProjects });
   const trimmedProjectName = projectName.trim();
   const hasProjectName = trimmedProjectName.length > 0;
+  const firstRequirement = Boolean(selectedProjectId) && !workbench.navigation.hasGeneratedWork &&
+    !attentionInboxItems.length && !directAttention.length;
 
   return (
     <>
@@ -79,11 +82,12 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
       <section
         className={`workbench-panel ${
           hasProjects ? "workbench-ready" : "workbench-empty"
-        }`}
+        }${firstRequirement ? " first-requirement" : ""}`}
         aria-labelledby="workbench-heading"
       >
         {hasProjects ? (
           <>
+            {firstRequirement && <ForgeCatCompanion locale={locale} mood="idea" />}
             <div className="workbench-copy">
               <h2 id="workbench-heading">{workbenchTitle}</h2>
               <p>{workbenchBody}</p>
@@ -109,7 +113,7 @@ export function WorkbenchHeader({ workbench }: { workbench: Workbench }) {
             <div className="first-project-header">
               <div className="first-project-mascot-wrap" aria-hidden="true">
                 <span className={`first-project-mascot-halo${hasProjectName ? " is-ready" : ""}`} />
-                <MascotCue className="first-project-mascot" variant="guide" />
+                <MascotCue className="first-project-mascot" variant={hasProjectName ? "ready" : "guide"} />
               </div>
               <div className="workbench-copy">
                 <h2 id="workbench-heading">{workbenchTitle}</h2>

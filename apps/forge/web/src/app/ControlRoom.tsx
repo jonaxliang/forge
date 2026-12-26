@@ -177,7 +177,7 @@ export function ControlRoom({ workbench, initialTaskDetailId = "" }: { workbench
                     if (next === "board") handleSelectTaskBoardRequirement("");
                     setView(next);
                   }} />
-              ) : <MascotLaneEmpty quiet variant="guide">
+              ) : <MascotLaneEmpty variant={projectRequirements.length ? "celebrate" : "idea"}>
                 {projectRequirements.length ? copy.allRequirementsCompleted : copy.noRequirements}
               </MascotLaneEmpty>}
               <ForgeButton size="sm" variant="ghost" onClick={() => handleNavigatePage("requirements")}>

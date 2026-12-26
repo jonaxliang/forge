@@ -357,12 +357,9 @@ export function TaskComposer({
 
       <div className="codex-composer-dock">
         <ForgeCatCompanion
-          collaborationMode={collaborationMode}
-          isFocused={isPromptFocused}
-          isSubmitting={isSubmitting}
-          isZh={isZh}
-          modelCount={selectedModels.length}
-          promptLength={prompt.trim().length}
+          locale={locale}
+          mood={isSubmitting ? "forging" : hasInput ? "idea" : isPromptFocused ? "listen" : "ready"}
+          teamSize={collaborationMode === "single" ? 1 : selectedModels.length}
         />
 
         <ForgeForm

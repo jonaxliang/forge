@@ -12,6 +12,7 @@ import {
 import { getStatusTone, renderTaskModelSummary } from "./task-presentation";
 import { choiceId, getChoiceIdFromTask, type ModelChoice } from "./task-models";
 import { ModelLogo } from "../../shared/components/ModelLogo";
+import { MascotCue } from "../../shared/components/Feedback";
 import { WorkspaceIcon } from "../../shared/components/WorkspaceIcon";
 import { getMessages } from "../../i18n";
 
@@ -144,6 +145,7 @@ export function TaskList({
       <ForgeList className="codex-thread-list" variant="nav">
         {filteredTasks.length === 0 ? (
           <div className="codex-thread-empty">
+            {search.trim() || filter !== "all" ? <MascotCue variant="search" /> : null}
             <p>
               {search.trim()
                 ? (isZh ? "没有匹配的任务，请更换关键词或清空搜索。" : "No matching tasks. Try another keyword or clear the search.")

@@ -104,7 +104,7 @@ export function RequirementsPage({ workbench }: { workbench: Workbench }) {
               ? t.workspace.selectProjectForRequirementsTitle
               : t.workspace.noProjectsForRequirementsTitle
         }
-        variant="guide"
+        variant={selectedProject ? "idea" : "guide"}
       />
     ) : (
       <div className="requirements-management-list">

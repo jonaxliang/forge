@@ -221,8 +221,10 @@ describe("Artifacts", () => {
     );
 
     expect(markup).toContain("No Artifacts in this format.");
+    expect(markup).toContain("/brand/forge-search.svg");
     expect(markup).toContain("All formats");
     expect(markup).not.toContain("research-brief.md");
+    expect(listMarkup).not.toContain("mascot-cue");
     expect(listMarkup).toContain('aria-label="Preview output research-brief.md"');
     expect(listMarkup).toContain('data-forge-hint="research-brief.md"');
   });
@@ -231,6 +233,7 @@ describe("Artifacts", () => {
     const markup = renderToStaticMarkup(<App initialPage="artifacts" />);
 
     expect(markup).toContain("Create a Project to view Artifacts");
+    expect(markup).toContain("/brand/forge-guide.svg");
     expect(markup).toContain("New Project");
     expect(markup).not.toContain("All formats");
   });

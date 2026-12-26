@@ -2,6 +2,12 @@ import type { Messages } from "./messages";
 
 export const zh: Messages = {
   locale: "zh",
+  companion: {
+    greet: "和 Forge 黑猫打招呼",
+    purr: "呼噜噜…",
+    wink: "喵，嗨！",
+    love: "送你颗心！"
+  },
   taskHints: {
     modelOverride: "输入模型 ID（可选）",
     modelDefault: model => `留空时使用 ${model}`,

@@ -2,6 +2,7 @@ import { SegmentedControl, ForgeButton, ForgeCheckbox, ForgeDetails, ForgeDialog
 import { getMessages } from "../../i18n";
 import { userError } from "../../shared/user-error";
 import { ModelLogo } from "../../shared/components/ModelLogo";
+import { MascotCue } from "../../shared/components/Feedback";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   createModelConfig, deleteModelConfig, setDefaultModelConfig, testModelConfig,
@@ -391,6 +392,7 @@ export function ModelConfigSettingsPanel({
           </div>
         ) : (
           <div className="model-config-empty" data-testid="model-config-empty">
+            <MascotCue className="mascot-cue-empty" variant={modelConfigs.length ? "search" : "ready"} />
             <strong>
               {modelConfigs.length === 0
                 ? isZh
