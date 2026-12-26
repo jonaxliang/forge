@@ -29,20 +29,22 @@
     "@ai-sdk/openai-compatible": "^2.0.96",
     "@forge/core": "workspace:*",
     "@forge/db": "workspace:*",
-    "@forge/sdk": "workspace:*",
-    "@forge/ui": "workspace:*",
     "@hono/node-server": "2.1.13",
     "ai": "^6.0.351",
     "hono": "4.13.27",
-    "motion": "^12.40.0",
-    "playwright": "^1.66.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
     "zod": "^4.6.7"
   },
+  "optionalDependencies": {
+    "playwright": "^1.66.1"
+  },
   "devDependencies": {
+    "@forge/sdk": "workspace:*",
+    "@forge/ui": "workspace:*",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
-    "@vitejs/plugin-react": "^4.3.4"
+    "@vitejs/plugin-react": "^4.3.4",
+    "motion": "^12.40.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   }
 }

@@ -51,5 +51,5 @@ from simulated runs.
 
 Explain the user-visible change, affected packages, checks run and remaining risks.
 Include screenshots for UI changes and upgrade coverage for schema changes.
-Update both README languages when setup or supported behavior changes.
+Update the relevant README files when setup or supported behavior changes.
 Report vulnerabilities through [SECURITY.md](SECURITY.md).

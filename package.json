@@ -7,6 +7,24 @@
     "type": "git",
     "url": "git+https://github.com/jonaxliang/forge.git"
   },
+  "homepage": "https://github.com/jonaxliang/forge#readme",
+  "bugs": {
+    "url": "https://github.com/jonaxliang/forge/issues"
+  },
+  "keywords": [
+    "ai-agents",
+    "coding-agent",
+    "claude-code",
+    "codex",
+    "multi-agent",
+    "workflow-orchestration",
+    "git-worktree",
+    "self-hosted"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.15.4"
+  },
   "type": "module",
   "packageManager": "pnpm@9.15.4",
   "scripts": {
@@ -16,7 +34,7 @@
     "bootstrap:logs": "node scripts/bootstrap.mjs logs",
     "bootstrap:upgrade": "node scripts/bootstrap.mjs upgrade",
     "bootstrap:rollback": "node scripts/bootstrap.mjs rollback",
-    "start": "pnpm --filter @forge/forge... build && pnpm --filter @forge/forge bundle-web && pnpm --filter @forge/forge start",
+    "start": "pnpm --filter @forge/forge... build && pnpm --filter @forge/forge start",
     "dev": "turbo dev",
     "build": "turbo build",
     "build:forgecli": "pnpm --filter @forge/forgecli... build",

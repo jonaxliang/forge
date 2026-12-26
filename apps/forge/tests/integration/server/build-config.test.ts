@@ -20,6 +20,7 @@ describe("Forge build configuration", () => {
     );
 
     expect(rootPackage.scripts?.release).toBe("node scripts/release-packages.mjs");
+    expect(releaseScript).toContain('"@forge/forge...", "build"');
     expect(releaseScript).toContain("FORGE_SQLITE_PATH");
     expect(releaseScript).toContain("$HOME/.forge/forge.sqlite");
   });

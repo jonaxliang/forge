@@ -1,0 +1,43 @@
+name: Feature request
+description: Propose a new capability, workflow template, or Agent CLI / provider preset
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or goal
+      description: What workflow or engineering problem are you trying to solve?
+      placeholder: Describe the use case and why current behavior falls short...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Task Mode / Workflow Mode
+        - New Local Agent CLI preset
+        - New Model API provider
+        - Workflow (.wf) template or Skill
+        - Git / PR / Review workflow
+        - Self-hosting / Operations / CLI
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, interface, or CLI invocation you have in mind.
+      placeholder: Explain the proposed approach...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or context
+      description: Mention any workarounds, screenshots, or links to CLI documentation.
